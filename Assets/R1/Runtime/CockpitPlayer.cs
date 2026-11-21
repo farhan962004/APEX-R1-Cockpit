@@ -91,6 +91,7 @@ namespace Apex.R1
             if(action.StartsWith("Sim/",StringComparison.Ordinal)) {
                 if(!state.Operate(action.Substring(4)))return;
             } else state.Press(action);
+            if(action=="Reset" && before=="reset")Cabin?.ResetPresentationView();
             if(!wasStarting&&state.Starting)PlayIgnitionCue();
 
             SyncOutput(action,before);

@@ -11,7 +11,7 @@ namespace Apex.R1
         void DestinationSearch(VisualElement p)
         {
             Text(p,205,88,945,77,"Find a destination",58,Ink,true,TextAnchor.MiddleLeft,true);
-            Key(p,1600,96,238,57,"Close search","Back to map","back",Control.Ghost,()=>OpenDetail(""));
+            Key(p,1538,96,320,57,"Close search","Back to map","back",Control.Ghost,()=>OpenDetail(""));
             Panel(p,211,175,720,66,Surface,8);Glyph(p,229,192,31,"map",Aqua);
             Text(p,276,178,626,60,placeQuery.Length==0?"Search the test grounds":placeQuery,31,placeQuery.Length==0?Muted:Ink);
             int row=0;

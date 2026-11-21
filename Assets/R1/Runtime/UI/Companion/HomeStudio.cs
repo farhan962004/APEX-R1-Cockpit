@@ -7,6 +7,7 @@ namespace Apex.R1
     internal sealed partial class StudioSurface
     {
         int widgetIndex;
+        string widgetContext="";
         void Home(VisualElement p)
         {
             bool critical=F("redFault"), valid=F("core"), running=F("engine"), parked=F("park");
@@ -52,6 +53,12 @@ namespace Apex.R1
                 if(critical)Key(main,350,369,300,70,"Read warning details","Warning details","right");
                 else if(valid)Key(main,350,369,294,70,"Plan route",V("homeAction"),"nav",running?Control.Primary:Control.Ghost);
                 else Key(main,350,369,260,70,"Vehicle","Vehicle status","vehicle");
+            }
+            string context=critical || !valid ? "attention" : guidance || F("arrived") || F("gpsLost") ? "route" : audio && running && !confirm ? "media" : "departure";
+            if(context!=widgetContext){
+                if(context=="route" && widgetIndex==0)widgetIndex=audio?1:2;
+                if(context=="media" && widgetIndex==1)widgetIndex=0;
+                widgetContext=context;
             }
             HomeWidgets(p);
         }

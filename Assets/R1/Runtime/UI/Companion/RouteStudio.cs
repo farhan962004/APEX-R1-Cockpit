@@ -17,7 +17,8 @@ namespace Apex.R1
         Vector2 cameraOffset;
         internal void ResetPresentationView()
         {
-            zoom=1;cameraWidth=0;mapPan=Vector2.zero;detail="";
+            zoom=1;cameraWidth=0;mapPan=Vector2.zero;detail="";widgetIndex=0;widgetContext="";
+            if(simLayer!=null)SetSimOpen(false);
             RequestLayout();
         }
         internal float MapZoom=>zoom;
@@ -196,11 +197,21 @@ namespace Apex.R1
             Kicker(p,663,111,510,V("source"));
             Live(p,657,151,640,95,()=>V("song"),70,Ink,true,TextAnchor.MiddleLeft,true);
             Live(p,666,249,603,48,()=>V("artist"),29,Muted);
-            var timeline=Panel(p,665,327,546,5,Line,2);
-            var elapsed=Panel(timeline,0,0,0,5,Aqua,2);
-            readings.Add(()=>elapsed.style.width=546*Mathf.Clamp01(state.PlaybackPosition));
-            Live(p,665,338,544,37,()=>AudioTime(state.PlaybackSeconds)+"    /    "+AudioTime(state.ClipSeconds),20,Muted);
-            Round(p,666,405,77,"Previous","previous");Key(p,765,402,246,82,"Play or pause",V("playText"),F("playing")?"pause":"play",Control.Primary);Round(p,1034,405,77,"Next","next");
+            bool fm=V("source")=="FM radio";
+            if(fm){
+                Panel(p,665,326,546,1,Line);
+                int preset=V("song")=="98.7 FM"?2:V("song")=="104.3 FM"?3:1;
+                Text(p,665,331,546,47,"FM stereo   ·   Preset "+preset+" / 3",24,Muted);
+            }else{
+                var timeline=Panel(p,665,327,546,5,Line,2);
+                var elapsed=Panel(timeline,0,0,0,5,Aqua,2);
+                readings.Add(()=>elapsed.style.width=546*Mathf.Clamp01(state.PlaybackPosition));
+                Live(p,665,338,544,37,()=>AudioTime(state.PlaybackSeconds)+"    /    "+AudioTime(state.ClipSeconds)+"   ·   Loop",20,Muted);
+            }
+            Round(p,666,405,77,"Previous","previous");
+            string action=fm?(F("playing")?"Mute":"Listen"):V("playText");
+            Key(p,765,402,246,82,"Play or pause",action,fm?"volume":F("playing")?"pause":"play",Control.Primary);
+            Round(p,1034,405,77,"Next","next");
             Panel(p,1260,108,1,407,Line);Kicker(p,1304,115,493,"AUDIO SOURCES");
             Key(p,1304,168,530,63,"APEX Sessions","APEX Sessions","list");
             Key(p,1304,245,530,63,"FM radio","FM radio","signal");

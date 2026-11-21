@@ -8,6 +8,8 @@ An editable Unity project for the Ottawa Infotainment challenge. One vehicle sta
 2. Use **Unity 6000.6.8f1**. Hub can install that Editor if needed. Let Unity finish its first import and package restore.
 3. Select **APEX R1 → Open cockpit scene**, then **Play ▶** and click the **Game** tab. The scene is `Assets/R1/Scenes/Cockpit.unity`. The bottom preview controls switch between both displays, instruments and companion. Stop Play before editing.
 
+Unity Hub may show a deprecation notice for the built-in render pipeline used by this UI Toolkit project. The pinned Editor version is in `ProjectSettings/ProjectVersion.txt`.
+
 For a Windows demonstration, extract the entire Windows player folder and double-click **APEX R1.exe**. Keep the adjacent files together. The player runs locally without signing in.
 
 ## A first drive
