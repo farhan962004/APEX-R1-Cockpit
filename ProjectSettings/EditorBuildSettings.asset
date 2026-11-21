@@ -6,6 +6,6 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/R1/Cockpit.unity
+    path: Assets/R1/Scenes/Cockpit.unity
     guid: adb767a1043073c478c4e283aab44f9c
   m_configObjects: {}

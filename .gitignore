@@ -11,3 +11,7 @@
 *.sln
 *.slnx
 *.suo
+.vsconfig
+.DS_Store
+Thumbs.db
+[Cc]rashReports/

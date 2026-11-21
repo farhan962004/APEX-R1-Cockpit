@@ -7,3 +7,6 @@
 *.jpg binary
 *.ogg binary
 *.ttf binary
+*.asmdef text eol=lf
+*.json text eol=lf
+*.wav binary

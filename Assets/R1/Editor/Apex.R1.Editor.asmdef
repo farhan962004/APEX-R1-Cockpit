@@ -1,0 +1,6 @@
+{
+    "name": "Apex.R1.Editor",
+    "rootNamespace": "Apex.R1.Editor",
+    "references": ["Apex.R1.Runtime"],
+    "includePlatforms": ["Editor"]
+}

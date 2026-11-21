@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Apex.R1
+{
+    public sealed partial class CockpitPlayer : MonoBehaviour
+    {
+        readonly List<StudioSurface> surfaces = new List<StudioSurface>();
+        readonly List<PanelSettings> panels = new List<PanelSettings>();
+        static readonly string[] Preferences = { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble", "volume" };
+        CockpitState state;
+        AudioSource media;
+        AudioClip[] tracks;
+        float elapsed, reveal;
+        bool proofRun;
+        internal bool FilmClock;
+        Action<int> previewLayout;
+        public CockpitState State => state;
+        internal IReadOnlyList<PanelSettings> Panels => panels;
+        internal StudioSurface Cabin => surfaces.Find(s => !s.Instrument);
+        internal StudioSurface Instruments => surfaces.Find(s => s.Instrument);
+        static bool Argument(string value) => Array.IndexOf(Environment.GetCommandLineArgs(),value)>=0;
+
+        void Start()
+        {
+            proofRun=Argument("-r1-gallery")||Argument("-r1-verify-output");
+            state=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
+            foreach(var key in Preferences) if(!proofRun&&PlayerPrefs.HasKey("R1."+key))state.Set(key,PlayerPrefs.GetString("R1."+key));
+            state.Set("tempUnit",state.Flag("cabinF")?"°F":"°C");state.Refresh();
+            if(FindAnyObjectByType<AudioListener>()==null)gameObject.AddComponent<AudioListener>();
+            media=gameObject.AddComponent<AudioSource>();media.playOnAwake=false;media.loop=true;media.spatialBlend=0;
+            tracks=new[]{Clip("Session1"),Clip("Session2"),Clip("Session3")};
+            if(Argument("-r1-gallery") || (!Application.isEditor && Display.displays.Length>1 && !Argument("-r1-window")))
+            {
+                if(Display.displays.Length>1 && !Argument("-r1-gallery"))Display.displays[1].Activate();
+                MakePanel(0,true,false);MakePanel(1,false,true);
+            }
+            else MakePanel(0,true,true);
+            reveal=state.Get("motion")=="Reduced"?0.05f:1.35f;
+            Refresh();
+        }
+        static AudioClip Clip(string name) => Resources.Load<AudioClip>("R1/Audio/"+name);
+        void MakePanel(int display,bool driver,bool cabin)
+        {
+            var obj=new GameObject(driver?"Driver instrument display":"Companion touch display");obj.transform.SetParent(transform);
+            var panel=ScriptableObject.CreateInstance<PanelSettings>();
+            panel.themeStyleSheet=Resources.Load<ThemeStyleSheet>("R1/CockpitTheme");
+            panel.targetDisplay=display;panel.scaleMode=PanelScaleMode.ConstantPixelSize;panel.clearColor=true;panel.colorClearValue=Color.black;panels.Add(panel);
+            var doc=obj.AddComponent<UIDocument>();doc.panelSettings=panel;
+            var root=doc.rootVisualElement;root.style.flexGrow=1;root.style.backgroundColor=Color.black;
+            var wall=StudioSurface.Box(root,0,0,1920,720);
+            wall.style.transformOrigin=new TransformOrigin(Length.Percent(0),Length.Percent(0));
+            VisualElement instruments=null,companion=null;
+            if(driver){instruments=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(instruments,state,true,Dispatch,SetVolume));}
+            if(cabin){companion=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(companion,state,false,Dispatch,SetVolume));}
+            bool paired=driver&&cabin;int mode=0;const int gap=20;
+            var buttons=new List<Button>();
+            void Arrange(float w,float h){
+                if(w<=1||h<=1||float.IsNaN(w)||float.IsNaN(h))return;
+                float usable=Mathf.Max(1,h-(paired?56:0));
+                bool both=paired&&mode==0;
+                bool stacked=both&&Mathf.Min(w/1920f,usable/(1440+gap))>Mathf.Min(w/(3840+gap),usable/720f);
+                float wide=both&&!stacked?3840+gap:1920,high=stacked?1440+gap:720;
+                wall.style.width=wide;wall.style.height=high;
+                if(instruments!=null)instruments.style.display=paired&&mode==2?DisplayStyle.None:DisplayStyle.Flex;
+                if(companion!=null){companion.style.display=paired&&mode==1?DisplayStyle.None:DisplayStyle.Flex;companion.style.left=both&&!stacked?1920+gap:0;companion.style.top=stacked?720+gap:0;}
+                float scale=Mathf.Min(w/wide,usable/high);
+                wall.style.scale=new Scale(new Vector3(scale,scale,1));wall.style.left=(w-wide*scale)/2;wall.style.top=(usable-high*scale)/2;
+                for(int i=0;i<buttons.Count;i++){buttons[i].style.backgroundColor=i==mode?new Color(.21f,.27f,.21f):Color.clear;buttons[i].style.color=i==mode?new Color(.84f,.93f,.57f):Color.white;}
+            }
+            root.RegisterCallback<GeometryChangedEvent>(e=>Arrange(e.newRect.width,e.newRect.height));
+            if(paired){
+                previewLayout=pick=>{mode=pick;Arrange(root.contentRect.width,root.contentRect.height);};
+                var bar=new VisualElement();bar.name="Desktop preview controls";bar.style.position=Position.Absolute;bar.style.bottom=0;bar.style.left=0;bar.style.right=0;bar.style.height=54;
+                bar.style.flexDirection=FlexDirection.Row;bar.style.justifyContent=Justify.Center;bar.style.alignItems=Align.Center;bar.style.backgroundColor=new Color(.055f,.074f,.078f);root.Add(bar);
+                var title=new Label("Desktop preview");title.style.fontSize=14;title.style.color=new Color(.66f,.72f,.72f);title.style.marginRight=18;bar.Add(title);
+                string[] labels={"Both displays  ·  F3","Instruments  ·  F1","Companion  ·  F2"};
+                for(int i=0;i<labels.Length;i++){
+                    int pick=i;var b=new Button(()=>previewLayout(pick)){text=labels[i],name="Preview "+pick};b.style.height=36;b.style.paddingLeft=14;b.style.paddingRight=14;b.style.fontSize=15;
+                    b.style.backgroundImage=new StyleBackground(StyleKeyword.None);b.style.borderBottomWidth=b.style.borderTopWidth=b.style.borderLeftWidth=b.style.borderRightWidth=0;
+                    b.style.borderBottomLeftRadius=b.style.borderBottomRightRadius=b.style.borderTopLeftRadius=b.style.borderTopRightRadius=7;buttons.Add(b);bar.Add(b);
+                }
+            }
+        }
+        internal void Dispatch(string action)
+        {
+            string before=state.Scene;
+            bool wasStarting=state.Starting;
+            if(action.StartsWith("Sim/",StringComparison.Ordinal)) {
+                if(!state.Operate(action.Substring(4)))return;
+            } else state.Press(action);
+            if(!wasStarting&&state.Starting)PlayIgnitionCue();
+
+            SyncOutput(action,before);
+        }
+        void SyncOutput(string action,string before)
+        {
+            int index=state.Get("song")=="Coastline"||state.Get("song")=="98.7 FM"?1:state.Get("song")=="Afterglow"||state.Get("song")=="104.3 FM"?2:0;
+            if(media.clip!=tracks[index]){media.Stop();media.clip=tracks[index];}
+            if(int.TryParse(state.Get("volume").TrimEnd('%'),out var level))media.volume=level/100f;
+            media.panStereo=state.Get("balance")=="Left"?-.65f:state.Get("balance")=="Right"?.65f:0;
+            if (state.Flag("playing") && !state.Flag("callActive"))
+            {
+                if (!media.isPlaying)
+                {
+                    media.UnPause();
+                    if (!media.isPlaying) media.Play();
+                }
+            }
+            else if (media.isPlaying) media.Pause();
+            if(action=="Replay startup"&&state.Scene=="startup")reveal=1.35f;
+            if(!proofRun&&!state.Flag("guest")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||action.StartsWith("Dock ·")||action=="Reset"))
+            {
+                foreach(var key in Preferences)PlayerPrefs.SetString("R1."+key,state.Get(key));
+                PlayerPrefs.Save();
+            }
+            // UITK must finish dispatching pointer-up before a pressed element is replaced.
+            if(!(state.LiveDrive&&(action=="Shift up"||action=="Shift down")))Cabin?.RequestLayout();
+        }
+        void SetVolume(float value,bool commit)
+        {
+            int percent=Mathf.RoundToInt(Mathf.Clamp01(value)*100);
+            state.Set("volume",percent+"%");media.volume=percent/100f;
+            if(commit && !proofRun && !state.Flag("guest")) {
+                PlayerPrefs.SetString("R1.volume",state.Get("volume"));PlayerPrefs.Save();
+            }
+        }
+        void Refresh()
+        {
+            state.PlaybackSeconds=media&&media.clip?media.time:0;
+            state.ClipSeconds=media&&media.clip?media.clip.length:0;
+            state.PlaybackPosition=media&&media.clip&&media.clip.length>0 ? media.time/media.clip.length : 0;
+            state.Set("time",DateTime.Now.ToString(state.Get("clockMode")=="12 hour"?"h:mm tt":"HH:mm"));
+            foreach(var s in surfaces)s.Refresh();
+        }
+        void Update()
+        {
+            if(state==null)return;
+            float dt=FilmClock?1f/24:Time.unscaledDeltaTime;
+            if(previewLayout!=null&&!proofRun){
+                if(Input.GetKeyDown(KeyCode.F1))previewLayout(1);
+                if(Input.GetKeyDown(KeyCode.F2))previewLayout(2);
+                if(Input.GetKeyDown(KeyCode.F3))previewLayout(0);
+            }
+            if(!proofRun&&(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift))){
+                if(Input.GetKeyDown(KeyCode.Alpha1))Presenter(CockpitState.PresentationStep.Drive);
+                else if(Input.GetKeyDown(KeyCode.Alpha2))Presenter(CockpitState.PresentationStep.Arrive);
+                else if(Input.GetKeyDown(KeyCode.Alpha3))Presenter(CockpitState.PresentationStep.Park);
+                else if(Input.GetKeyDown(KeyCode.Backspace))Presenter(CockpitState.PresentationStep.Reset);
+            }
+            if(state.LiveDrive&&!proofRun){
+                bool w=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow),b=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
+                state.SetPedals(w||Cabin.AcceleratorHeld,b||Cabin.ServiceBrakeHeld);
+                if(Input.GetKeyDown(KeyCode.E))Dispatch("Sim/Shift up");
+                if(Input.GetKeyDown(KeyCode.Q))Dispatch("Sim/Shift down");
+            }
+            state.StepDrive(dt);
+            if(state.Scene=="startup"&&(reveal-=dt)<=0)state.Ready();
+            elapsed+=dt;
+            if(elapsed>=(state.LiveDrive?.032f:.1f)){state.Advance(elapsed);elapsed=0;Refresh();}
+            foreach(var s in surfaces)s.Animate(dt);
+        }
+        void Presenter(CockpitState.PresentationStep step)
+        {
+            if(!state.Present(step))return;
+            if(step==CockpitState.PresentationStep.Reset){
+                media.Stop();
+                Cabin?.ResetPresentationView();
+            }
+            SyncOutput("Presenter","demo");
+            Refresh();
+        }
+        void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);if(starterClip)Destroy(starterClip);}
+        void OnApplicationFocus(bool focused){if(!focused){Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);}}
+    }
+}
