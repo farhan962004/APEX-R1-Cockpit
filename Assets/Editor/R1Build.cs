@@ -11,19 +11,14 @@ public static class R1Build
     public static void Prepare()
     {
         const string file="Assets/R1/Cockpit.unity";
-        if (!File.Exists(file))
-        {
-            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            var camera=new GameObject("Background").AddComponent<Camera>();camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
-            new GameObject("APEX R1 cockpit").AddComponent<CockpitPlayer>();
-            EditorSceneManager.SaveScene(scene,file);
-        } else EditorSceneManager.OpenScene(file);
-        EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(file,true)};
-        AssetDatabase.SaveAssets();
+        if (!File.Exists(file)) throw new FileNotFoundException("The versioned cockpit scene is missing.",file);
+        if (EditorSceneManager.GetActiveScene().path==file)return;
+        if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
+        EditorSceneManager.OpenScene(file);
     }
+    [MenuItem("APEX R1/Verify simulation")]
     public static void Verify()
     {
-        Prepare();
         var model=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
         void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);}
         void Tap(params string[] keys){foreach(var key in keys)model.Press(key);}
@@ -50,15 +45,23 @@ public static class R1Build
         Check(int.Parse(model.Get("gear"))>=3,"Automatic upshifts");
         Tap("Demo","Inject a fault","Core data lost");model.StepDrive(.1);Check(!model.LiveDrive&&model.Get("speed")=="—","Lost samples cut drive simulation");
         model.Present(CockpitState.PresentationStep.Reset);
-        Check(!model.Present(CockpitState.PresentationStep.Drive),"Presenter drive requires ignition and guidance");
-        Tap("Engine control");model.Advance(.7);Check(model.Get("rpm")=="2,800","Simulated ignition flare");
+        Check(!model.Present(CockpitState.PresentationStep.Drive),"Presenter requires ignition and guidance");
+        Tap("Engine control");model.Advance(.7);Check(model.Get("rpm")=="2,800","Ignition flare");
         model.Advance(1.2);Check(model.Get("rpm")=="900","Settled idle");
+        Check(model.SelectDestination(GroundsStop.Places[1]),"Parked destination selection");
         Tap("Plan route","Start route");
-        Check(model.Present(CockpitState.PresentationStep.Drive)&&model.Scene=="follow"&&model.RouteMetres==0,"Presenter drive preserves route origin");
-        model.Advance(2);
-        Check(model.Present(CockpitState.PresentationStep.Arrive)&&model.Scene=="arrived","Presenter arrival");
-        Check(model.Present(CockpitState.PresentationStep.Park)&&model.Scene=="home"&&model.Flag("park"),"Presenter park");
-        Tap("Engine control","Stop engine");Check(!model.Flag("engine"),"Stop after presenter parking");
+        Check(model.Flag("driverNav") && model.Get("routeDistance")=="0.9 km","Selected route on both screens");
+        Check(model.Present(CockpitState.PresentationStep.Drive)&&model.Get("speed")=="0","Drive starts from rest");
+        void Roll(float seconds){for(int i=0;i<(int)(seconds*50);i++){model.StepDrive(.02);model.Advance(.02);}}
+        Roll(10); Check(model.Get("speed")=="60" && model.Get("transmission")=="Automatic","Cruise holds 60");
+        Check(!model.Operate("Park"),"Park interlock while moving");
+        Tap("Dock · Open climate");model.Operate("Oil temp 132°C");model.Operate("Oil pressure low");
+        Check(model.Scene=="climate"&&model.Flag("redFault")&&model.Get("banner").Contains("Stop safely"),"Operator keeps Climate visible under overlapping warnings");
+        model.Operate("Restore oil signals");
+        Check(model.Present(CockpitState.PresentationStep.Arrive),"Shorten to final approach");
+        Roll(50);Check(model.Flag("arrived")&&model.CanPark&&model.Get("speed")=="0","Stop before arrival");
+        Check(model.Present(CockpitState.PresentationStep.Park)&&model.Scene=="home"&&model.Flag("park"),"Park after braking");
+        Tap("Engine control","Stop engine");Check(!model.Flag("engine"),"Shutdown in Park");
         Debug.Log("APEX R1 VERIFIED · native routes, HVAC, warning priority, track timing, throttle, brake, redline, manual/automatic shifts and lost data.");
     }
     [MenuItem("APEX R1/Build Windows demonstration")]

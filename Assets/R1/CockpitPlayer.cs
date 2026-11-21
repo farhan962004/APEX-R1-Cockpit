@@ -5,11 +5,11 @@ using UnityEngine.UIElements;
 
 namespace Apex.R1
 {
-    public sealed class CockpitPlayer : MonoBehaviour
+    public sealed partial class CockpitPlayer : MonoBehaviour
     {
         readonly List<StudioSurface> surfaces = new List<StudioSurface>();
         readonly List<PanelSettings> panels = new List<PanelSettings>();
-        static readonly string[] Preferences = { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble" };
+        static readonly string[] Preferences = { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble", "volume" };
         CockpitState state;
         AudioSource media;
         AudioClip[] tracks;
@@ -53,9 +53,9 @@ namespace Apex.R1
             var wall=StudioSurface.Box(root,0,0,1920,720);
             wall.style.transformOrigin=new TransformOrigin(Length.Percent(0),Length.Percent(0));
             VisualElement instruments=null,companion=null;
-            if(driver){instruments=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(instruments,state,true,Dispatch));}
-            if(cabin){companion=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(companion,state,false,Dispatch));}
-            bool paired=driver&&cabin;int mode=paired?2:0;const int gap=20;
+            if(driver){instruments=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(instruments,state,true,Dispatch,SetVolume));}
+            if(cabin){companion=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(companion,state,false,Dispatch,SetVolume));}
+            bool paired=driver&&cabin;int mode=0;const int gap=20;
             var buttons=new List<Button>();
             void Arrange(float w,float h){
                 if(w<=1||h<=1||float.IsNaN(w)||float.IsNaN(h))return;
@@ -87,7 +87,12 @@ namespace Apex.R1
         internal void Dispatch(string action)
         {
             string before=state.Scene;
-            state.Press(action);
+            bool wasStarting=state.Starting;
+            if(action.StartsWith("Sim/",StringComparison.Ordinal)) {
+                if(!state.Operate(action.Substring(4)))return;
+            } else state.Press(action);
+            if(!wasStarting&&state.Starting)PlayIgnitionCue();
+
             SyncOutput(action,before);
         }
         void SyncOutput(string action,string before)
@@ -114,8 +119,18 @@ namespace Apex.R1
             // UITK must finish dispatching pointer-up before a pressed element is replaced.
             if(!(state.LiveDrive&&(action=="Shift up"||action=="Shift down")))Cabin?.RequestLayout();
         }
+        void SetVolume(float value,bool commit)
+        {
+            int percent=Mathf.RoundToInt(Mathf.Clamp01(value)*100);
+            state.Set("volume",percent+"%");media.volume=percent/100f;
+            if(commit && !proofRun && !state.Flag("guest")) {
+                PlayerPrefs.SetString("R1.volume",state.Get("volume"));PlayerPrefs.Save();
+            }
+        }
         void Refresh()
         {
+            state.PlaybackSeconds=media&&media.clip?media.time:0;
+            state.ClipSeconds=media&&media.clip?media.clip.length:0;
             state.PlaybackPosition=media&&media.clip&&media.clip.length>0 ? media.time/media.clip.length : 0;
             state.Set("time",DateTime.Now.ToString(state.Get("clockMode")=="12 hour"?"h:mm tt":"HH:mm"));
             foreach(var s in surfaces)s.Refresh();
@@ -135,9 +150,9 @@ namespace Apex.R1
                 else if(Input.GetKeyDown(KeyCode.Alpha3))Presenter(CockpitState.PresentationStep.Park);
                 else if(Input.GetKeyDown(KeyCode.Backspace))Presenter(CockpitState.PresentationStep.Reset);
             }
-            if(state.LiveDrive&&state.Scene=="vehicleBench"&&!proofRun){
+            if(state.LiveDrive&&!proofRun){
                 bool w=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow),b=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
-                state.SetPedals(w||Cabin.ThrottleTouch,b||Cabin.BrakeTouch);
+                state.SetPedals(w||Cabin.AcceleratorHeld,b||Cabin.ServiceBrakeHeld);
                 if(Input.GetKeyDown(KeyCode.E))Dispatch("Shift up");
                 if(Input.GetKeyDown(KeyCode.Q))Dispatch("Shift down");
             }
@@ -157,7 +172,7 @@ namespace Apex.R1
             SyncOutput("Presenter","demo");
             Refresh();
         }
-        void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);}
-        void OnApplicationFocus(bool focused){if(!focused){Cabin?.ReleasePedals();state?.SetPedals(false,false);}}
+        void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);if(starterClip)Destroy(starterClip);}
+        void OnApplicationFocus(bool focused){if(!focused){Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);}}
     }
 }

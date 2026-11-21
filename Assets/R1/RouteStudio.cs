@@ -47,10 +47,11 @@ namespace Apex.R1
                 if(active){
                     foreach(float stroke in new[]{9f,5.5f}){
                         pen.strokeColor=stroke>6?C("#142929"):Aqua;pen.lineWidth=stroke*z;pen.lineJoin=LineJoin.Round;pen.lineCap=LineCap.Round;pen.BeginPath();
-                        bool first=true;foreach(var leg in grounds.legs)foreach(var pt in leg.points){if(first){pen.MoveTo(XY(pt)*z);first=false;}else pen.LineTo(XY(pt)*z);}pen.Stroke();
+                        bool first=true;for(int li=0;li<state.Destination.Legs;li++)foreach(var pt in grounds.legs[li].points){if(first){pen.MoveTo(XY(pt)*z);first=false;}else pen.LineTo(XY(pt)*z);}pen.Stroke();
                     }
                 }
-                var end=XY(grounds.legs[2].points[grounds.legs[2].points.Length-1])*z;
+                var last=grounds.legs[state.Destination.Legs-1].points;
+                var end=XY(last[last.Length-1])*z;
                 Stroke(pen,Ink,2.8f*z,end,end+P(0,-24)*z);Shape(pen,Road,end+P(1,-24)*z,end+P(24,-24)*z,end+P(17,-15)*z,end+P(1,-15)*z);
             });
             var marker=Drawing(plane,0,0,46,46,pen=>{
@@ -59,7 +60,7 @@ namespace Apex.R1
             });
             bool snap=miniature||cameraWidth!=w||cameraZoom<=0;
             void Position(float amount){
-                Vector2 point=VehiclePosition(Math.Min(2400,state.RouteMetres),out var dir);
+                Vector2 point=VehiclePosition(Math.Min(state.Destination.Metres,state.RouteMetres),out var dir);
                 float ox=Mathf.Clamp(follow?w*.51f-point.x*z:(w-1120*z)/2+mapPan.x,w-1120*z,0);
                 float oy=Mathf.Clamp(follow||miniature?h*.57f-point.y*z:(h-510*z)/2+mapPan.y,h-510*z,0);
                 if(interactive&&!follow)mapPan=new Vector2(ox-(w-1120*z)/2,oy-(h-510*z)/2);
@@ -96,10 +97,11 @@ namespace Apex.R1
         {
             bool lost=F("gpsLost")||id=="gps",arrival=F("arrived")||id=="arrived",preview=id=="nav";
             bool confirm=id=="endRoute",follow=id=="follow"||(confirm&&F("mapFollow"));
+            if(detail=="search"&&preview&&F("park")){DestinationSearch(p);return;}
             GroundMap(p,178,91,1122,448,preview||F("guide")||arrival,follow,!confirm);
             Kicker(p,1340,110,500,lost?"GPS SIGNAL LOST":arrival?"DESTINATION REACHED":preview?"SAVED DESTINATION":"ACTIVE ROUTE");
-            Text(p,1335,157,548,85,lost?"Guidance paused":"APEX Test Circuit",58,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(p,1340,245,520,58,()=>lost?"Showing last known position":arrival?"North paddock":preview?"Via Harbor and Ridge Road":V("leg"),27,Muted);
+            Text(p,1335,157,548,85,lost?"Guidance paused":state.Destination.Name,58,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(p,1340,245,520,58,()=>lost?"Showing last known position":arrival?state.Destination.Area:preview?state.Destination.Area:V("leg"),27,Muted);
             Panel(p,1340,327,510,1,Line);
             Live(p,1340,342,510,61,()=>lost?"Waiting for signal":arrival?"Route complete":preview?V("routeDistance"):V("dRoute")+" remaining",34,lost?Amber:Ink,true);
             if(confirm){
@@ -114,7 +116,12 @@ namespace Apex.R1
                 return;
             }
             if(arrival){Key(p,1340,438,504,76,"Open track preparation","Track preparation","track",Control.Primary);return;}
-            if(preview){Key(p,1340,438,504,76,"Start route","Start guidance","nav",Control.Primary);return;}
+            if(preview){
+                Key(p,1340,433,282,80,"Start route","Start guidance","nav",Control.Primary);
+                Key(p,1636,433,222,80,"Search places","Search","map",Control.Soft,()=>{placeQuery="";OpenDetail("search");},F("park"));
+                return;
+            }
+            Live(p,1340,393,510,37,()=>V("nextTurn"),22,Aqua,true);
             Key(p,1340,438,267,76,follow?"Overview":"Follow",follow?"Overview":"Follow car",follow?"map":"locate",follow?Control.Selected:Control.Soft);
             Key(p,1622,438,222,76,"End route","End route",null,Control.Soft);
         }
@@ -172,21 +179,25 @@ namespace Apex.R1
                 if(i<choices.Length-1)Panel(p,302,313+i*100,1480,1,Line);
             }
         }
+        static string AudioTime(float seconds) => ((int)seconds/60)+":"+((int)seconds%60).ToString("00");
         void Media(VisualElement p)
         {
 
-            Panel(p,1203,120,1,388,Line);
-            Original(p,211,112,390,390,"a009");Kicker(p,638,132,510,V("source"));
-            Live(p,632,179,521,98,()=>V("song"),71,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(p,638,290,515,60,()=>V("artist"),31,Muted);
-            var timeline=Panel(p,639,362,490,4,Line,2);
-            var elapsed=Panel(timeline,0,0,0,4,Ink,2);
-            readings.Add(()=>elapsed.style.width=490*Mathf.Clamp01(state.PlaybackPosition));
-            Round(p,641,396,76,"Previous","previous");Key(p,737,392,233,83,"Play or pause",V("playText"),F("playing")?"pause":"play",Control.Primary);Round(p,988,396,76,"Next","next");
-            Kicker(p,1268,113,490,"Audio sources");
-            Key(p,1268,171,517,71,"APEX Sessions","APEX Sessions","list");Key(p,1268,257,517,71,"FM radio","FM radio","signal");
-            Key(p,1268,343,517,71,"Bluetooth audio","Bluetooth","bluetooth");
-            Round(p,1274,446,60,"−","minus");Text(p,1357,442,285,68,"Volume  "+V("volume"),26,Muted);Round(p,1650,446,60,"+","plus");
+            var sleeve=Panel(p,208,105,414,414,C("#1b2428"),10);
+            Original(sleeve,12,12,390,390,"a009");
+            Kicker(p,663,111,510,V("source"));
+            Live(p,657,151,640,95,()=>V("song"),70,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(p,666,249,603,48,()=>V("artist"),29,Muted);
+            var timeline=Panel(p,665,327,546,5,Line,2);
+            var elapsed=Panel(timeline,0,0,0,5,Aqua,2);
+            readings.Add(()=>elapsed.style.width=546*Mathf.Clamp01(state.PlaybackPosition));
+            Live(p,665,338,544,37,()=>AudioTime(state.PlaybackSeconds)+"    /    "+AudioTime(state.ClipSeconds),20,Muted);
+            Round(p,666,405,77,"Previous","previous");Key(p,765,402,246,82,"Play or pause",V("playText"),F("playing")?"pause":"play",Control.Primary);Round(p,1034,405,77,"Next","next");
+            Panel(p,1260,108,1,407,Line);Kicker(p,1304,115,493,"AUDIO SOURCES");
+            Key(p,1304,168,530,63,"APEX Sessions","APEX Sessions","list");
+            Key(p,1304,245,530,63,"FM radio","FM radio","signal");
+            Key(p,1304,322,530,63,"Bluetooth audio","Bluetooth","bluetooth");
+            Kicker(p,1305,418,464,"VOLUME");MusicVolume(p,1305,451,518);
         }
     }
 }

@@ -37,6 +37,7 @@ namespace Apex.R1
         public string Scene { get; private set; }
         public double RouteMetres { get; private set; }
         internal float PlaybackPosition { get; set; }
+        internal float PlaybackSeconds, ClipSeconds;
         public CockpitView View(string key) => views[key];
         public string Get(string key) => key != null && fields.TryGetValue(key, out var value) ? value : "";
         public bool Flag(string key) => Get(key) == "true";
@@ -53,7 +54,7 @@ namespace Apex.R1
         {
             ExitDrive();
             ignitionRemaining=ignitionCatch=0;
-            FuelPercent=65;RunMetres=0;
+            FuelPercent=65;RunMetres=0;Destination=GroundsStop.Places[0];
             fields.Clear();
             foreach (var field in document.defaults) Set(field.key, field.value);
             Scene = "startup";
@@ -78,6 +79,8 @@ namespace Apex.R1
             }
             var previousScene = Scene;
             var previousSession = Get("session");
+            if (LiveDrive && (name=="Park vehicle" || name=="P" || name=="R" || name=="N") && !CanPark) return;
+            if (LiveDrive && name=="Reach destination") { Operate("Approach"); return; }
             if(name=="Park vehicle"||name=="Drive · 60 km/h"||name=="Load track setup"||name=="Core data lost"||name=="P"||name=="R"||name=="N"||name=="D"||name=="Reach destination")ExitDrive();
             if ((name=="R"||name=="D") && !Flag("engine")) { Scene="selectorGate"; return; }
             if (name=="Reset" && Scene=="reset") { Reset(); Ready(); return; }
@@ -108,8 +111,8 @@ namespace Apex.R1
             if(previousScene=="vehicleBench"&&Scene!="vehicleBench")SetPedals(false,false);
             if (name=="Start route" && Scene=="navActive") { RouteMetres=0; Set("leg","Ridge Road");
                 if(previousDriverView!="Navigate"){ driverViewBeforeHandoff=previousDriverView; Set("driverView","Navigate"); } }
-            if (name=="Drive · 60 km/h") RouteMetres=600;
-            if (name=="Reach destination" && Scene=="arrived") { odometer+=Math.Max(0,2400-RouteMetres)/1000; RouteMetres=2400; Flag("hasTrip",true); }
+            if (name=="Drive · 60 km/h") RouteMetres=Math.Min(600, Destination.Metres);
+            if (name=="Reach destination" && Scene=="arrived") { odometer+=Math.Max(0,Destination.Metres-RouteMetres)/1000; FinishRoute(); }
             if (name=="End route" && Scene=="nav") { Flag("gpsLost",false); Flag("nav",true); RouteMetres=0; }
             if ((name=="Park vehicle"||name=="Select Park") && previousSession=="Timing") { Set("session","Finished");Flag("runningLap",false); }
             if (name=="Cross start line" && Scene=="trackLive") { lapSeconds=0;completedLaps.Clear(); }
@@ -133,27 +136,17 @@ namespace Apex.R1
         public bool Present(PresentationStep step)
         {
             if(step==PresentationStep.Reset){Reset();Ready();return true;}
-            if(Scene=="startup"||!Flag("core")||Starting)return false;
-            string action;
-            switch(step){
+            switch (step)
+            {
                 case PresentationStep.Drive:
-                    if(!Flag("engine")||!Flag("park")||!Flag("guide")||Flag("gpsLost")||Flag("redFault")||Flag("pause"))return false;
-                    action="Drive · 60 km/h";break;
-                case PresentationStep.Arrive:
-                    if(!Flag("moving")||!Flag("guide")||!Flag("nav")||Flag("pause"))return false;
-                    action="Reach destination";break;
-                case PresentationStep.Park: action="Park vehicle";break;
-                default:return false;
+                    if (!Flag("guide") || !Flag("nav") || Flag("pause") || !Operate("Drive")) return false;
+                    SpeedTarget = 60; Scene = "follow"; Refresh(); return true;
+                case PresentationStep.Arrive: return Operate("Approach");
+                case PresentationStep.Park:
+                    if (!Operate("Park")) return false;
+                    Scene = "home"; Refresh(); return true;
+                default: return false;
             }
-            double position=RouteMetres;
-            Scene="roadBench";
-            Press(action);
-            if(step==PresentationStep.Drive){
-                RouteMetres=position;
-                Scene="follow";
-                Refresh();
-            }
-            return true;
         }
         public void Advance(double seconds)
         {
@@ -181,18 +174,13 @@ namespace Apex.R1
                     }
                 }
             }
-            if (seconds<=0 || Flag("pause") || !Flag("core") || !Flag("engine") || !Flag("moving")) return;
-            double distance=Number("speed")*seconds/3.6;
-            odometer+=distance/1000;
-            if (Flag("guide") && Flag("nav") && Get("gearLabel")=="DRIVE")
+            if (seconds <= 0 || Flag("pause") || !Flag("core") || !Flag("engine")) return;
+            double distance = Flag("moving") ? Number("speed") * seconds / 3.6 : 0;
+            odometer += distance / 1000;
+            if (Flag("guide") && Flag("nav") && Get("gearLabel") == "DRIVE")
             {
-                RouteMetres=Math.Min(2400,RouteMetres+distance);
-                if (RouteMetres>=2400)
-                {
-                    Flag("guide",false);Flag("arrived",true);Flag("hasTrip",true);
-                    Set("routeState","Arrived");Set("leg","APEX Test Circuit");Set("nextTurn","Arrived");Set("dRoute","0 km");
-                    if (Scene=="follow"||Scene=="navActive") Scene="arrived";
-                }
+                RouteMetres = Math.Min(Destination.Metres, RouteMetres + distance);
+                if (RouteMetres >= Destination.Metres - 3 && !Flag("moving")) FinishRoute();
             }
             if (Flag("runningLap")) lapSeconds+=seconds;
             Refresh();
@@ -207,9 +195,10 @@ namespace Apex.R1
             if (guide && Flag("nav"))
             {
                 double end=RouteMetres<900?900:RouteMetres<1700?1700:2400;
-                Set("nextTurn",(RouteMetres<900?"Right in ":RouteMetres<1700?"Left in ":"Arrive in ")+Math.Max(10,Math.Round((end-RouteMetres)/10)*10)+" m");
+                end=Math.Min(end,Destination.Metres);
+                Set("nextTurn",(end==Destination.Metres?"Arrive in ":RouteMetres<900?"Right in ":RouteMetres<1700?"Left in ":"Arrive in ")+Math.Max(10,Math.Round((end-RouteMetres)/10)*10)+" m");
                 Set("leg",RouteMetres<900?"Ridge Road":RouteMetres<1700?"Circuit Approach":"APEX Test Circuit");
-                Set("dRoute",Get("distanceUnit")=="Miles"?((2400-RouteMetres)/1609.344).ToString("0.0",Invariant)+" mi":((2400-RouteMetres)/1000).ToString("0.0",Invariant)+" km");
+                Set("dRoute",RouteDistance(Math.Max(0,Destination.Metres-RouteMetres)));
             }
             if (Flag("gpsLost")) { Set("nextTurn","Guidance paused");Set("leg","GPS unavailable");Set("dRoute","—"); }
             Set("satelliteLocation",Math.Round(RouteMetres).ToString(Invariant));
@@ -229,7 +218,7 @@ namespace Apex.R1
             if (critical) {Set("alertTitle","Low oil pressure");Set("alertAdvice","Stop safely and switch off the engine.");Set("banner","Low oil pressure  ·  Stop safely");}
             else if (Flag("caution")&&Flag("oilUnknown")) {Set("alertAdvice","Temperature signal lost. Reduce engine load.");Set("banner","Oil temperature high  ·  Reading unavailable");}
             if (!critical) Set("pressure",engine?"325 kPa":"—");
-            if (Flag("hasTrip")) Set("driveSummary","2.4 km to APEX Test Circuit");
+            if (Flag("hasTrip")) Set("driveSummary",RouteDistance(Destination.Metres)+" to "+Destination.Name);
             if (Flag("runningLap")) Set("lap",TimeText(lapSeconds));
             string session=Get("session");
             Flag("trackInstrument",Flag("trackMode")&&(session=="Timing"||session=="Finished"||session=="Armed"));
@@ -237,7 +226,7 @@ namespace Apex.R1
             Set("trackReading",session=="Timing"?Get("lap"):session=="Finished"?Get("best"):"Armed");
             Set("trackSub",session=="Timing"?"Lap "+(Number("laps")+1).ToString("00"):session=="Finished"?Get("sessionReport"):"Waiting for the line");
             Set("tempDisplay",Flag("cabinF")?Math.Round(Number("cabin")*9.0/5+32).ToString(Invariant)+"°F":Get("cabin")+"°C");
-            Set("routeDistance",Get("distanceUnit")=="Miles"?"1.5 mi":"2.4 km");
+            Set("routeDistance",RouteDistance(Destination.Metres));
         }
     }
 }

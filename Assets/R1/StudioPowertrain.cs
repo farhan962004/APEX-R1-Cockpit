@@ -15,17 +15,22 @@ namespace Apex.R1
         public double RunMetres {get;private set;}
         double roadSpeed,engineRpm,shiftHold;
         int ratio=1;
-        public void SetPedals(bool throttle,bool brake){ThrottleHeld=LiveDrive&&throttle;BrakeHeld=LiveDrive&&brake;}
-        void ExitDrive(){LiveDrive=false;ThrottleHeld=BrakeHeld=false;roadSpeed=engineRpm=shiftHold=0;ratio=1;}
+        public void SetPedals(bool throttle,bool brake){if(throttle||brake){SpeedTarget=null;approaching=false;}ThrottleHeld=LiveDrive&&throttle;BrakeHeld=LiveDrive&&brake;}
+        void ExitDrive(){SpeedTarget=null;approaching=false;LiveDrive=false;ThrottleHeld=BrakeHeld=false;roadSpeed=engineRpm=shiftHold=0;ratio=1;}
+        void BeginDrive(bool manual)
+        {
+            SpeedTarget=null; approaching=false;
+            LiveDrive=true;RunMetres=0;roadSpeed=0;engineRpm=900;ratio=1;shiftHold=0;SetPedals(false,false);
+            if(double.TryParse(Get("fuel").TrimEnd('%'),out double percent))FuelPercent=percent;
+            Flag("engine",true);Flag("park",false);Flag("moving",false);Set("engineText","Engine running");Set("ignition","Stop engine");
+            Set("gearLabel","DRIVE");Set("gear","1");Set("rpm","900");Set("speed","0");Set("transmission",manual?"Manual":"Automatic");Refresh();
+        }
         bool DriveAction(string action)
         {
             if(action=="Start driving simulator")
             {
                 if(!Flag("core")||Flag("moving")||Flag("redFault")||!Flag("park"))return true;
-                LiveDrive=true;RunMetres=0;roadSpeed=0;engineRpm=900;ratio=1;shiftHold=0;SetPedals(false,false);
-                if(double.TryParse(Get("fuel").TrimEnd('%'),out double percent))FuelPercent=percent;
-                Flag("engine",true);Flag("park",false);Flag("moving",false);Set("engineText","Engine running");Set("ignition","Stop engine");
-                Set("gearLabel","DRIVE");Set("gear","1");Set("rpm","900");Set("speed","0");Set("transmission","Manual");Refresh();return true;
+                BeginDrive(true);return true;
             }
             if(action=="Fuel sample"){
                 double.TryParse(Get("fuel").TrimEnd('%'),out var current);
@@ -38,6 +43,7 @@ namespace Apex.R1
                 case "Shift down": if(Get("transmission")=="Manual"&&ratio>1&&roadSpeed<GearLimitKph[ratio-1]*.97){ratio--;shiftHold=.15;}break;
                 case "Change gearbox": Set("transmission",Get("transmission")=="Manual"?"Automatic":"Manual");break;
                 case "Stop driving simulator":
+                    if (!CanPark) { SpeedTarget=0; approaching=false; return true; }
                     ExitDrive();Flag("park",true);Flag("moving",false);Set("gear","P");Set("gearLabel","PARK");Set("rpm","900");Set("speed","0");break;
                 default:return false;
             }
@@ -49,14 +55,31 @@ namespace Apex.R1
             if(!Flag("core")||!Flag("engine")||Get("gearLabel")!="DRIVE"){ExitDrive();return;}
             if(Flag("pause"))return;
             double dt=Math.Min(seconds,.1);shiftHold=Math.Max(0,shiftHold-dt);
-            double throttle=ThrottleHeld&&!BrakeHeld&&!Flag("redFault")&&FuelPercent>0&&shiftHold<=0?1:0;
-            double acceleration=throttle*(32/Math.Sqrt(ratio))-(1.4+roadSpeed*roadSpeed*.00007)-(BrakeHeld?47:0);
-            roadSpeed=Math.Clamp(roadSpeed+acceleration*dt,0,GearLimitKph[ratio]);
-            RunMetres+=roadSpeed*dt/3.6;
-            double goal=900+(LimiterRpm-900)*roadSpeed/GearLimitKph[ratio];
-            engineRpm+= (goal-engineRpm)*(1-Math.Exp(-dt*21));
+            double requested = ThrottleHeld ? 1 : 0;
+            double braking = BrakeHeld ? 1 : 0;
+            if (SpeedTarget.HasValue && !BrakeHeld && !ThrottleHeld && !Flag("redFault"))
+            {
+                double target = SpeedTarget.Value;
+                if (approaching)
+                {
+                    double remaining = Math.Max(0, Destination.Metres - RouteMetres - 1);
+                    target = Math.Min(target, Math.Sqrt(2 * 2.2 * remaining) * 3.6);
+                    if (remaining < 1.5) target = 0;
+                }
+                double delta = target-roadSpeed;
+                requested = Math.Clamp((delta * 1.7 + 1.5 + roadSpeed * roadSpeed * .00007) / (32 / Math.Sqrt(ratio)), 0, 1);
+                braking = Math.Clamp(-delta / 12, 0, .75);
+            }
+            double throttle = braking == 0 && !Flag("redFault") && FuelPercent > 0 && shiftHold <= 0 ? requested : 0;
+            double acceleration = throttle * (32 / Math.Sqrt(ratio)) - (1.4 + roadSpeed*roadSpeed*.00007) - braking*47;
+            roadSpeed = Math.Clamp(roadSpeed + acceleration*dt, 0, GearLimitKph[ratio]);
+            if (roadSpeed < .22 && throttle == 0) roadSpeed = 0;
+            RunMetres += roadSpeed*dt/3.6;
+            double goal = 900 + (LimiterRpm-900)*roadSpeed/GearLimitKph[ratio];
+            engineRpm += (goal-engineRpm)*(1-Math.Exp(-dt*21));
             if(Get("transmission")=="Automatic"&&shiftHold<=0){
-                if(engineRpm>7250&&ratio<8){ratio++;shiftHold=.2;}
+                double upshiftRpm = Flag("trackMode") ? 7650 : 3700 + 3550 * requested;
+                if(engineRpm>upshiftRpm&&ratio<8){ratio++;shiftHold=.2;}
                 else if(engineRpm<2350&&ratio>1&&roadSpeed<GearLimitKph[ratio-1]*.88){ratio--;shiftHold=.17;}
             }
             FuelPercent=Math.Max(0,FuelPercent-dt*(throttle>0?.005:.0005));

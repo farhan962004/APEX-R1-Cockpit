@@ -11,6 +11,7 @@ namespace Apex.R1
             switch(id)
             {
                 case "home": case "stop": Home(p);break;
+                case "weather": Weather(p);break;
                 case "climate": Climate(p);break;
                 case "apps": Apps(p);break;
                 case "settings": SettingsOverview(p);break;
@@ -24,7 +25,7 @@ namespace Apex.R1
                 case "vehicleBench": DriveBench(p);break;
                 case "demo":
                     LegacyBody(p,id);
-                    Text(p,600,116,1250,53,"Shift + 1   Drive       Shift + 2   Arrive       Shift + 3   Park       Shift + Delete   Reset",24,Muted,false,TextAnchor.MiddleRight);
+                    Text(p,600,116,1250,53,"Shift + 1   Drive       Shift + 2   Arrive       Shift + 3   Park       Shift + Backspace   Reset",24,Muted,false,TextAnchor.MiddleRight);
                     break;
                 default: LegacyBody(p,id);break;
             }
@@ -45,6 +46,8 @@ namespace Apex.R1
             }
             Rail(100,"Home","Home","house",In(id,"home","stop"));Rail(212,"Navigation","Map","map",map);
             Rail(324,"Dock · Open media","Audio","audio",audio);Rail(436,"Open apps","Apps","apps",!In(id,"home","stop")&&!map&&!audio&&!settings);
+            var sim=Touch(p,12,545,122,56,"Simulation strip",()=>SetSimOpen(!simOpen),Control.Soft);
+            Glyph(sim,10,14,28,"demo",Aqua);Text(sim,45,0,72,54,"Sim",23,Ink,true);
             var gear=Touch(p,13,612,119,94,"Settings",()=>dispatch("Settings"),settings?Control.Selected:Control.Rail);
             Glyph(gear,44,12,31,"settings",Muted);Text(gear,0,50,119,31,"Settings",20,Muted,false,TextAnchor.MiddleCenter);
             Panel(p,146,0,1774,69,C("#101618"));
@@ -91,47 +94,6 @@ namespace Apex.R1
             Text(b,64,on?6:0,w-68,on?38:83,title,25,on?Ink:Muted,on);
             if(on)Text(b,65,47,w-70,28,value,21,Ink,true);
         }
-        void Home(VisualElement p)
-        {
-            bool valid=F("core"), running=F("engine"), parked=F("park"), critical=F("homeCritical");
-            bool confirm=state.Scene=="stop", busy=F("guide")||F("arrived")||F("gpsLost");
-            bool canSwitch=!state.Starting&&valid&&parked&&(running||!critical);
-            // The car, status and ignition share an anchor in every Home state.
-            Original(p,218,103,212,40,"a001");
-            Text(p,451,99,105,51,"R1",39,Muted,false,TextAnchor.MiddleLeft,true);
-            Picture(p,202,151,968,266,"Studio/r1-profile",Color.white);
-            var lamps=Picture(p,202,151,968,266,"Studio/r1-lights",Color.white);
-            animation.Add(_=>lamps.style.opacity=running?1:state.Starting&&!Reduced?state.IgnitionProgress:0);
-            string headline=!valid?"Status unavailable":state.Starting?"Starting engine":running?"Engine running":"Engine off";
-            var indicator=Panel(p,220,446,9,9,running?Road:state.Starting?Amber:Quiet,5);
-            if(state.Starting&&!Reduced)animation.Add(_=>indicator.style.opacity=.35f+.65f*state.IgnitionProgress);
-            Text(p,246,415,431,68,headline,48,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(p,247,482,430,44,()=>!valid?"Instrument data unavailable":critical?"Low oil pressure":parked?(running?"Park   ·   "+V("rpm")+" rpm":"Park selected"):V("gearLabel"),26,critical?Danger:Muted);
-            if(valid&&(running||state.Starting)){
-                var rail=Panel(p,248,533,330,4,Line,2);
-                var fill=Panel(rail,0,0,0,4,Road,2);
-                float level=0;
-                animation.Add(dt=>{
-                    float target=state.Starting?state.IgnitionProgress:Mathf.Clamp01(Reading(V("rpm"),0)/CockpitState.LimiterRpm);
-                    level=Reduced?target:Mathf.Lerp(level,target,1-Mathf.Exp(-dt*11));
-                    fill.style.width=330*level;
-                    fill.style.backgroundColor=state.Starting?Muted:Accent;
-                });
-            }
-            if(confirm){
-                Key(p,686,434,267,81,"Stop engine","Confirm stop","power",Control.Primary);
-                Key(p,964,434,184,81,"Keep engine running","Keep running",null,Control.Soft);
-            }else{
-                Key(p,686,434,267,81,"Engine control",state.Starting?"Starting…":running?"Stop engine":"Start engine","power",canSwitch?Control.Primary:Control.Soft,null,canSwitch);
-                if(!state.Starting&&!canSwitch)Text(p,687,516,460,35,!valid?"Await vehicle data":!parked?"Select Park first":"Check warning",24,Muted);
-            }
-            GroundMap(p,1196,99,672,300,busy,F("guide")&&!F("gpsLost"),false,true);
-            string destination=busy?"APEX Test Circuit":"APEX Test Grounds";
-            Text(p,1196,412,672,55,F("gpsLost")?"Guidance paused":destination,40,Ink,true);
-            Live(p,1198,480,334,42,()=>F("gpsLost")?"Waiting for GPS":F("guide")?V("dRoute")+" remaining":F("arrived")?"North paddock":"No active route",25,Muted);
-            if(critical)Key(p,1540,468,328,63,"Read warning details","Warning details","right");
-            else if(!confirm)Key(p,1540,468,328,63,"Plan route",V("homeAction"),"map");
-        }
         void DriverViews(VisualElement p)
         {
             Text(p,211,89,1350,85,"Driver display",62,Ink,true);
@@ -170,6 +132,7 @@ namespace Apex.R1
         void Apps(VisualElement p)
         {
             Text(p,210,82,810,82,"Apps",62,Ink,true);
+            Key(p,1536,91,322,62,"Simulation","Simulation","demo",Control.Soft,()=>SetSimOpen(true));
             void Entry(int col,int row,string key,string title,string info,string glyph,Color tint)
             {
                 float x=209+col*326;
@@ -207,9 +170,11 @@ namespace Apex.R1
 
                 Kicker(p,231,203,501,"Cabin temperature");
                 Live(p,219,223,560,154,()=>V("tempDisplay"),133,Ink,true,TextAnchor.MiddleLeft,true);
-                Round(p,233,401,82,"Cooler","minus",null,Reading(V("cabin"))>16);
-                Round(p,340,401,82,"Warmer","plus",null,Reading(V("cabin"))<28);
+                Round(p,233,391,82,"Cooler","minus",null,Reading(V("cabin"))>16);
+                Round(p,340,391,82,"Warmer","plus",null,Reading(V("cabin"))<28);
                 Key(p,460,401,241,82,"Auto",V("automatic")=="Auto"?"Auto on":"Auto",V("automatic")=="Auto"?"check":"fan",V("automatic")=="Auto"?Control.Selected:Control.Soft,null,!F("defrost"));
+                Key(p,233,480,224,57,"Seat heat","Seat · "+V("seatHeat"),"heat");
+                Key(p,472,480,220,57,"Rear glass","Rear glass",null,F("rearOn")||V("rear")=="On"?Control.Selected:Control.Soft);
                 CabinDiagram(p,729,136,788,411);
                 Kicker(p,1548,267,296,"Airflow");
                 Live(p,1546,305,320,67,()=>F("defrost")?"Front glass":V("vent")=="Windshield"?"Glass":V("vent"),41,Ink,true);

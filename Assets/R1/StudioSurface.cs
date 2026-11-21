@@ -9,6 +9,8 @@ namespace Apex.R1
     {
         internal readonly VisualElement Root;
         internal readonly bool Instrument;
+        readonly VisualElement contentRoot;
+        readonly Action<float,bool> volumeControl;
         readonly CockpitState state;
         readonly Action<string> dispatch;
         readonly List<Action> readings=new List<Action>();
@@ -34,9 +36,9 @@ namespace Apex.R1
             if(!textures.TryGetValue(name,out var texture)){texture=Resources.Load<Texture2D>("R1/"+name);textures[name]=texture;}
             return texture;
         }
-        internal StudioSurface(VisualElement root,CockpitState s,bool instrument,Action<string> onAction)
+        internal StudioSurface(VisualElement root,CockpitState s,bool instrument,Action<string> onAction,Action<float,bool> volumeControl)
         {
-            Root=root;state=s;Instrument=instrument;dispatch=onAction;
+            Root=root;state=s;Instrument=instrument;dispatch=onAction;this.volumeControl=volumeControl;contentRoot=Box(Root,0,0,1920,720);
             if(!ui){ui=Resources.Load<Font>("R1/Fonts/Interface");numbers=Resources.Load<Font>("R1/Fonts/Instruments");smallNumbers=Resources.Load<Font>("R1/Fonts/InstrumentsSemibold");}
             Root.style.overflow=Overflow.Hidden;Root.style.backgroundColor=Base;
             modeBlend=F("trackMode")?1:0;
@@ -144,22 +146,23 @@ namespace Apex.R1
         {
             string id=Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene;
             int structure=Instrument?0:(F("alerts")?1:0)|(F("redFault")?2:0)|(F("passenger")?4:0)|(F("trackMode")?8:0)|
-                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0);
+                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|(id=="home"&&F("playing")?256:0)|(F("park")?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0);
             if(previous!=id||rebuild||lastStructure!=structure)
             {
                 bool changed=previous!=id;
                 string focused=(Root.panel?.focusController?.focusedElement as Button)?.name;
                 bool wasFocused=focused!=null&&Root.Q<Button>(focused)!=null;
                 if(changed)detail="";
-                previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();Root.Clear();
-                page=Box(Root,0,0,1920,720);
+                previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();contentRoot.Clear();
+                page=Box(contentRoot,0,0,1920,720);
                 if(id=="boot"||id=="startup")Boot(page);
                 else if(Instrument)DrawInstruments(page);
-                else{DrawCabin(page,id);Shell(Root,id);}
+                else{DrawCabin(page,id);Shell(contentRoot,id);}
                 if(changed&&!Instrument)entering=Reduced||In(id,"home","stop","navActive","follow","endRoute","arrived","gps")?1:0;
                 if(wasFocused&&!changed)Root.Q<Button>(focused)?.Focus();
             }
             foreach(var read in readings)read();
+            if(!Instrument)SyncStrip();
         }
         internal void Animate(float dt)
         {

@@ -118,7 +118,13 @@ namespace Apex.R1
             }
             Check(crossed&&drop&&player.State.Get("gear")=="2","Limiter and post-shift speed response");
             Shot(0,"11 Track instruments");
-            Tap("Stop driving simulator");Check(!player.State.LiveDrive&&player.State.Flag("park"),"Park at end of rehearsal");
+            Tap("Stop driving simulator");
+            if(player.State.LiveDrive){
+                var start=Time.realtimeSinceStartup;
+                while(player.State.Get("speed")!="0"&&Time.realtimeSinceStartup-start<12)yield return null;
+                Tap("Stop driving simulator");
+            }
+            Check(!player.State.LiveDrive&&player.State.Flag("park"),"Park at end of rehearsal");
             PathThrough("Settings","System information","Demo controls","Inject a fault","Core data lost","Home");
             Check(player.State.Get("speed")=="—"&&player.Cabin.Root.Query<Label>().ToList().Exists(l=>l.text=="Instrument data unavailable"),"Unknown input has its own parked screen");
             yield return new WaitForEndOfFrame();Shot(0,"12 Unavailable instruments");
