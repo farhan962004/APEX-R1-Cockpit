@@ -57,6 +57,7 @@ namespace Apex.R1
             FuelPercent=65;RunMetres=0;Destination=GroundsStop.Places[0];lastCompletedStop=null;
             fields.Clear();
             foreach (var field in document.defaults) Set(field.key, field.value);
+            Set("homeStartup","Overview");
             Scene = "startup";
             driverViewBeforeHandoff = null;
             guidanceBeforeConfirmation = null;
@@ -66,6 +67,11 @@ namespace Apex.R1
         public void Ready() { if (Scene=="startup") Scene="home"; }
         void ApplyInteraction(string name)
         {
+            const string homeChoice="Home start ";
+            if(name.StartsWith(homeChoice,StringComparison.Ordinal)){
+                SelectHomeStartupPage(name.Substring(homeChoice.Length));
+                return;
+            }
             if(TryBrowseAudio(name) || TryCrossTimingLine(name))return;
             if(Scene=="home" && (name=="Home music library" || name=="Home FM presets" || name=="Home phone")){
                 if(name=="Home phone"){ApplyInteraction("Open apps");if(Scene=="apps")ApplyInteraction("Phone");}

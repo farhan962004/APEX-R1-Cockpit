@@ -30,6 +30,12 @@ namespace Apex.R1
             PathThrough("Dock · Play or pause","Call circuit desk");
             Check(model.Scene=="call"&&model.Flag("wasPlaying")&&!model.Flag("playing"),"Hands-free call pauses the selected media");
             foreach(var frame in ServiceFrame("32 Hands-free call"))yield return frame;
+            Tap("Home");
+            Check(model.Scene=="home"&&model.Flag("callActive"),"Returning Home keeps the call active");
+            Tap("Home current call");
+            Check(model.Scene=="call"&&model.Flag("callActive"),"The Home call control returns to the active call");
+            yield return new WaitForSecondsRealtime(.22f);
+            yield return new WaitForEndOfFrame();
             ActivateAtCentre("End call");
             Check(!model.Flag("callActive")&&model.Flag("playing"),"Hanging up resumes interrupted music");
 
@@ -46,6 +52,14 @@ namespace Apex.R1
             PathThrough("Settings","Sound","Bass +","Treble −","Balance +");
             Check(model.Get("bass")=="1"&&model.Get("treble")=="-1"&&model.Get("balance")=="Right","Tone and balance controls");
             foreach(var frame in ServiceFrame("34 Cabin equalizer"))yield return frame;
+
+            PathThrough("Open driver profile","Home start Journey");
+            Check(model.HomeStartupPage=="Journey"&&model.Get("homeStartup")=="Journey","Owner can choose a startup Home page");
+            foreach(var frame in ServiceFrame("34b Driver profile"))yield return frame;
+            Tap("Use guest");
+            Check(model.HomeStartupPage=="Overview"&&model.Get("homeStartup")=="Journey","Guest Home keeps its neutral default without replacing the owner selection");
+            PathThrough("Return to Robert","Home start Overview");
+            Check(model.HomeStartupPage=="Overview"&&model.Get("homeStartup")=="Overview","Owner can restore Overview at startup");
 
             PathThrough("Home","Engine control");
             float deadline=Time.realtimeSinceStartup+6;

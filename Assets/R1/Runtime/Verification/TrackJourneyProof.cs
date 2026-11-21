@@ -37,15 +37,25 @@ namespace Apex.R1
             Pedal(false, "Sim Throttle");
             Check(model.Get("session") == "Timing" && model.RunMetres >= CockpitState.StartLineMetres,
                 "Actual driven distance starts the clock at the line");
-            Tap("Sim Close");
-            for (int i = 0; i < 40; i++) yield return null;
-            ActivateAtCentre("Cross lap line");
+            for (int step = 0; step < 6; step++) Tap("Sim Faster");
+            // Advance ordinary driving ticks between rendered frames so the demonstration
+            // records the full 1.8 km without requiring a real minute of playback.
+            for (int tick = 0; model.TimedLaps.Count == 0 && tick < 6000; tick++)
+            {
+                model.StepDrive(.025); model.Advance(.025);
+                if (tick % 150 == 149) yield return null;
+            }
             string measured = model.Get("last");
-            Check(model.Get("laps") == "1" && measured != "—" && measured == model.Get("best"), "Measured lap saved as current best");
-            Tap("Cross lap line");
-            Check(model.Get("laps") == "1", "Repeated pulse at the same crossing ignored");
+            Check(model.Get("laps") == "1" && model.TimedLaps[0] > 40 && measured == model.Get("best"), "Full driven lap saved as current best");
+            Check(!model.Operate("Timing pulse") && model.Get("laps") == "1", "Repeated pulse at the same line ignored");
+            Tap("Sim Close");
+            for (int i = 0; i < 65; i++) yield return null;
             yield return new WaitForEndOfFrame();
             Shot(1, "41 Live lap timing");
+            ActivateAtCentre("Track lap times");
+            yield return new WaitForEndOfFrame();
+            Check(player.Cabin.Root.Query<Label>().ToList().Exists(item => item.text == measured), "Lap sheet shows the recorded time");
+            ActivateAtCentre("Close lap times");
 
             PathThrough("Finish session", "Keep timing");
             Check(model.Scene == "trackLive" && model.Flag("runningLap"), "Cancelling finish keeps the clock running");

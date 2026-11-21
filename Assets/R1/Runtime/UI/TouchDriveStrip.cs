@@ -91,7 +91,7 @@ namespace Apex.R1
             }
             Group(0,"POWERTRAIN",new[]{("Oil temp 132°C","Hot oil"),("Oil pressure low","Low oil pressure"),("Restore oil signals","Restore oil"),("Reverse","Select reverse")});
             Group(1,"SIGNALS & LAMPS",new[]{("Left","Left"),("Right","Right"),("Off","Signals off"),("High beam","High beams"),("Command test","Lamp check"),("Release lamps","Release lamps")});
-            Group(2,"GUIDANCE",new[]{("GPS unavailable","Lose GPS"),("Restore GPS","Restore GPS"),("Approach","Approach stop")});
+            Group(2,"GUIDANCE",new[]{("GPS unavailable","Lose GPS"),("Restore GPS","Restore GPS"),("Approach","Approach stop"),("Timing pulse","Timing line")});
             Group(3,"ENVIRONMENT",new[]{("Clear · 18°C","Clear 18°C"),("Rain · 12°C","Rain 12°C"),("Full simulator","All test controls")});
         }
         static void Available(Button b,bool enabled)
@@ -122,6 +122,7 @@ namespace Apex.R1
                 Available(simDrawer.Q<Button>("Sim Full simulator"),state.Scene!="reverse");
                 Available(simDrawer.Q<Button>("Sim Command test"),F("park")&&F("core")&&!F("lampTest"));
                 Available(simDrawer.Q<Button>("Sim Release lamps"),F("lampTest"));
+                Available(simDrawer.Q<Button>("Sim Timing pulse"),state.TimingPulseAvailable);
                 Available(simDrawer.Q<Button>("Sim Approach"),live&&F("guide")&&F("nav")&&!F("redFault"));
             }
         }

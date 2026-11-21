@@ -74,6 +74,7 @@ namespace Apex.R1
                     SpeedTarget = command == "Hold" ? (SpeedTarget.HasValue ? (double?)null : roadSpeed)
                         : Math.Clamp(current + (command == "Faster" ? 10 : -10), 0, GearLimitKph[8]);
                     approaching = false; return true;
+                case "Timing pulse": return EmitTimingPulse();
                 case "Approach":
                     if (!LiveDrive || !Flag("guide") || !Flag("nav") || Flag("redFault") || Flag("pause")) return false;
                     // Shorten the route for a rehearsal only. Vehicle speed and gear remain continuous.

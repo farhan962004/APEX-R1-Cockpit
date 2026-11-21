@@ -9,13 +9,14 @@ namespace Apex.R1
     {
         readonly List<StudioSurface> surfaces = new List<StudioSurface>();
         readonly List<PanelSettings> panels = new List<PanelSettings>();
-        static readonly string[] Preferences = { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble", "volume" };
+        static readonly string[] Preferences = { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble", "volume", "homeStartup" };
         CockpitState state;
         AudioSource media;
         CabinEqualizer tone;
         AudioClip[] tracks;
         float elapsed, reveal;
         bool proofRun;
+        string preferencePrefix;
         internal bool FilmClock;
         Action<int> previewLayout;
         public CockpitState State => state;
@@ -27,8 +28,13 @@ namespace Apex.R1
         void Start()
         {
             proofRun=Argument("-r1-gallery")||Argument("-r1-verify-output");
+            // Cross-launch verification uses disposable keys so a demo run preserves the owner's settings.
+            bool profileProof=proofRun && (Argument("-r1-flow=profile-save") || Argument("-r1-flow=profile-load"));
+            preferencePrefix=profileProof ? "R1.JourneyProof." : proofRun ? null : "R1.";
             state=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
-            foreach(var key in Preferences) if(!proofRun&&PlayerPrefs.HasKey("R1."+key))state.Set(key,PlayerPrefs.GetString("R1."+key));
+            if(preferencePrefix!=null)
+                foreach(var key in Preferences)
+                    if(PlayerPrefs.HasKey(preferencePrefix+key))state.Set(key,PlayerPrefs.GetString(preferencePrefix+key));
             state.Set("tempUnit",state.Flag("cabinF")?"°F":"°C");state.Refresh();
             if(FindAnyObjectByType<AudioListener>()==null)gameObject.AddComponent<AudioListener>();
             var musicBus=new GameObject("Cabin media");
@@ -42,6 +48,7 @@ namespace Apex.R1
                 MakePanel(0,true,false);MakePanel(1,false,true);
             }
             else MakePanel(0,true,true);
+            Cabin?.UseStartupHomePage(state.HomeStartupPage);
             reveal=state.Get("motion")=="Reduced"?0.05f:1.35f;
             Refresh();
         }
@@ -96,11 +103,13 @@ namespace Apex.R1
         internal void Dispatch(string action)
         {
             string before=state.Scene;
+            string previousHome=state.HomeStartupPage;
             bool wasStarting=state.Starting;
             if(action.StartsWith("Sim/",StringComparison.Ordinal)) {
                 if(!state.Operate(action.Substring(4)))return;
             } else state.Press(action);
             if(action=="Reset" && before=="reset")Cabin?.ResetPresentationView();
+            if(previousHome!=state.HomeStartupPage)Cabin?.UseStartupHomePage(state.HomeStartupPage);
             if(!wasStarting&&state.Starting)PlayIgnitionCue();
 
             SyncOutput(action,before);
@@ -122,9 +131,9 @@ namespace Apex.R1
             }
             else if (media.isPlaying) media.Pause();
             if(action=="Replay startup"&&state.Scene=="startup")reveal=1.35f;
-            if(!proofRun&&!state.Flag("guest")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||action.StartsWith("Dock ·")||action=="Reset"))
+            if(preferencePrefix!=null&&!state.Flag("guest")&&!state.Flag("valet")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||action.StartsWith("Dock ·")||action=="Reset"))
             {
-                foreach(var key in Preferences)PlayerPrefs.SetString("R1."+key,state.Get(key));
+                foreach(var key in Preferences)PlayerPrefs.SetString(preferencePrefix+key,state.Get(key));
                 PlayerPrefs.Save();
             }
             // UITK must finish dispatching pointer-up before a pressed element is replaced.
@@ -134,8 +143,8 @@ namespace Apex.R1
         {
             int percent=Mathf.RoundToInt(Mathf.Clamp01(value)*100);
             state.Set("volume",percent+"%");media.volume=percent/100f;
-            if(commit && !proofRun && !state.Flag("guest")) {
-                PlayerPrefs.SetString("R1.volume",state.Get("volume"));PlayerPrefs.Save();
+            if(commit && preferencePrefix!=null && !state.Flag("guest") && !state.Flag("valet")) {
+                PlayerPrefs.SetString(preferencePrefix+"volume",state.Get("volume"));PlayerPrefs.Save();
             }
         }
         void Refresh()

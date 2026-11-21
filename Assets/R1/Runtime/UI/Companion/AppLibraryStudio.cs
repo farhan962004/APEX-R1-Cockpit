@@ -73,7 +73,7 @@ namespace Apex.R1
             Feature(2,"Climate","Climate",V("tempDisplay")+"    ·    "+V("automatic"),"fan",
                 host=>Picture(host,0,0,181,99,"Studio/cabin",Color.white));
             Feature(3,"Track","Track",V("session")=="Idle"?"Lap timing":V("session"),"track",
-                host=>Picture(host,0,0,183,99,"Studio/circuit",Color.white));
+                host=>CircuitTrace(host,0,0,183,99,false));
 
             Kicker(p,200,351,1060,"VEHICLE & SERVICES");
             void Service(int index,string id,string title,string glyph,Action action=null){

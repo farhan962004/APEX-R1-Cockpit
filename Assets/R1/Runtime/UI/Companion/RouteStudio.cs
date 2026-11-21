@@ -40,31 +40,93 @@ namespace Apex.R1
         void GroundMap(VisualElement p,float x,float y,float w,float h,bool active,bool follow,bool interactive=true,bool miniature=false)
         {
             if(grounds==null)grounds=JsonUtility.FromJson<GroundsRoute>(Resources.Load<TextAsset>("R1/Studio/grounds-route").text);
-            var clip=Panel(p,x,y,w,h,C("#1a2424"),14);clip.style.overflow=Overflow.Hidden;
-            float z=Mathf.Max(w/1120,h/510)*(follow?1.52f:miniature?1:zoom);
-            var plane=Box(clip,0,0,1120*z,510*z);
-            if(!miniature)Border(clip,Line);
-            plane.style.transformOrigin=new TransformOrigin(0,0);
-            Picture(plane,0,0,1120*z,510*z,"Studio/grounds",Color.white,ScaleMode.StretchToFill);
-            Drawing(plane,0,0,1120*z,510*z,pen=>{
-                if(active){
-                    foreach(float stroke in new[]{9f,5.5f}){
-                        pen.strokeColor=stroke>6?C("#142929"):F("gpsLost")?Muted:Aqua;pen.lineWidth=stroke*z;pen.lineJoin=LineJoin.Round;pen.lineCap=LineCap.Round;pen.BeginPath();
-                        bool first=true;for(int li=0;li<state.Destination.Legs;li++)foreach(var pt in grounds.legs[li].points){if(first){pen.MoveTo(XY(pt)*z);first=false;}else pen.LineTo(XY(pt)*z);}pen.Stroke();
+            bool overview = miniature && !follow && (F("park") || F("arrived")) && !F("gpsLost");
+            bool trackVehicle = follow || (miniature && !overview);
+            var clip = Panel(p, x, y, w, h, C("#172122"), 14);
+            clip.name = overview ? "Route overview viewport" : trackVehicle ? "Route follow viewport" : "Route map viewport";
+            clip.style.overflow = Overflow.Hidden;
+            float z = Mathf.Max(w / 1120, h / 510) * (follow ? 1.52f : miniature ? 1 : zoom);
+            float scaleY = z;
+            float carSize = miniature ? Mathf.Clamp(h * .17f, 26, 41) : 46;
+            float flagSize = miniature ? Mathf.Clamp(h * .11f, 16, 23) : 24 * z;
+            Vector2 overviewOffset = Vector2.zero;
+            if (overview)
+            {
+                Vector2 min = XY(grounds.legs[0].points[0]), max = min;
+                for (int i = 0; i < state.Destination.Legs; i++)
+                    foreach (var routePoint in grounds.legs[i].points)
+                    {
+                        Vector2 point = XY(routePoint);
+                        min = Vector2.Min(min, point);
+                        max = Vector2.Max(max, point);
+                    }
+                // Pitch the preview to fit a very wide widget. The route and roads share
+                // one projection; type, vehicle and flag keep their physical screen size.
+                float insetX = Mathf.Max(carSize * .5f, flagSize) + 10;
+                float insetTop = flagSize + 8, insetBottom = carSize * .5f + 7;
+                z = Mathf.Clamp((w - 2 * insetX) / Mathf.Max(1, max.x - min.x), z, z * 1.35f);
+                float usableHeight = h - insetTop - insetBottom;
+                scaleY = Mathf.Clamp(usableHeight / Mathf.Max(1, max.y - min.y), h / 570, z);
+                overviewOffset.x = Mathf.Clamp((w - (min.x + max.x) * z) * .5f, w - 1120 * z, 0);
+                // The overview atlas has 30 survey units of bleed on each vertical edge.
+                float centreY = insetTop + usableHeight * .5f - (min.y + max.y) * scaleY * .5f;
+                overviewOffset.y = Mathf.Clamp(centreY, h - 540 * scaleY, 30 * scaleY);
+            }
+            Vector2 Project(Vector2 point) => new Vector2(point.x * z, point.y * scaleY);
+            Vector2 MapPoint(RoutePoint point) => Project(XY(point));
+            var plane = Box(clip, 0, 0, 1120 * z, 510 * scaleY);
+            if (!miniature) Border(clip, Line);
+            if (overview)
+            {
+                Picture(plane, 0, -30 * scaleY, 1120 * z, 570 * scaleY, "Studio/grounds-overview", Color.white, ScaleMode.StretchToFill);
+                if (w > 600)
+                {
+                    var water = Project(P(374, 384));
+                    Text(plane, water.x, water.y, 190, 19, "WILLOW CREEK", h > 180 ? 15 : 12, C("#94aaa9"), true);
+                    if (h > 180)
+                    {
+                        var bank = Project(P(902, 403));
+                        Text(plane, bank.x, bank.y, 135, 18, "EAST BANK", 13, C("#9faea4"), true);
                     }
                 }
-                if(active && !miniature){
-                    for(int li=0;li<state.Destination.Legs-1;li++){
-                        var points=grounds.legs[li].points;
-                        Vector2 junction=XY(points[points.Length-1])*z;
-                        Arc(pen,junction.x,junction.y,6*z,0,360,C("#1b3137"),6*z);
-                        Arc(pen,junction.x,junction.y,6*z,0,360,F("gpsLost")?Muted:Ink,2*z);
+            }
+            else Picture(plane, 0, 0, 1120*z, 510*z, "Studio/grounds", Color.white, ScaleMode.StretchToFill);
+            if (active)
+            {
+                Drawing(plane, 0, 0, 1120*z, 510*scaleY, pen =>
+                {
+                    foreach (float stroke in new[] { 9f, 5.5f })
+                    {
+                        pen.strokeColor = stroke > 6 ? C("#142929") : F("gpsLost") ? Muted : Aqua;
+                        pen.lineWidth = overview ? Mathf.Clamp(stroke * z, stroke * .56f, stroke) : stroke * z;
+                        pen.lineJoin = LineJoin.Round; pen.lineCap = LineCap.Round; pen.BeginPath();
+                        bool first = true;
+                        for (int li = 0; li < state.Destination.Legs; li++)
+                            foreach (var pt in grounds.legs[li].points)
+                            {
+                                if (first) { pen.MoveTo(MapPoint(pt)); first = false; }
+                                else pen.LineTo(MapPoint(pt));
+                            }
+                        pen.Stroke();
                     }
-                }
-                var last=grounds.legs[state.Destination.Legs-1].points;
-                var end=XY(last[last.Length-1])*z;
-                Stroke(pen,Ink,2.8f*z,end,end+P(0,-24)*z);Shape(pen,Road,end+P(1,-24)*z,end+P(24,-24)*z,end+P(17,-15)*z,end+P(1,-15)*z);
+                    if (!miniature)
+                        for (int li = 0; li < state.Destination.Legs - 1; li++)
+                        {
+                            var points = grounds.legs[li].points;
+                            Vector2 junction = MapPoint(points[points.Length - 1]);
+                            Arc(pen, junction.x, junction.y, 6*z, 0, 360, C("#1b3137"), 6*z);
+                            Arc(pen, junction.x, junction.y, 6*z, 0, 360, F("gpsLost") ? Muted : Ink, 2*z);
+                        }
+                });
+            }
+            var destination = grounds.legs[state.Destination.Legs - 1].points;
+            Vector2 end = MapPoint(destination[destination.Length - 1]);
+            var flag = Drawing(plane, end.x - 2, end.y - flagSize - 2, flagSize + 4, flagSize + 4, pen =>
+            {
+                Stroke(pen, Ink, Mathf.Max(1.6f, flagSize * .117f), P(2, flagSize + 2), P(2, 2));
+                Shape(pen, Road, P(3, 2), P(flagSize + 2, 2), P(flagSize * .71f + 2, flagSize * .39f + 2), P(3, flagSize * .39f + 2));
             });
+            flag.name = "Destination map flag";
             if(active&&!miniature && F("guide")){
                 var covered=Drawing(plane,0,0,1120*z,510*z,pen=>{
                     double remaining=state.RouteMetres;
@@ -90,25 +152,33 @@ namespace Apex.R1
                     if(position!=lastPosition){lastPosition=position;covered.MarkDirtyRepaint();}
                 });
             }
-            var marker=Drawing(plane,0,0,46,46,pen=>{
-                Arc(pen,23,23,18,0,360,C("#18353a"),7);Arc(pen,23,23,15,0,360,Aqua,2.3f);
-                Shape(pen,F("gpsLost")?Muted:Ink,P(23,9),P(32,32),P(23,28),P(14,32));
+            float k = carSize / 46;
+            var marker = Drawing(plane, 0, 0, carSize, carSize, pen =>
+            {
+                Arc(pen, 23*k, 23*k, 18*k, 0, 360, C("#18353a"), 7*k);
+                Arc(pen, 23*k, 23*k, 15*k, 0, 360, Aqua, 2.3f*k);
+                Shape(pen, F("gpsLost") ? Muted : Ink, P(23,9)*k, P(32,32)*k, P(23,28)*k, P(14,32)*k);
             });
-            // The cluster, each Home page and the full map can coexist. Only the full map owns manual pan.
-            Vector2 cameraOffset=Vector2.zero;
-            bool snap=true;
-            void Position(float amount){
-                Vector2 point=VehiclePosition(Math.Min(state.Destination.Metres,state.RouteMetres),out var dir);
-                Vector2 manual=miniature?Vector2.zero:mapPan;
-                float ox=Mathf.Clamp(follow?w*.51f-point.x*z:(w-1120*z)/2+manual.x,w-1120*z,0);
-                float oy=Mathf.Clamp(follow||miniature?h*.57f-point.y*z:(h-510*z)/2+manual.y,h-510*z,0);
-                if(interactive&&!miniature&&!follow)mapPan=new Vector2(ox-(w-1120*z)/2,oy-(h-510*z)/2);
-                float blend=snap||Reduced?1:amount;
-                cameraOffset=Vector2.Lerp(cameraOffset,new Vector2(ox,oy),blend);
-                snap=false;
-                plane.style.left=cameraOffset.x;plane.style.top=cameraOffset.y;
-                marker.style.left=point.x*z-23;marker.style.top=point.y*z-23;
-                marker.style.rotate=new Rotate(new Angle(Mathf.Atan2(dir.y,dir.x)*Mathf.Rad2Deg+90,AngleUnit.Degree));
+            marker.name = "Vehicle map marker";
+            // Every map keeps its own interpolation. Only the full map owns manual pan.
+            Vector2 cameraOffset = Vector2.zero;
+            bool snap = true;
+            void Position(float amount)
+            {
+                Vector2 point = Project(VehiclePosition(Math.Min(state.Destination.Metres, state.RouteMetres), out var dir));
+                Vector2 target = overviewOffset;
+                if (!overview)
+                {
+                    Vector2 manual = miniature ? Vector2.zero : mapPan;
+                    target.x = Mathf.Clamp(trackVehicle ? w*.51f - point.x : (w - 1120*z)*.5f + manual.x, w - 1120*z, 0);
+                    target.y = Mathf.Clamp(trackVehicle ? h*.57f - point.y : (h - 510*z)*.5f + manual.y, h - 510*z, 0);
+                    if (interactive && !miniature && !follow) mapPan = target - P((w - 1120*z)*.5f, (h - 510*z)*.5f);
+                }
+                cameraOffset = Vector2.Lerp(cameraOffset, target, snap || Reduced ? 1 : amount);
+                snap = false;
+                plane.style.left = cameraOffset.x; plane.style.top = cameraOffset.y;
+                marker.style.left = point.x - carSize*.5f; marker.style.top = point.y - carSize*.5f;
+                marker.style.rotate = new Rotate(new Angle(Mathf.Atan2(dir.y * scaleY, dir.x * z) * Mathf.Rad2Deg + 90, AngleUnit.Degree));
             }
             Position(0);animation.Add(dt=>Position(1-Mathf.Exp(-dt*10)));
             if(interactive&&F("park")&&!follow){
@@ -145,6 +215,11 @@ namespace Apex.R1
             {
                 returnToResults = false;
                 OpenDetail("search");
+                return true;
+            }
+            if (detail == "laps" && In(state.Scene, "trackLive", "results"))
+            {
+                OpenDetail("");
                 return true;
             }
             if (In(state.Scene, "collection", "radio"))

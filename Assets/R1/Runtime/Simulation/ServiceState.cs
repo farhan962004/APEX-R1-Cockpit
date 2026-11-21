@@ -10,6 +10,22 @@ namespace Apex.R1
 
         internal TimeSpan CallDuration => callClock.Elapsed;
         internal GroundsStop LastFinishedStop => lastCompletedStop;
+        public string HomeStartupPage
+        {
+            get
+            {
+                if(Flag("guest") || Flag("valet"))return "Overview";
+                string saved=Get("homeStartup");
+                return saved=="Journey" || saved=="Cabin" ? saved : "Overview";
+            }
+        }
+
+        public void SelectHomeStartupPage(string page)
+        {
+            if(Scene!="profile" || !Flag("park") || !Flag("core") || Flag("guest") || Flag("valet"))return;
+            if(page=="Overview" || page=="Journey" || page=="Cabin")Set("homeStartup",page);
+        }
+
         internal void ResetServiceIntent()
         {
             pairingOrigin=null;

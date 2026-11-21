@@ -34,9 +34,9 @@ namespace Apex.R1
             {
                 Kicker(choice,32,27,805,"PAIRING CODE");
                 Text(choice,28,70,871,112,"482 159",90,Ink,true,TextAnchor.MiddleLeft,true,5);
-                ServiceChoice(choice,31,210,251,70,"Codes match","Codes match","check",Control.Primary);
-                ServiceChoice(choice,295,210,304,70,"Different code","Different code","close");
-                ServiceChoice(choice,616,210,211,70,"Cancel","Cancel",null,Control.Ghost);
+                ServiceChoice(choice,31,210,281,70,"Codes match","Codes match","check",Control.Primary);
+                ServiceChoice(choice,326,210,307,70,"Different code","Different code","close");
+                ServiceChoice(choice,647,210,211,70,"Cancel","Cancel",null,Control.Ghost);
             }
             else if(forgetting)
             {
@@ -132,12 +132,28 @@ namespace Apex.R1
             var identity=SurfaceCard(p,ServiceX,ServiceTop,735,ServiceHeight,true);
             if(isProfile)
             {
-                ServiceIdentity(identity,"user",V("account"),F("guest")?"Guest cabin temperature and motion preferences are active.":"Owner cabin temperature, units and motion preferences are active.",Accent);
+                bool guest=F("guest");
+                ServiceIdentity(identity,"user",V("account"),guest?"Guest settings use the Overview home page when the cockpit starts.":"Your cabin temperature, units and startup home page follow this profile.",Accent);
                 var options=SurfaceCard(p,970,ServiceTop,883,ServiceHeight);
-                Kicker(options,30,26,815,"DRIVERS");
-                ServiceRow(options,79,883,"Return to Robert","Robert",F("guest")?"Switch profile":"Active","user",F("guest"));
-                Panel(options,31,157,815,1,Line);
-                ServiceRow(options,178,883,"Use guest","Guest",F("guest")?"Active":"Switch profile","user",!F("guest"));
+                Kicker(options,30,16,815,"DRIVERS");
+                ServiceRow(options,49,883,"Return to Robert","Robert",guest?"Switch profile":"Active","user",guest);
+                Panel(options,31,119,815,1,Line);
+                ServiceRow(options,122,883,"Use guest","Guest",guest?"Active":"Switch profile","user",!guest);
+                Panel(options,31,198,815,1,Line);
+                Text(options,30,204,544,53,"Startup Home page",26,Ink,true);
+                if(guest)
+                {
+                    Text(options,568,204,277,53,"Guest default",23,Muted,false,TextAnchor.MiddleRight);
+                    Text(options,31,266,802,61,state.HomeStartupPage,30,Ink,true);
+                    return;
+                }
+                string[] pages={"Overview","Journey","Cabin"};
+                for(int i=0;i<pages.Length;i++)
+                {
+                    string page=pages[i];
+                    Key(options,30+i*277,264,265,65,"Home start "+page,page,null,
+                        state.HomeStartupPage==page?Control.Selected:Control.Soft);
+                }
                 return;
             }
             ServiceIdentity(identity,"lock",valet?"Valet mode is on":"Private handover",

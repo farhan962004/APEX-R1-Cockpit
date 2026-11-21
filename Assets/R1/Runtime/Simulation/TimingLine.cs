@@ -9,6 +9,11 @@ namespace Apex.R1
         public const double StartLineMetres = 25;
         public const double CircuitLengthMetres = 1800;
         double nextTimingMark, previousTimingMetres;
+        internal System.Collections.Generic.IReadOnlyList<double> TimedLaps => completedLaps;
+        internal bool TimingPulseAvailable => Flag("trackMode") && Flag("core") && Flag("engine") &&
+            !Flag("pause") && !Flag("redFault") &&
+            (Get("session") == "Armed" && (Flag("park") || LiveDrive) || Flag("runningLap") && lapSeconds >= 1);
+        internal double TimedCircuitFraction => 1 - Math.Clamp((nextTimingMark - RunMetres) / CircuitLengthMetres, 0, 1);
 
         void ResetTimingLine()
         {
@@ -30,32 +35,31 @@ namespace Apex.R1
                 Scene = Get("session") == "Armed" ? "trackArmed" : "finish";
                 return true;
             }
-            if (Scene == "trackArmed" && action == "Cross start line")
+            if (Scene == "trackArmed" && action == "Cross start line" || Scene == "trackLive" && action == "Cross lap line")
             {
-                if (!Flag("core") || !Flag("engine") || !Flag("trackMode") || Flag("redFault") || Flag("pause")) return true;
-                if (!LiveDrive)
-                {
-                    if (!Flag("park")) return true;
-                    BeginDrive(false);
-                }
-                StartLapTimer(RunMetres);
-                previousTimingMetres = RunMetres;
-                Refresh();
-                return true;
-            }
-            if (Scene == "trackLive" && action == "Cross lap line")
-            {
-                // The manual rehearsal button and the transponder represent the same line.
-                if (Get("session") == "Timing" && Flag("runningLap") && !Flag("pause") && Flag("core") && lapSeconds >= 1)
-                {
-                    RecordTimedLap();
-                    previousTimingMetres = RunMetres;
-                    nextTimingMark = RunMetres + CircuitLengthMetres;
-                    Refresh();
-                }
+                EmitTimingPulse();
                 return true;
             }
             return false;
+        }
+
+        bool EmitTimingPulse()
+        {
+            if (!TimingPulseAvailable) return false;
+            if (Get("session") == "Armed")
+            {
+                if (!LiveDrive) BeginDrive(false);
+                StartLapTimer(RunMetres);
+            }
+            else
+            {
+                // A manual pulse and the next automatic crossing represent the same transponder.
+                RecordTimedLap();
+                nextTimingMark = RunMetres + CircuitLengthMetres;
+            }
+            previousTimingMetres = RunMetres;
+            Refresh();
+            return true;
         }
 
         void StartLapTimer(double atMetres)

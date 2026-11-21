@@ -26,6 +26,14 @@ namespace Apex.R1
             homeWheelLatched = false;
         }
 
+        internal void UseStartupHomePage(string choice)
+        {
+            ResetHomePages();
+            int selected = Array.IndexOf(HomePageTitles, choice);
+            if (selected >= 0) homePageIndex = selected;
+            RequestLayout();
+        }
+
         void Home(VisualElement parent)
         {
             bool confirming = state.Scene == "stop";
@@ -74,8 +82,9 @@ namespace Apex.R1
             bool available = !state.Starting && F("core") && parked && (running || !F("redFault"));
             string label = state.Starting ? "Starting…" : !F("core") ? "Data unavailable" :
                 running ? (parked ? "Stop engine" : "Park to stop") : F("redFault") ? "Start inhibited" : "Start engine";
-            Key(parent, x, y, w, h, "Engine control", label, "power",
+            var ignition = Key(parent, x, y, w, h, "Engine control", label, "power",
                 available && !running ? Control.Primary : Control.Soft, null, available);
+            if (!available) ignition.style.opacity = .68f;
         }
 
         void SelectHomePage(int index, float offset)
@@ -140,6 +149,7 @@ namespace Apex.R1
                     HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
                     HomeComfortCard(body, sideX, 0, sideWidth, topHeight);
                     if (route) HomeRouteGlance(body, sideX, lowerY, sideWidth, lowerHeight);
+                    else if (F("callActive")) HomeWeatherCard(body, sideX, lowerY, sideWidth, lowerHeight);
                     else HomePhoneCard(body, sideX, lowerY, sideWidth, lowerHeight);
                     break;
             }

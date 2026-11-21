@@ -94,7 +94,7 @@ namespace Apex.R1
             var tile = HomeTile(parent, x, y, w, h, true);
             bool timing = V("session") == "Timing", finished = V("session") == "Finished";
             TileLabel(tile, 31, 23, w * .55f, "APEX Test Circuit", "track", Track);
-            Picture(tile, w * .58f, 44, w * .37f, h - 143, "Studio/circuit", Color.white);
+            CircuitTrace(tile, w * .58f, 44, w * .37f, h - 143, false);
             Text(tile, 32, 102, w * .55f, 43, timing ? "Current lap" : finished ? "Best lap" : "Lap timer", 29, Muted);
             Live(tile, 27, 144, w * .56f, 92,
                 () => timing ? V("lap") : finished ? V("best") : "Armed",
@@ -164,6 +164,11 @@ namespace Apex.R1
 
         void HomeCompactAudio(VisualElement parent, float x, float y, float w, float h)
         {
+            if (F("callActive"))
+            {
+                HomeCallCard(parent, x, y, w, h, true);
+                return;
+            }
             var tile = HomeTile(parent, x, y, w, h);
             float size = Mathf.Min(h - 42, 143);
             AlbumCover(tile, 22, (h - size) / 2, size, V("song"), V("source") == "FM radio");
@@ -177,6 +182,11 @@ namespace Apex.R1
 
         void HomeAudioCard(VisualElement parent, float x, float y, float w, float h)
         {
+            if (F("callActive"))
+            {
+                HomeCallCard(parent, x, y, w, h, false);
+                return;
+            }
             var tile = HomeTile(parent, x, y, w, h, true);
             float size = Mathf.Min(283, h - 121);
             float left = size + 65;
@@ -244,14 +254,31 @@ namespace Apex.R1
             TileTarget(tile, w, h, "Home vehicle readings", "Open vehicle status", () => dispatch("Vehicle"));
         }
 
+        void HomeCallCard(VisualElement parent, float x, float y, float w, float h, bool compact)
+        {
+            var tile = HomeTile(parent, x, y, w, h, !compact);
+            TileLabel(tile, 29, compact ? 17 : 29, w - 64, "Hands-free call", "phone", Aqua);
+            Text(tile, 26, compact ? h * .32f : h * .24f, w - 76, compact ? 61 : 94,
+                "Circuit desk", compact ? 44 : 73, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(tile, 29, compact ? h - 49 : h * .54f, w - 93, 40,
+                () => state.CallDuration.ToString(@"mm\:ss") + "   ·   R1 demo phone", 25, Muted);
+            if (compact) Glyph(tile, w - 48, h * .45f, 22, "chevron", Muted);
+            else
+            {
+                Panel(tile, 28, h - 70, w - 56, 1, Line);
+                TileLink(tile, w - 34, h - 57, "Call controls");
+            }
+            TileTarget(tile, w, h, "Home current call", "Open call controls", () => dispatch("Home phone"));
+        }
+
         void HomePhoneCard(VisualElement parent, float x, float y, float w, float h)
         {
             var tile = HomeTile(parent, x, y, w, h);
             TileLabel(tile, 27, 17, w - 90, "Phone", "phone", Aqua);
             string status = F("valet") ? "Valet privacy" : F("callActive") ? "Call in progress" :
-                F("phone") ? "Demo phone connected" : "Connect a phone";
+                F("phone") ? "Demo phone connected" : F("paired") ? "Phone disconnected" : "Connect a phone";
             string detail = F("valet") ? "Personal devices hidden" : F("callActive") ? "Open call controls" :
-                F("phone") ? "Contacts and calls" : F("park") ? "Bluetooth devices" : "Pair when parked";
+                F("phone") ? "Favourite   ·   Circuit desk" : F("park") ? (F("paired") ? "Reconnect in Devices" : "Bluetooth devices") : "Connect when parked";
             Text(tile, 25, h * .35f, w - 96, 56, status, 43, Ink, true, TextAnchor.MiddleLeft, true);
             Text(tile, 28, h - 48, w - 96, 32, detail, 22, Muted);
             Glyph(tile, w - 50, h * .49f, 22, "chevron", Muted);

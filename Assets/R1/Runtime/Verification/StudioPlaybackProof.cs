@@ -49,6 +49,23 @@ namespace Apex.R1
             if(down){using(var ev=PointerDownEvent.GetPooled(input)){ev.target=b;b.SendEvent(ev);}}
             else{using(var ev=PointerUpEvent.GetPooled(input)){ev.target=b;b.SendEvent(ev);}}
         }
+        static void CheckMapFrame(VisualElement page, bool overview)
+        {
+            Check(page != null, "Expected the selected Home page");
+            var viewport = page.Q<VisualElement>(overview ? "Route overview viewport" : "Route follow viewport");
+            Check(viewport != null, overview ? "Parked route overview" : "Moving vehicle follow");
+            var car = viewport.Q<VisualElement>("Vehicle map marker");
+            var flag = viewport.Q<VisualElement>("Destination map flag");
+            Rect frame = viewport.worldBound;
+            Check(car != null && flag != null && frame.width > 0, "Survey markers have rendered");
+            Vector2 centre = car.worldBound.center;
+            float radius = Vector2.Distance(car.LocalToWorld(Vector2.zero), car.LocalToWorld(Vector2.right * (car.layout.width * .44f)));
+            Check(frame.Contains(centre - Vector2.one * radius) && frame.Contains(centre + Vector2.one * radius),
+                "Vehicle entirely visible in " + viewport.name + ": " + car.worldBound + " in " + frame);
+            if (overview)
+                Check(frame.Contains(flag.worldBound.min) && frame.Contains(flag.worldBound.max),
+                    "Destination flag entirely visible in parked overview: " + flag.worldBound + " in " + frame);
+        }
         void PanMap()
         {
             var pad=player.Cabin.Root.Q<VisualElement>("Map surface");Check(pad!=null,"Map has a touch surface");
@@ -86,11 +103,14 @@ namespace Apex.R1
             var model=player.State;
             PathThrough("Settings","System information","Demo controls","Reset simulation","Reset");
             yield return new WaitForEndOfFrame();yield return null;
+            CheckMapFrame(player.Cabin.Root.Q<VisualElement>("Home content Overview"), true);
             ActivateAtCentre("Home page Journey");
             for(int i=0;i<18;i++)yield return null;
             var widgets=player.Cabin.Root.Q<VisualElement>("Home pages");
             Check(widgets.Q<VisualElement>("Home content Journey")!=null,"Journey is a full Home page");
-            yield return new WaitForEndOfFrame();Shot(1,"25 Home Journey");
+            yield return new WaitForEndOfFrame();
+            CheckMapFrame(widgets.Q<VisualElement>("Home content Journey"), true);
+            Shot(1,"25 Home Journey");
             var centre=widgets.worldBound.center;var left=widgets.LocalToWorld(new Vector2(110,150));
             var origin=widgets.panel.Pick(centre);
             Pointer(origin,EventType.MouseDown,centre);Pointer(origin,EventType.MouseDrag,left);Pointer(widgets,EventType.MouseUp,left);
@@ -99,8 +119,13 @@ namespace Apex.R1
                 "Swipe from "+origin?.name+" must open Cabin; scene "+model.Scene+", selected "+
                 player.Cabin.Root.Query<VisualElement>().ToList().Find(e=>e.name!=null && e.name.StartsWith("Home content "))?.name);
             yield return new WaitForEndOfFrame();Shot(1,"26 Home Cabin");
-            ActivateAtCentre("Widget Now playing");
-            yield return new WaitForEndOfFrame();
+            var nowPlaying=Find("Widget Now playing");
+            var tapPoint=nowPlaying.worldBound.center;
+            var tapTarget=nowPlaying.panel.Pick(tapPoint);
+            Check(tapTarget==nowPlaying || (tapTarget!=null && nowPlaying.Contains(tapTarget)),"Cabin player touch target");
+            Pointer(tapTarget,EventType.MouseDown,tapPoint);
+            Pointer(widgets,EventType.MouseUp,tapPoint);
+            yield return new WaitForSecondsRealtime(.2f);yield return new WaitForEndOfFrame();
             Check(model.Scene=="media","Cabin's Now Playing tile opens the player");
             Tap("Cockpit back");
             Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,"Back restores the same Home page");
@@ -177,6 +202,16 @@ namespace Apex.R1
             var img=Read(displayTargets[display]);var bytes=img.EncodeToPNG();Destroy(img);
             Check(bytes.Length>26000,"Empty display capture: "+name);File.WriteAllBytes(System.IO.Path.Combine(directory,name+".png"),bytes);
         }
+        IEnumerator SavedProfile(bool save)
+        {
+            if(save){
+                PathThrough("Settings","System information","Demo controls","Reset simulation","Reset","Open driver profile","Home start Journey","Home");
+            }
+            yield return new WaitForEndOfFrame();
+            Check(player.State.HomeStartupPage=="Journey" && player.Cabin.Root.Q<VisualElement>("Home content Journey")!=null,
+                save ? "Choosing Journey applies it to Home" : "Relaunch opens the owner's chosen Home page");
+            if(!save)PathThrough("Open driver profile","Home start Overview");
+        }
         IEnumerator Run()
         {
             Directory.CreateDirectory(directory);yield return null;
@@ -188,6 +223,7 @@ namespace Apex.R1
                 player.FilmClock=true;
                 IEnumerator selected=flow.Substring(9) switch {
                     "home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
+                    "profile-save"=>SavedProfile(true),"profile-load"=>SavedProfile(false),
                     _=>throw new ArgumentException("Unknown cockpit flow "+flow)
                 };
                 while(selected.MoveNext())yield return selected.Current;
@@ -249,7 +285,9 @@ namespace Apex.R1
             yield return new WaitForSecondsRealtime(.85f);yield return new WaitForEndOfFrame();Shot(1,"13 Parked running");
             PathThrough("Plan route","Start route","Settings","System information","Demo controls","Road scenario","Drive · 60 km/h","Home");
             Check(!player.Cabin.Root.Q<Button>("Engine control").enabledInHierarchy,"Ignition stays visible and locked while moving");
-            yield return new WaitForEndOfFrame();Shot(1,"14 Driving home");
+            yield return new WaitForEndOfFrame();
+            CheckMapFrame(player.Cabin.Root.Q<VisualElement>("Home content Overview"), false);
+            Shot(1,"14 Driving home");
             PathThrough("Settings","System information","Demo controls","Inject a fault","GPS unavailable");
             double lastPosition=player.State.RouteMetres;
             yield return new WaitForSecondsRealtime(.3f);yield return new WaitForEndOfFrame();Shot(1,"15 GPS lost");
