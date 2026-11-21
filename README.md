@@ -45,6 +45,8 @@ The screens are native UI Toolkit elements built in C#. Open a script from the P
 
 ## Work together
 
+[Edit a control, debug it in Visual Studio and submit your first pull request](Docs/Team%20workflow.md).
+
 Pull the latest **main**, create a short feature branch, and commit each asset with its adjacent **.meta** file. Move assets in Unity's Project window to preserve their IDs. The repository includes the scene, text-serialized settings, packages and lockfile. Unity recreates Library, Temp, IDE files and local preferences on each workstation. Built players stay in **Builds/**.
 
 Before merging, run **APEX R1 → Verify simulation**, then play through the matching story in the journey map. **APEX R1 → Build Windows demonstration** creates `Builds/Windows/APEX R1.exe` and copies the asset notices. The same build can be run headless with the installed Editor executable followed by `-batchmode -nographics -quit -buildTarget Win64 -projectPath "<project folder>" -executeMethod R1Build.BuildDesktop -logFile "<build log>"`.
