@@ -6,7 +6,7 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
-        float widgetPosition;
+        int widgetIndex;
         void Home(VisualElement p)
         {
             bool critical=F("redFault"), valid=F("core"), running=F("engine"), parked=F("park");
@@ -75,28 +75,60 @@ namespace Apex.R1
         {
             const float x=1256, width=590, stride=603;
             Kicker(p,x,98,414,"WIDGETS");
-            var scroll=new ScrollView(ScrollViewMode.Horizontal){name="Home widgets"};
-            Place(scroll,x,158,width,355);
-            scroll.horizontalScrollerVisibility=ScrollerVisibility.Hidden;scroll.verticalScrollerVisibility=ScrollerVisibility.Hidden;
-            scroll.touchScrollBehavior=ScrollView.TouchScrollBehavior.Clamped;
-            p.Add(scroll);
-            void ScrollWidget(int change){
-                int activeIndex=Mathf.Clamp(Mathf.RoundToInt(widgetPosition/stride)+change,0,3);
-                scroll.scrollOffset=new Vector2(activeIndex*stride,0);
+            var window=Box(p,x,158,width,350); window.name="Home widgets";
+            window.style.overflow=Overflow.Hidden;window.pickingMode=PickingMode.Position;
+            var row=Box(window,0,0,4*stride,335);row.name="Widget cards";
+            float position=widgetIndex*stride;
+            void Position(float value){position=Mathf.Clamp(value,0,3*stride);row.style.left=-position;}
+            void Go(int index){widgetIndex=Mathf.Clamp(index,0,3);if(Reduced)Position(widgetIndex*stride);}
+            Position(position);
+            var previous=Round(p,x+452,88,53,"Previous widget","back",()=>Go(widgetIndex-1));
+            var next=Round(p,x+521,88,53,"Next widget","right",()=>Go(widgetIndex+1));
+            readings.Add(()=>{Available(previous,widgetIndex>0);Available(next,widgetIndex<3);});
+            int pointer=-1;float down=0, origin=0;bool dragging=false;
+            window.RegisterCallback<PointerDownEvent>(e=>{
+                if(e.button!=0||pointer!=-1)return;
+                pointer=e.pointerId;down=window.WorldToLocal(e.position).x;origin=position;dragging=false;
+            },TrickleDown.TrickleDown);
+            window.RegisterCallback<PointerMoveEvent>(e=>{
+                if(e.pointerId!=pointer)return;
+                float delta=window.WorldToLocal(e.position).x-down;
+                if(!dragging&&Mathf.Abs(delta)>12){dragging=true;window.CapturePointer(pointer);}
+                if(dragging){Position(origin-delta);e.StopImmediatePropagation();}
+            },TrickleDown.TrickleDown);
+            void Finish(int id,float delta,bool cancelled){
+                if(id!=pointer)return;
+                bool moved=dragging;pointer=-1;dragging=false;
+                if(moved&&!cancelled){
+                    int page=Mathf.RoundToInt(origin/stride);
+                    Go(Mathf.Abs(delta)>stride*.12f?page+(delta<0?1:-1):Mathf.RoundToInt(position/stride));
+                }
+                if(window.HasPointerCapture(id))window.ReleasePointer(id);
             }
-            Round(p,x+452,88,53,"Previous widget","back",()=>ScrollWidget(-1));
-            Round(p,x+521,88,53,"Next widget","right",()=>ScrollWidget(1));
-            scroll.horizontalScroller.valueChanged+=at=>widgetPosition=at;
-            float saved=widgetPosition;
-            scroll.RegisterCallback<GeometryChangedEvent>(_=>{if(saved>=0){float target=saved;saved=-1;scroll.schedule.Execute(()=>scroll.scrollOffset=new Vector2(target,0));}});
+            window.RegisterCallback<PointerUpEvent>(e=>{
+                if(e.pointerId!=pointer)return;
+                bool moved=dragging;Finish(e.pointerId,window.WorldToLocal(e.position).x-down,false);
+                if(moved)e.StopImmediatePropagation();
+            },TrickleDown.TrickleDown);
+            window.RegisterCallback<PointerCancelEvent>(e=>Finish(e.pointerId,0,true));
+            window.RegisterCallback<PointerCaptureOutEvent>(e=>{if(e.target==window)Finish(e.pointerId,0,true);});
+            window.RegisterCallback<WheelEvent>(e=>{
+                float wheel=Mathf.Abs(e.delta.x)>Mathf.Abs(e.delta.y)?e.delta.x:e.delta.y;
+                if(Mathf.Abs(wheel)>.01f){Go(widgetIndex+(wheel>0?1:-1));e.StopPropagation();}
+            });
+            animation.Add(dt=>{
+                if(dragging)return;
+                float target=widgetIndex*stride;
+                if(position!=target)Position(Reduced||Mathf.Abs(position-target)<1?target:Mathf.Lerp(position,target,1-Mathf.Exp(-dt*18)));
+            });
             string[] names={"Navigation","Now playing","Weather","Climate"};
             string[] art={"nav","audio","light","climate"};
             string[] actions={"Navigation","Dock · Open media","Outside conditions","Dock · Open climate"};
             for(int i=0;i<names.Length;i++)
             {
                 int index=i;
-                var card=new VisualElement();card.style.width=width;card.style.minWidth=width;card.style.height=335;card.style.marginRight=i==3?0:13;card.style.flexShrink=0;
-                card.style.backgroundColor=Surface;Corners(card,12);card.style.overflow=Overflow.Hidden;scroll.Add(card);
+                var card=Box(row,i*stride,0,width,335);
+                card.style.backgroundColor=Surface;Corners(card,12);card.style.overflow=Overflow.Hidden;
                 if(i==0)GroundMap(card,0,0,width,165,F("guide")||F("arrived"),false,false,true);
                 else if(i==1){AlbumCover(card,24,12,140,V("song"),V("source")=="FM radio");Glyph(card,445,40,64,"audio",Aqua);}
                 else if(i==2)WeatherSky(card,0,0,width,165,IsRain);
@@ -106,7 +138,7 @@ namespace Apex.R1
                 var hit=Touch(card,0,0,width,331,"Widget "+names[i],()=>dispatch(actions[index]),Control.Overlay);
                 hit.tooltip=names[i];
             }
-            Live(p,x,508,width,41,()=>names[Mathf.Clamp(Mathf.RoundToInt(widgetPosition/stride),0,3)]+"   ·   "+(Mathf.Clamp(Mathf.RoundToInt(widgetPosition/stride),0,3)+1)+" / 4",19,Muted);
+            Live(p,x,508,width,41,()=>names[widgetIndex]+"   ·   "+(widgetIndex+1)+" / 4",19,Muted);
         }
     }
 }

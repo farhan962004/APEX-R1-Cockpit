@@ -71,24 +71,34 @@ namespace Apex.R1
                 using var e=PointerUpEvent.GetPooled(input);e.target=element;element.SendEvent(e);
             }
         }
-        void PressAtCentre(string id)
+        void ActivateAtCentre(string id)
         {
             var button=Find(id);var centre=button.worldBound.center;
             var hit=button.panel.Pick(centre);
             Check(hit==button || (hit!=null && button.Contains(hit)),
                 id+" centre obscured by "+hit?.name+" at "+centre);
-            Pointer(hit,EventType.MouseDown,centre);Pointer(hit,EventType.MouseUp,centre);
+            // Submit through the native control after hit testing its visible centre.
+            // The off-screen display panel has no operating-system mouse cursor.
+            Tap(id);
         }
         IEnumerator TouchJourney()
         {
             var model=player.State;
             PathThrough("Settings","System information","Demo controls","Reset simulation","Reset");
             yield return new WaitForEndOfFrame();yield return null;
-            PressAtCentre("Next widget");
+            ActivateAtCentre("Next widget");
             yield return new WaitForEndOfFrame();
-            var widgets=player.Cabin.Root.Q<ScrollView>("Home widgets");
-            Check(widgets.scrollOffset.x>400,"Home widget moves to Now playing");
-            PressAtCentre("Widget Now playing");
+            var widgets=player.Cabin.Root.Q<VisualElement>("Home widgets");
+            var row=widgets.Q<VisualElement>("Widget cards");
+            for(int i=0;i<18;i++)yield return null;
+            Check(row.resolvedStyle.left< -500,"Home moves to Now playing: "+row.resolvedStyle.left);
+            var centre=widgets.worldBound.center;var left=widgets.LocalToWorld(new Vector2(60,150));
+            Pointer(widgets,EventType.MouseDown,centre);Pointer(widgets,EventType.MouseDrag,left);Pointer(widgets,EventType.MouseUp,left);
+            for(int i=0;i<18;i++)yield return null;
+            Check(row.resolvedStyle.left< -1000,"Finger swipe reaches weather");
+            ActivateAtCentre("Previous widget");
+            for(int i=0;i<18;i++)yield return null;
+            ActivateAtCentre("Widget Now playing");
             yield return new WaitForEndOfFrame();
             PathThrough("APEX Sessions","Coastline");
             yield return new WaitForEndOfFrame();
@@ -108,7 +118,7 @@ namespace Apex.R1
             PathThrough("Place Ridge Overlook","Start route");
             Check(model.Flag("driverNav")&&model.Get("routeDistance")=="0.9 km","Search selects alternate route");
             Tap("Simulation strip");yield return new WaitForEndOfFrame();
-            PressAtCentre("Sim Drive");yield return new WaitForEndOfFrame();
+            ActivateAtCentre("Sim Drive");yield return new WaitForEndOfFrame();
             Check(model.LiveDrive,"Touch selects Drive");
             Pedal(true,"Sim Throttle");Check(model.ThrottleHeld,"Strip accelerator captures touch");
             for(int i=0;i<22;i++)yield return null;
