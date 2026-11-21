@@ -223,11 +223,6 @@ namespace Apex.R1
                 OpenDetail("");
                 return true;
             }
-            if (In(state.Scene, "collection", "radio"))
-            {
-                dispatch("Dock · Open media");
-                return true;
-            }
             return false;
         }
 

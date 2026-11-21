@@ -154,7 +154,8 @@ namespace Apex.R1
             Check(model.Get("volume")=="75%","Continuous finger volume, got "+model.Get("volume"));
             yield return new WaitForEndOfFrame();Shot(1,"18 APEX Sessions");
             Tap("FM radio");Check(model.Flag("playing") && model.Get("song")=="Coastline","Browsing stations preserves playing media");
-            Tap("Back to Now Playing");
+            Tap("Cockpit back");Check(model.Scene=="media","Entering FM from the player returns to the player");
+            PathThrough("FM radio","Back to Now Playing");
             Check(model.Get("volume")=="75%" && model.Get("song")=="Coastline","Source browsing is reversible");
             Tap("Mute output");Check(model.Get("volume")=="0%","Mute zeroes output");
             Tap("Mute output");Check(model.Get("volume")=="75%","Unmute restores the chosen volume");
