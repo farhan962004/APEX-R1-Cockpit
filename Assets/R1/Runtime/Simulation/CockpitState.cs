@@ -52,7 +52,7 @@ namespace Apex.R1
         }
         public void Reset()
         {
-            ExitDrive();
+            ExitDrive();returnPages.Clear();ResetServiceIntent();
             ignitionRemaining=ignitionCatch=0;
             FuelPercent=65;RunMetres=0;Destination=GroundsStop.Places[0];lastCompletedStop=null;
             fields.Clear();
@@ -60,12 +60,27 @@ namespace Apex.R1
             Scene = "startup";
             driverViewBeforeHandoff = null;
             guidanceBeforeConfirmation = null;
-            odometer = 12480; RouteMetres = lapSeconds = 0; completedLaps.Clear();
+            odometer = 12480; RouteMetres = lapSeconds = 0; completedLaps.Clear();ResetTimingLine();
             Refresh();
         }
         public void Ready() { if (Scene=="startup") Scene="home"; }
-        public void Press(string name)
+        void ApplyInteraction(string name)
         {
+            if(TryBrowseAudio(name) || TryCrossTimingLine(name))return;
+            if(Scene=="home" && (name=="Home music library" || name=="Home FM presets" || name=="Home phone")){
+                if(name=="Home phone"){ApplyInteraction("Open apps");if(Scene=="apps")ApplyInteraction("Phone");}
+                else{ApplyInteraction("Dock · Open media");if(Scene=="media")ApplyInteraction(name=="Home music library"?"APEX Sessions":"FM radio");}
+                return;
+            }
+            if(name=="Choose drive preset"){Scene="preset";Refresh();return;}
+            if(name=="Open driver profile"){Scene=Flag("park")&&Flag("core")?"profile":"parkOnly";Refresh();return;}
+            if(Scene=="climate" && (name=="Seat Off"||name=="Seat Low"||name=="Seat High")){
+                Set("seatHeat",name.Substring(5));Refresh();return;
+            }
+            if(Scene=="climate" && name.StartsWith("Fan level ",StringComparison.Ordinal) && !Flag("defrost") &&
+                int.TryParse(name.Substring(10),out int level) && level>=0 && level<=5){
+                Set("fan",level.ToString(Invariant));Set("automatic","Manual");Refresh();return;
+            }
             if(name=="New destination" && Flag("arrived") && Flag("park")){
                 Flag("arrived",false); RouteMetres=0; Set("routeState","No route"); Scene="nav"; Refresh(); return;
             }
@@ -122,22 +137,15 @@ namespace Apex.R1
             if (name=="Reach destination" && Scene=="arrived") { odometer+=Math.Max(0,Destination.Metres-RouteMetres)/1000; FinishRoute(); }
             if (name=="End route" && Scene=="nav") { Flag("gpsLost",false); Flag("nav",true); RouteMetres=0; }
             if ((name=="Park vehicle"||name=="Select Park") && previousSession=="Timing") { Set("session","Finished");Flag("runningLap",false); }
-            if (name=="Cross start line" && Scene=="trackLive") { lapSeconds=0;completedLaps.Clear(); }
-            if (name=="Cross lap line" && previousScene=="trackLive" && !Flag("pause"))
-            {
-                var previousBest=completedLaps.Count>0 ? completedLaps.Min() : double.NaN;
-                completedLaps.Add(lapSeconds); Set("last",TimeText(lapSeconds)); Set("best",TimeText(completedLaps.Min()));
-                var change=lapSeconds-previousBest;
-                Set("delta",double.IsNaN(change)?"—":(change>=0?"+":"−")+Math.Abs(change).ToString("0.00",Invariant)+" s");
-                Set("laps",completedLaps.Count.ToString());Set("sessionReport",completedLaps.Count+" completed lap"+(completedLaps.Count==1?"":"s"));
-                lapSeconds=0;
-            }
             if (name.StartsWith("Speed ",StringComparison.Ordinal) && Flag("moving") && Get("gearLabel")=="DRIVE" && Get("transmission")=="Automatic")
             {
                 int speed=Number("speed");Set("gear",Math.Min(8,1+speed/22).ToString());
                 Set("rpm",(Math.Round((1500+(speed%22)*85)/100.0)*100).ToString("N0",Invariant));
             }
             if (name=="Manual gear +" && Flag("moving") && Get("gearLabel")=="DRIVE") Set("gear",Math.Clamp(Number("gear"),1,Math.Min(8,2+Number("speed")/22)).ToString());
+            if(previousScene=="climate" && !Flag("defrost") && (name=="Face"||name=="Feet"||name=="Glass"))
+                Set("automatic","Manual");
+            CompleteServiceAction(previousScene,name);
             Refresh();
         }
         public bool Present(PresentationStep step)
@@ -189,12 +197,13 @@ namespace Apex.R1
                 RouteMetres = Math.Min(Destination.Metres, RouteMetres + distance);
                 if (RouteMetres >= Destination.Metres - 3 && !Flag("moving")) FinishRoute();
             }
-            if (Flag("runningLap")) lapSeconds+=seconds;
+            AdvanceTimingLine(seconds);
             Refresh();
         }
         public static string TimeText(double t) => ((int)(t/60)).ToString("00")+":"+((int)t%60).ToString("00")+"."+((int)(t*100)%100).ToString("00");
         public void Refresh()
         {
+            if(ParkedSetup(Scene) && (!Flag("park") || !Flag("core")))Scene="parkOnly";
             bool critical=Flag("redFault"), guide=Flag("guide"), parked=Flag("park"), engine=Flag("engine");
             bool map=!critical && (guide || Flag("moving") || Flag("arrived"));
             Flag("homeCritical",critical);Flag("homeMap",map);Flag("homeParked",!critical&&!map);

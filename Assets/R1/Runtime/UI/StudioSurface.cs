@@ -99,16 +99,21 @@ namespace Apex.R1
             });
             void Paint(){
                 Color bg=Color.clear,edge=Color.clear;
-                if(kind==Control.Soft){bg=Surface;edge=Color.clear;}
+                if(kind==Control.Soft){bg=C("#253136");edge=C("#3c484c");}
                 if(kind==Control.App){bg=C("#161e21");edge=C("#293638");}
                 if(kind==Control.Primary){bg=Accent;edge=Accent;}
-                if(kind==Control.Selected){bg=Color.Lerp(Base,Accent,.12f);edge=Color.Lerp(Line,Accent,.55f);}
+                if(kind==Control.Selected){bg=Color.Lerp(Base,Accent,.16f);edge=Color.Lerp(Line,Accent,.56f);}
                 if(hover&&enabled)bg=Color.Lerp(bg.a<.01f?Base:bg,Ink,.075f);
                 if(pressed&&enabled)bg=kind==Control.Primary?Color.Lerp(Accent,Color.black,.19f):Color.Lerp(Surface,Accent,.21f);
                 if(kind==Control.Overlay)bg=pressed?A(Accent,.14f):hover?A(Accent,.07f):Color.clear;
                 if(focus&&enabled)edge=Aqua;
                 if(cut){face=bg;rim=edge;rimWidth=focus?2:1;b.style.backgroundColor=Color.clear;Border(b,Color.clear,0);cutFace.MarkDirtyRepaint();}
-                else{b.style.backgroundColor=bg;Border(b,edge,focus?2:1);}
+                else{
+                    b.style.backgroundColor=bg;Border(b,edge,focus?2:1);
+                    if(!focus && kind==Control.Soft){
+                        b.style.borderTopColor=C("#4b595e");b.style.borderBottomColor=C("#1a2225");
+                    }
+                }
             }
             b.RegisterCallback<PointerEnterEvent>(_=>{hover=true;Paint();});b.RegisterCallback<PointerLeaveEvent>(_=>{hover=false;pressed=false;Paint();});
             b.RegisterCallback<PointerDownEvent>(_=>{pressed=true;Paint();},TrickleDown.TrickleDown);
@@ -157,12 +162,12 @@ namespace Apex.R1
                 page=Box(contentRoot,0,0,1920,720);
                 if(id=="boot"||id=="startup")Boot(page);
                 else if(Instrument)DrawInstruments(page);
-                else{DrawCabin(page,id);Shell(contentRoot,id);}
+                else{MaterialBackdrop(page);DrawCabin(page,id);Shell(contentRoot,id);}
                 if(changed&&!Instrument)entering=Reduced||In(id,"home","stop","navActive","follow","endRoute","arrived","gps")?1:0;
                 if(wasFocused&&!changed)Root.Q<Button>(focused)?.Focus();
             }
             foreach(var read in readings)read();
-            if(!Instrument)SyncStrip();
+            if(!Instrument){ApplyDisplayBrightness();SyncStrip();}
         }
         internal void Animate(float dt)
         {

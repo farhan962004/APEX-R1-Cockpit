@@ -32,14 +32,49 @@ namespace Apex.R1
         {
             return float.TryParse((input??"").Replace(",","").Replace("%",""),NumberStyles.Float,CultureInfo.InvariantCulture,out float result)?result:fallback;
         }
+        void InstrumentHousing(VisualElement p)
+        {
+            // The tach trough and the dial bezel are static, independent of vehicle sampling and theme changes.
+            Drawing(p,0,0,1920,720,pen=>{
+                Shape(pen,C("#11191c"),P(44,98),P(1845,98),P(1884,124),P(1860,246),P(1828,261),P(70,261),P(44,239));
+                Shape(pen,C("#101619"),P(48,103),P(1836,103),P(1876,128),P(1852,241),P(1824,254),P(75,254),P(48,235));
+                Stroke(pen,C("#344044"),1.2f,P(71,260),P(1828,260),P(1858,245));
+                Stroke(pen,C("#243338"),1.5f,P(44,104),P(44,234),P(69,256));
+                // The central instrument nacelle joins speed and gear in one band clear of the warning field.
+                Shape(pen,C("#111a1d"),P(651,282),P(1246,282),P(1281,315),P(1281,539),P(1253,564),P(634,564),P(603,537),P(603,329));
+                Shape(pen,C("#151e21"),P(657,285),P(1244,285),P(1275,316),P(1275,536),P(1248,559),P(642,559),P(610,533),P(610,332));
+                Stroke(pen,C("#334247"),1.4f,P(612,330),P(656,285),P(1242,285),P(1273,315));
+                Stroke(pen,C("#263237"),1.4f,P(629,556),P(1248,561),P(1277,536));
+                Shape(pen,C("#0e1517"),P(48,607),P(1872,607),P(1872,702),P(47,702));
+                Stroke(pen,C("#222f33"),1,P(568,619),P(568,686));
+                Stroke(pen,C("#222f33"),1,P(1268,619),P(1268,686));
+            });
+            Drawing(p,0,0,1920,720,pen=>{
+                // Three nested surfaces leave a quiet centre behind the authoritative number.
+                for(int layer=0;layer<3;layer++)
+                {
+                    float r=151-layer*4;
+                    pen.fillColor=layer==0?C("#263237"):layer==1?C("#0d1416"):C("#111a1c");
+                    pen.BeginPath();
+                    for(int i=0;i<76;i++){
+                        float a=i*Mathf.PI*2/76;
+                        Vector2 pt=P(836+r*Mathf.Cos(a),432+r*.92f*Mathf.Sin(a));
+                        if(i==0)pen.MoveTo(pt);else pen.LineTo(pt);
+                    }
+                    pen.ClosePath();pen.Fill();
+                }
+            });
+        }
+
         void DrawInstruments(VisualElement p)
         {
+            InstrumentHousing(p);
             Original(p,66,32,245,36,"a001");
             var mode=Live(p,1470,22,342,54,()=>F("trackMode")?"TRACK":"ROAD",32,Accent,true,TextAnchor.MiddleRight,true);
             var modeLine=Panel(p,1831,35,8,31,Accent);animation.Add(_=>{mode.style.color=Accent;modeLine.style.backgroundColor=Accent;});
             OriginalLamp(p,"left",581,32,52,true);OriginalLamp(p,"right",1291,32,52,true);OriginalLamp(p,"high",1217,33,48,false);
-            var engineLine=Live(p,737,26,445,40,()=>!F("core")?"INSTRUMENT FEED LOST":Reading(V("rpm"))>=CockpitState.RedlineRpm?(V("transmission")=="Manual"?"UPSHIFT":"HIGH ENGINE SPEED"):state.Starting?"V8   /   IGNITION":F("engine")?"V8   /   ENGINE RUNNING":"V8   /   ENGINE OFF",20,Muted,true,TextAnchor.MiddleCenter);
-            readings.Add(()=>engineLine.style.color=F("core")&&Reading(V("rpm"))>=CockpitState.RedlineRpm?Danger:Muted);
+            var engineLine=Live(p,737,26,445,40,()=>!F("core")?"INSTRUMENT FEED LOST":!F("redFault")&&Reading(V("rpm"))>=CockpitState.RedlineRpm?(V("transmission")=="Manual"?"UPSHIFT":"HIGH ENGINE SPEED"):state.Starting?"V8   /   IGNITION":F("engine")?"V8   /   ENGINE RUNNING":"V8   /   ENGINE OFF",20,Muted,true,TextAnchor.MiddleCenter);
+            readings.Add(()=>engineLine.style.color=F("core")&&!F("redFault")&&Reading(V("rpm"))>=CockpitState.RedlineRpm?Danger:Muted);
             Panel(p,65,85,1790,1,Line);
             Kicker(p,206,100,680,"ENGINE SPEED    /    RPM × 1,000");Live(p,1380,95,350,41,()=>F("core")?V("rpm")+" rpm":"— rpm",25,Muted,true,TextAnchor.MiddleRight,true);
             Ribbon(p);
@@ -53,43 +88,80 @@ namespace Apex.R1
             // Numeric speed always displays the latest authoritative sample. Only the peripheral index eases.
             float currentSpeed=Mathf.Max(0,Reading(V("speed"))),displayFuel=Mathf.Max(0,Reading(V("fuel")));
             var dial=Drawing(p,637,270,405,285,pen=>{
-                Arc(pen,199,162,151,153,387,C("#334043"),4);
-                Arc(pen,199,162,159,327,386,C("#39484b"),1);
-                for(int i=0;i<=12;i++){
-                    float a=(153+234*i/12f)*Mathf.Deg2Rad;var dir=P(Mathf.Cos(a),Mathf.Sin(a));
-                    Stroke(pen,i%3==0?C("#65716f"):C("#364144"),i%3==0?2.2f:1.5f,P(199,162)+dir*143,P(199,162)+dir*150);
+                Arc(pen,199,162,151,153,387,C("#405055"),4);
+                Arc(pen,199,162,158,153,387,C("#303d41"),1.1f);
+                for(int i=0;i<=32;i++){
+                    float a=(153+234*i/32f)*Mathf.Deg2Rad;var dir=P(Mathf.Cos(a),Mathf.Sin(a));
+                    bool major=i%4==0;
+                    Stroke(pen,major?C("#8e9b99"):C("#4c5e61"),major?2.6f:1.3f,P(199,162)+dir*(major?137:145),P(199,162)+dir*150);
                 }
                 if(!F("core"))return;
                 float end=153+234*Mathf.Clamp01(currentSpeed/320f);
                 Arc(pen,199,162,151,153,end,Accent,4);
                 float theta=end*Mathf.Deg2Rad;var unit=P(Mathf.Cos(theta),Mathf.Sin(theta));
-                Stroke(pen,Accent,4,P(199,162)+unit*139,P(199,162)+unit*158);
+                var tip=P(199,162)+unit*154;
+                var cross=P(-unit.y,unit.x);
+                Shape(pen,Accent,tip+cross*5.2f,tip-cross*5.2f,tip-unit*27);
             });
             for(int k=0;k<=4;k++){
                 float a=(153+234*k/4f)*Mathf.Deg2Rad;
-                Text(p,836+174*Mathf.Cos(a)-24,432+174*Mathf.Sin(a)-11,48,22,(k*80).ToString(),16,Quiet,false,TextAnchor.MiddleCenter,true);
+                const float radius=125;
+                Text(p,836+radius*Mathf.Cos(a)-24,432+radius*Mathf.Sin(a)-11,48,22,(k*80).ToString(),17,Muted,false,TextAnchor.MiddleCenter,true);
             }
             Live(p,647,306,376,204,()=>F("core")?V("speed"):"—",178,Ink,true,TextAnchor.MiddleCenter,true);
             Text(p,686,503,296,53,"km/h",36,Muted,true,TextAnchor.MiddleCenter,true);
             var secondary=Live(p,680,546,308,42,()=>V("secondarySpeed"),23,Muted,false,TextAnchor.MiddleCenter);
             Show(secondary,()=>F("core")&&!string.IsNullOrWhiteSpace(V("secondarySpeed")));
-            Panel(p,1054,343,1,151,Line);
-            Live(p,1104,320,163,148,()=>F("core")?V("gear"):"—",113,Ink,true,TextAnchor.MiddleCenter,true);
+            Panel(p,1044,334,1,177,C("#354247"));
+            var shiftLights=Drawing(p,1090,315,154,15,pen=>{
+                float value=Reading(V("rpm"),0);bool manual=V("transmission")=="Manual";
+                if(!F("core")||F("redFault")||!manual||!F("engine"))return;
+                for(int i=0;i<5;i++){
+                    float x=i*29;
+                    Color c=value>=CockpitState.RedlineRpm-800+i*200?(i>=3?Danger:Amber):C("#344145");
+                    Shape(pen,c,P(x+3,2),P(x+25,2),P(x+22,7),P(x,7));
+                }
+            });
+            int lastShiftLevel=-2;
+            readings.Add(()=>{
+                bool canShift=F("core")&&!F("redFault")&&F("engine")&&V("transmission")=="Manual";
+                int level=canShift?Mathf.Clamp(Mathf.FloorToInt((Reading(V("rpm"))-CockpitState.RedlineRpm+800)/200)+1,0,5):-1;
+                if(level!=lastShiftLevel){lastShiftLevel=level;shiftLights.MarkDirtyRepaint();}
+            });
+            Live(p,1095,328,163,146,()=>F("core")?V("gear"):"—",113,Ink,true,TextAnchor.MiddleCenter,true);
             Live(p,1059,467,254,40,()=>!F("core")?"GEAR":V("gearLabel")=="DRIVE"?(V("transmission")=="Manual"?"MANUAL   ·   D":"AUTO   ·   D"):V("gearLabel"),22,Muted,true,TextAnchor.MiddleCenter);
             var context=Box(p,68,313,490,227);
             var icon=Glyph(context,0,0,49,"trip",Aqua);
             bool Untimed()=>F("trackMode")&&state.LiveDrive&&!F("trackInstrument");
             string Distance()=>state.RunMetres<1000?Math.Floor(state.RunMetres)+" m":(state.RunMetres/1000).ToString("0.0",CultureInfo.InvariantCulture)+" km";
-            Live(context,70,2,401,44,()=>Untimed()?"RUN DISTANCE":F("trackMode")?"LAP TIMING":F("driverNav")?"NEXT TURN":F("powerView")?"POWERTRAIN":"TRIP DISTANCE",20,Quiet,true);
-            Live(context,0,66,548,67,()=>Untimed()?Distance():F("trackMode")?(F("trackInstrument")?V("trackReading"):"Standby"):F("driverNav")?V("nextTurn"):F("powerView")?V("pinned"):V("tripDistance"),49,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(context,70,2,401,44,()=>Untimed()?"RUN DISTANCE":F("trackMode")?"LAP TIMING":F("driverNav")?(F("guide")?"NEXT TURN":"NAVIGATION"):F("powerView")?"POWERTRAIN":"TRIP DISTANCE",20,Quiet,true);
+            Live(context,0,66,548,67,()=>Untimed()?Distance():F("trackMode")?(F("trackInstrument")?V("trackReading"):"Standby"):F("driverNav")?V("nextTurn"):F("powerView")?state.PinnedReading:state.LiveDrive?state.RouteDistance(state.RunMetres):V("tripDistance"),49,Ink,true,TextAnchor.MiddleLeft,true);
             Live(context,1,143,520,51,()=>Untimed()?"Untimed run":F("trackMode")?(F("trackInstrument")?V("trackSub"):"Session not armed"):F("driverNav")?V("leg"):F("powerView")?V("pinMetric"):V("trip"),25,Muted);
             readings.Add(()=>{string id=Untimed()?"track":F("trackMode")?"timer":F("driverNav")?(V("nextTurn").StartsWith("Left")?"routeLeft":V("nextTurn").StartsWith("Right")?"routeRight":"nav"):F("powerView")?"driver":"trip";icon.image=Load("Studio/"+id);});
+            var ambient=Box(p,1380,312,466,172);
+            Show(ambient,()=>F("core")&&!F("redFault")&&!F("caution")&&!(F("trackMode")&&state.LiveDrive));
+            bool rain=V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase);
+            var weatherGlyph=Glyph(ambient,0,0,39,rain?"rain":"light",Muted);
+            Kicker(ambient,55,2,331,"OUTSIDE");
+            Live(ambient,0,61,443,68,()=>{
+                string weather=V("weather");int split=weather.IndexOf('·');
+                return split>=0?weather.Substring(split+1).Trim():weather;
+            },48,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(ambient,0,137,440,39,()=>V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase)?"Rain":"Clear skies",23,Muted);
+            readings.Add(()=>{
+                bool wet=V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase);
+                if(wet!=rain){rain=wet;weatherGlyph.image=Load(wet?"Studio/rain":"Studio/light");}
+            });
             var warning=Box(p,1370,305,485,284);Show(warning,()=>F("redFault")||F("caution")||!F("core"));
-            var stripe=Panel(warning,0,5,4,181,Danger);
+            var severityFace=Panel(warning,-15,-8,498,197,C("#251b1e"),10);
+            var stripe=Panel(warning,0,5,4,178,Danger);
             var severity=Live(warning,26,1,444,41,()=>F("redFault")?"STOP SAFELY":!F("core")?"DATA UNAVAILABLE":"CAUTION",20,Danger,true);
             Live(warning,24,53,456,71,()=>F("redFault")?"Low oil pressure":!F("core")?"Instrument feed":"Oil temperature high",45,Ink,true,TextAnchor.MiddleLeft,true);
             Live(warning,24,132,459,49,()=>F("redFault")?"Switch off engine when stopped.":!F("core")?"Wait for vehicle data.":"Reduce engine load.",24,Muted);
-            readings.Add(()=>{stripe.style.backgroundColor=severity.style.color=F("redFault")?Danger:Amber;});
+            readings.Add(()=>{
+                bool red=F("redFault");stripe.style.backgroundColor=severity.style.color=red?Danger:Amber;
+                severityFace.style.backgroundColor=red?C("#281c20"):C("#241f17");
+            });
             var pedals=Box(p,1380,312,470,168);
             Show(pedals,()=>F("trackMode")&&F("core")&&state.LiveDrive&&!F("redFault")&&!F("caution"));
             Kicker(pedals,0,0,460,"PEDAL INPUT");
@@ -102,7 +174,7 @@ namespace Apex.R1
             Panel(p,66,594,1788,1,Line);
             Kicker(p,69,610,460,"ODOMETER");Live(p,66,642,460,59,()=>V("odo"),40,Ink,true,TextAnchor.MiddleLeft,true);
             Kicker(p,688,610,484,"DRIVER METRIC");
-            Live(p,687,643,160,57,()=>F("core")?V("pinned"):"—",41,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(p,687,643,160,57,()=>state.PinnedReading,41,Ink,true,TextAnchor.MiddleLeft,true);
             Live(p,855,650,376,45,()=>V("pinMetric"),23,Muted);
             Glyph(p,1336,623,36,"fuel",Muted);
             Live(p,1384,615,105,63,()=>F("core")?V("fuel"):"—",39,Ink,true,TextAnchor.MiddleLeft,true);
@@ -134,8 +206,10 @@ namespace Apex.R1
                 for(int i=0;i<8;i++)
                 {
                     float x=i*step;
-                    Shape(pen,C("#1d282a"),P(x+15,2),P(x+step-2,2),P(x+step-19,64),P(x-2,64));
-                    Stroke(pen,C("#3d4b4b"),1.3f,P(x+16,2),P(x+step-2,2));
+                    Shape(pen,C("#0a1012"),P(x+16,6),P(x+step,6),P(x+step-18,68),P(x-2,68));
+                    Shape(pen,C("#263338"),P(x+15,2),P(x+step-2,2),P(x+step-19,64),P(x-2,64));
+                    Shape(pen,C("#1c272b"),P(x+17,5),P(x+step-7,5),P(x+step-23,60),P(x+2,60));
+                    Stroke(pen,C("#536064"),1.3f,P(x+16,2),P(x+step-2,2));
                     for(int j=0;j<6;j++)for(int row=0;row<3;row++)
                     {
                         float l=x+28+j*21-row*2.6f,top=15+row*12;

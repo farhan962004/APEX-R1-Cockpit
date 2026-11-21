@@ -64,6 +64,10 @@ public static class R1Build
         Roll(50);Check(model.Flag("arrived")&&model.CanPark&&model.Get("speed")=="0","Stop before arrival");
         Check(model.Present(CockpitState.PresentationStep.Park)&&model.Scene=="home"&&model.Flag("park"),"Park after braking");
         Tap("Engine control","Stop engine");Check(!model.Flag("engine"),"Shutdown in Park");
+        model.Reset();model.Ready();Tap("Demo","Track timing","Load track setup","Arm timing");
+        Check(model.Operate("Drive"),"Engage Drive with timer armed");model.SetPedals(true,false);
+        for(int i=0;i<4000 && model.RunMetres<1855;i++){model.StepDrive(.02);model.Advance(.02);}
+        Check(model.Get("session")=="Timing" && model.Get("laps")=="1" && model.Get("best")!="—","Lap measured between successive simulated line crossings");
         Debug.Log("APEX R1 VERIFIED · native routes, HVAC, warning priority, track timing, throttle, brake, redline, manual/automatic shifts and lost data.");
     }
     [MenuItem("APEX R1/Build Windows demonstration")]

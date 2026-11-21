@@ -1,0 +1,76 @@
+using System.Collections.Generic;
+
+namespace Apex.R1
+{
+    public sealed partial class CockpitState
+    {
+        readonly List<string> returnPages=new List<string>();
+        static bool ParkedSetup(string page) => page is "devices" or "discover" or "noDevices" or "pairCode" or "pairFail" or "managePhone" or "forget" or "profile" or "valet" or "valetEnd" or "screen" or "audio" or "tripReport";
+        static bool Dialog(string page) => page is "endRoute" or "stop" or "finish" or "newSession" or "reset" or "forget" or "valetEnd";
+        static bool Notice(string page) => page is "parkOnly" or "routeBlocked" or "demistInfo" or "trackGate" or "warningRules" or "arrivalGate" or "selectorGate" or "speedGate" or "valetBlock";
+
+        string CurrentVersionOf(string previous)
+        {
+            if(previous is "nav" or "navActive" or "follow" or "arrived" or "gps")
+                return Flag("gpsLost")?"gps":Flag("guide")?(Flag("mapFollow")?"follow":"navActive"):Flag("arrived")?"arrived":"nav";
+            if(previous is "track" or "trackArmed" or "trackLive" or "results")
+                return Get("session")=="Timing"?"trackLive":Get("session")=="Armed"?"trackArmed":Get("session")=="Finished"?"results":"track";
+            if(previous=="call" && !Flag("callActive"))return "phone";
+            if(previous=="reverse" && Get("gear")!="R")return "home";
+            if(ParkedSetup(previous) && (!Flag("park") || !Flag("core")))return "settings";
+            if(Flag("valet") && (previous is "devices" or "discover" or "managePhone" or "phone"))return "settings";
+            if(previous is "discover" or "pairCode" or "pairFail" or "noDevices")return "devices";
+            if(previous=="managePhone" && !Flag("paired"))return "devices";
+            return previous;
+        }
+
+        public void Press(string name)
+        {
+            if(name=="Cockpit back"){ReturnToPreviousPage();return;}
+            if(Scene=="reverse" && Get("gear")=="R" &&
+                name!="Select Park" && name!="Camera signal" && name!="Dock · Hazard flashers" &&
+                name!="Dock · Toggle front max defrost" && name!="Dock · −" && name!="Dock · +")return;
+            string from=Scene;
+            ApplyInteraction(name);
+            if(from==Scene)return;
+            if((from=="pairCode" || from=="managePhone") && (Scene=="phone" || Scene=="media") &&
+                (name=="Codes match" || name=="Connect / disconnect")){
+                int origin=returnPages.LastIndexOf(Scene);
+                if(origin>=0)returnPages.RemoveRange(origin,returnPages.Count-origin);
+                return;
+            }
+            if(Scene=="home" || Scene=="startup"){returnPages.Clear();return;}
+            if(returnPages.Count>0 && returnPages[returnPages.Count-1]==Scene) {
+                returnPages.RemoveAt(returnPages.Count-1);return;
+            }
+            if(Dialog(from) || Notice(from) || from=="startup")return;
+            int repeated=returnPages.LastIndexOf(from);
+            if(repeated>=0)returnPages.RemoveRange(repeated,returnPages.Count-repeated);
+            if(returnPages.Count>=32)returnPages.RemoveAt(0);
+            returnPages.Add(from);
+        }
+
+        void ReturnToPreviousPage()
+        {
+            if(Scene=="home" || Scene=="startup" || Scene=="reverse" && Get("gear")=="R")return;
+            string cancel=Scene switch {
+                "endRoute"=>"Keep route", "stop"=>"Keep engine running", "finish"=>"Keep timing",
+                "newSession"=>"Keep results", "reset"=>"Keep simulation", "forget"=>"Keep phone",
+                "valetEnd"=>"Keep valet on", "pairCode"=>"Cancel", _=>null
+            };
+            if(cancel!=null){
+                ApplyInteraction(cancel);
+                if(returnPages.Count>0 && CurrentVersionOf(returnPages[returnPages.Count-1])==Scene)
+                    returnPages.RemoveAt(returnPages.Count-1);
+                return;
+            }
+            while(returnPages.Count>0){
+                int last=returnPages.Count-1;
+                string page=CurrentVersionOf(returnPages[last]);returnPages.RemoveAt(last);
+                if(page==Scene || Dialog(page) || Notice(page))continue;
+                Scene=page;Refresh();return;
+            }
+            Scene="home";Refresh();
+        }
+    }
+}

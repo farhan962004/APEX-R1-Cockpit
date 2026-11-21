@@ -41,8 +41,8 @@ namespace Apex.R1
         {
             var page = Scene;
             Scene = source;
-            Press(command);
-            Scene = page;
+            ApplyInteraction(command);
+            Scene = command=="Park vehicle" && page=="reverse" ? "home" : page;
             if (command == "Restore GPS" && page == "gps") Scene = Flag("guide") ? "follow" : "nav";
             Refresh();
             return true;
@@ -59,6 +59,9 @@ namespace Apex.R1
                     if (!Flag("park") || !Flag("engine") || Starting || !Flag("core") || Flag("redFault")) return false;
                     if (Flag("lampTest")) ApplySignal("lampTest", "Release lamps");
                     BeginDrive(false); return true;
+                case "Reverse":
+                    if(!Flag("park") || !Flag("engine") || !Flag("core") || Flag("redFault") || Starting)return false;
+                    Scene="vehicleBench";ApplyInteraction("R");return Scene=="reverse";
                 case "Park":
                     if (!CanPark) return false;
                     return ApplySignal("roadBench", "Park vehicle");

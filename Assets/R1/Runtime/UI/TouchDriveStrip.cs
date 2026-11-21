@@ -8,6 +8,7 @@ namespace Apex.R1
     internal sealed partial class StudioSurface
     {
         VisualElement simLayer, simDrawer;
+        Label autoReadout;
         Button simDrive, simThrottle, simBrake, simGearbox, simDown, simUp, simLess, simMore, simHold;
         bool simOpen, faultDrawer, stripThrottle, stripBrake;
         internal bool OperatorVisible => simOpen;
@@ -38,7 +39,7 @@ namespace Apex.R1
         }
         void BuildStrip()
         {
-            simLayer=Box(Root,146,0,1774,274);
+            simLayer=Box(Root,146,0,1774,340);
             var bar=Panel(simLayer,0,0,1774,69,C("#10191b"));
             bar.pickingMode=PickingMode.Position;
             Panel(bar,0,66,1774,3,Aqua);
@@ -69,23 +70,29 @@ namespace Apex.R1
             simGearbox=StripButton(bar,916,9,192,"Gearbox","Automatic",()=>Send("Gearbox"));
             simDown=StripButton(bar,1118,9,114,"Shift down","Gear −",()=>Send("Shift down"));
             simUp=StripButton(bar,1242,9,114,"Shift up","Gear +",()=>Send("Shift up"));
+            autoReadout=Text(bar,1113,9,248,48,"",23,Muted,true,TextAnchor.MiddleCenter);
             StripButton(bar,1390,9,210,"Signals","Test signals",()=>{faultDrawer=!faultDrawer;SyncStrip();});
             StripButton(bar,1613,9,138,"Close","Close",()=>SetSimOpen(false));
-            simDrawer=Panel(simLayer,0,69,1774,198,C("#142023"));simDrawer.pickingMode=PickingMode.Position;
-            Text(simDrawer,22,2,1610,40,"Vehicle inputs",24,Ink,true);
-            string[,] groups={
-                {"Oil temp 132°C","Hot oil"},{"Oil pressure low","Low oil pressure"},{"Restore oil signals","Restore oil"},
-                {"Left","Signal left"},{"Right","Signal right"},{"Off","Signals off"},{"High beam","High beam"},
-                {"Command test","Lamp test"},{"Release lamps","Release lamps"},{"GPS unavailable","Lose GPS"},
-                {"Restore GPS","Restore GPS"},{"Rain · 12°C","Rain"},{"Clear · 18°C","Clear sky"},{"Approach","Approach stop"}
-            };
-            for(int i=0;i<groups.GetLength(0);i++)
-            {
-                string cmd=groups[i,0];
-                StripButton(simDrawer,20+(i%7)*249,48+(i/7)*63,237,cmd,groups[i,1],()=>{
-                    Send(cmd);faultDrawer=false;SyncStrip();
-                });
+            simDrawer=SurfaceCard(simLayer,0,69,1774,248,true);
+            simDrawer.pickingMode=PickingMode.Position;
+            void Group(int col,string name,(string cmd,string label)[] options){
+                float x=18+col*439;
+                Kicker(simDrawer,x+4,9,417,name);
+                if(col>0)Panel(simDrawer,x-11,18,1,210,Line);
+                for(int i=0;i<options.Length;i++){
+                    var option=options[i];
+                    StripButton(simDrawer,x+(i%2)*211,49+(i/2)*59,201,option.cmd,option.label,()=>{
+                        if(option.cmd=="Full simulator"){
+                            SetSimOpen(false);dispatch("Demo");return;
+                        }
+                        Send(option.cmd);faultDrawer=false;SyncStrip();
+                    });
+                }
             }
+            Group(0,"POWERTRAIN",new[]{("Oil temp 132°C","Hot oil"),("Oil pressure low","Low oil pressure"),("Restore oil signals","Restore oil"),("Reverse","Select reverse")});
+            Group(1,"SIGNALS & LAMPS",new[]{("Left","Left"),("Right","Right"),("Off","Signals off"),("High beam","High beams"),("Command test","Lamp check"),("Release lamps","Release lamps")});
+            Group(2,"GUIDANCE",new[]{("GPS unavailable","Lose GPS"),("Restore GPS","Restore GPS"),("Approach","Approach stop")});
+            Group(3,"ENVIRONMENT",new[]{("Clear · 18°C","Clear 18°C"),("Rain · 12°C","Rain 12°C"),("Full simulator","All test controls")});
         }
         static void Available(Button b,bool enabled)
         {
@@ -102,10 +109,17 @@ namespace Apex.R1
             Available(simDrive,F("core")&&!state.Starting&&(F("park")?!F("redFault"):state.CanPark));
             Available(simThrottle,live&&!F("redFault"));Available(simBrake,live);
             Available(simLess,live&&!F("redFault"));Available(simMore,live&&!F("redFault"));Available(simHold,live&&!F("redFault"));
-            simHold.text=state.SpeedTarget.HasValue?"Hold "+Math.Round(state.SpeedTarget.Value)+" km/h":"Hold speed";
+            simHold.text=state.SpeedTarget.HasValue?Math.Round(state.SpeedTarget.Value)+" km/h · Release":"Hold speed";
             Available(simGearbox,live);simGearbox.text=live?V("transmission"):"Gearbox";
-            Available(simDown,live&&manual);Available(simUp,live&&manual);
+            bool paddles=live&&manual;
+            simDown.style.display=paddles?DisplayStyle.Flex:DisplayStyle.None;
+            simUp.style.display=paddles?DisplayStyle.Flex:DisplayStyle.None;
+            Available(simDown,paddles);Available(simUp,paddles);
+            autoReadout.style.display=paddles?DisplayStyle.None:DisplayStyle.Flex;
+            if(!paddles)autoReadout.text=F("core")?(F("park")?"P  ·  Park":V("gear")+"   ·   "+V("speed")+" km/h"):"Vehicle data lost";
             if(faultDrawer){
+                Available(simDrawer.Q<Button>("Sim Reverse"),F("park")&&F("core")&&F("engine")&&!F("redFault")&&!state.Starting);
+                Available(simDrawer.Q<Button>("Sim Full simulator"),state.Scene!="reverse");
                 Available(simDrawer.Q<Button>("Sim Command test"),F("park")&&F("core")&&!F("lampTest"));
                 Available(simDrawer.Q<Button>("Sim Release lamps"),F("lampTest"));
                 Available(simDrawer.Q<Button>("Sim Approach"),live&&F("guide")&&F("nav")&&!F("redFault"));

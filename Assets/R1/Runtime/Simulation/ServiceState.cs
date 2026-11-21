@@ -1,0 +1,67 @@
+using System;
+using System.Diagnostics;
+
+namespace Apex.R1
+{
+    public sealed partial class CockpitState
+    {
+        string pairingOrigin;
+        readonly Stopwatch callClock = new Stopwatch();
+
+        internal TimeSpan CallDuration => callClock.Elapsed;
+        internal GroundsStop LastFinishedStop => lastCompletedStop;
+        internal void ResetServiceIntent()
+        {
+            pairingOrigin=null;
+            callClock.Reset();
+        }
+
+        // Pairing initiated in Phone or Audio returns to the original task once the device connects.
+        internal void CompleteServiceAction(string previousScene,string name)
+        {
+            if(Scene=="devices" && !Flag("phone"))
+            {
+                if(previousScene=="media" && name=="Bluetooth audio")pairingOrigin="media";
+                else if(previousScene=="phone" && (name=="Manage devices" || name=="Call circuit desk"))pairingOrigin="phone";
+                else if(previousScene=="settings")pairingOrigin=null;
+            }
+            if(pairingOrigin!=null && Scene=="devices" && Flag("phone") &&
+                (name=="Codes match" || name=="Connect / disconnect"))
+            {
+                Scene=pairingOrigin;
+                if(pairingOrigin=="media")UseConnectedPhone();
+                pairingOrigin=null;
+            }
+            if(pairingOrigin!=null && Scene!="devices" && Scene!="discover" && Scene!="pairCode" &&
+                Scene!="managePhone" && Scene!="forget" && Scene!="pairFail" && Scene!="noDevices")pairingOrigin=null;
+
+            if(name=="Call circuit desk" && Scene=="call")callClock.Restart();
+            if(name=="End call")callClock.Reset();
+            if(name=="Enable valet" && Flag("valet"))
+            {
+                if(Flag("callActive") || Get("source")=="Bluetooth")
+                {
+                    Flag("playing",false);Set("mediaStatus","Paused");Set("playText","Play");
+                }
+                Flag("callActive",false);Set("call","Idle");Flag("wasPlaying",false);callClock.Reset();
+                if(Get("source")=="Bluetooth")
+                {
+                    Set("source","Library");Set("song","Night Vector");Set("artist","Astra  /  Vol. 01");
+                }
+            }
+        }
+
+        void UseConnectedPhone()
+        {
+            if(!Flag("phone") || Flag("valet"))return;
+            Set("source","Bluetooth");Set("song","Night Vector");Set("artist","R1 demo phone");
+        }
+
+        internal string PinnedReading => !Flag("core") ? "—" : Get("pinMetric") switch
+        {
+            "Fuel level" => Get("fuel"),
+            "Coolant temperature" => Get("coolant"),
+            _ => Get("oilTemp")
+        };
+    }
+}
