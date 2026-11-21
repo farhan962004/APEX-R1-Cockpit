@@ -98,6 +98,20 @@ namespace Apex.R1
             // The off-screen display panel has no operating-system mouse cursor.
             Tap(id);
         }
+        IEnumerable TapHomeControl(string id)
+        {
+            var button=Find(id);
+            var viewport=player.Cabin.Root.Q<VisualElement>("Home pages");
+            var point=button.worldBound.center;
+            var hit=button.panel.Pick(point);
+            Check(viewport!=null && viewport.Contains(button) && (hit==button || (hit!=null && button.Contains(hit))),
+                id+" is under the contact");
+            Pointer(hit,EventType.MouseDown,point);
+            yield return null;
+            Pointer(viewport,EventType.MouseUp,point);
+            yield return new WaitForSecondsRealtime(.2f);
+            yield return new WaitForEndOfFrame();
+        }
         IEnumerator TouchJourney()
         {
             var model=player.State;
@@ -119,16 +133,16 @@ namespace Apex.R1
                 "Swipe from "+origin?.name+" must open Cabin; scene "+model.Scene+", selected "+
                 player.Cabin.Root.Query<VisualElement>().ToList().Find(e=>e.name!=null && e.name.StartsWith("Home content "))?.name);
             yield return new WaitForEndOfFrame();Shot(1,"26 Home Cabin");
-            var nowPlaying=Find("Widget Now playing");
-            var tapPoint=nowPlaying.worldBound.center;
-            var tapTarget=nowPlaying.panel.Pick(tapPoint);
-            Check(tapTarget==nowPlaying || (tapTarget!=null && nowPlaying.Contains(tapTarget)),"Cabin player touch target");
-            Pointer(tapTarget,EventType.MouseDown,tapPoint);
-            Pointer(widgets,EventType.MouseUp,tapPoint);
-            yield return new WaitForSecondsRealtime(.2f);yield return new WaitForEndOfFrame();
+            foreach(var frame in TapHomeControl("Widget Now playing"))yield return frame;
             Check(model.Scene=="media","Cabin's Now Playing tile opens the player");
             Tap("Cockpit back");
             Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,"Back restores the same Home page");
+            yield return new WaitForEndOfFrame();
+            foreach(var frame in TapHomeControl("Home music library"))yield return frame;
+            Check(model.Scene=="collection","A direct finger tap opens the native music browser");
+            Tap("Cockpit back");
+            Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,
+                "One Back returns from the music shortcut to its widget page");
             Tap("Home page Overview");Tap("Dock · Open media");
             PathThrough("APEX Sessions","Coastline");
             yield return new WaitForEndOfFrame();
@@ -230,7 +244,8 @@ namespace Apex.R1
                 player.FilmClock=false;yield break;
             }
             Check(player.State.Scene=="home","Parked home");Shot(1,"01 Parked home");Shot(0,"02 Parked instruments");
-            PathThrough("Engine control","Open apps");yield return new WaitForSecondsRealtime(.23f);yield return new WaitForEndOfFrame();Shot(1,"03 App library");
+            PathThrough("Engine control","Open apps");yield return new WaitForSecondsRealtime(.23f);yield return new WaitForEndOfFrame();
+            CheckMapFrame(player.Cabin.Root,true);Shot(1,"03 App library");
             PathThrough("Climate","Warmer","Auto");Check(player.State.Get("cabin")=="22"&&player.State.Get("automatic")=="Auto","Climate temperature and Auto");
             yield return new WaitForSecondsRealtime(.24f);yield return new WaitForEndOfFrame();Shot(1,"04 Climate");
             PathThrough("Air settings","Fan +","Feet");Check(player.State.Get("vent")=="Feet","Air direction");

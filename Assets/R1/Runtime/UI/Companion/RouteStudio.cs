@@ -64,7 +64,8 @@ namespace Apex.R1
                 // one projection; type, vehicle and flag keep their physical screen size.
                 float insetX = Mathf.Max(carSize * .5f, flagSize) + 10;
                 float insetTop = flagSize + 8, insetBottom = carSize * .5f + 7;
-                z = Mathf.Clamp((w - 2 * insetX) / Mathf.Max(1, max.x - min.x), z, z * 1.35f);
+                float atlasCover = Mathf.Max(w / 1120, h / 570);
+                z = Mathf.Clamp((w - 2 * insetX) / Mathf.Max(1, max.x - min.x), atlasCover, z * 1.35f);
                 float usableHeight = h - insetTop - insetBottom;
                 scaleY = Mathf.Clamp(usableHeight / Mathf.Max(1, max.y - min.y), h / 570, z);
                 overviewOffset.x = Mathf.Clamp((w - (min.x + max.x) * z) * .5f, w - 1120 * z, 0);
