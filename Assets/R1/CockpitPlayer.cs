@@ -55,7 +55,7 @@ namespace Apex.R1
             VisualElement instruments=null,companion=null;
             if(driver){instruments=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(instruments,state,true,Dispatch));}
             if(cabin){companion=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(companion,state,false,Dispatch));}
-            bool paired=driver&&cabin;int mode=0;const int gap=20;
+            bool paired=driver&&cabin;int mode=paired?2:0;const int gap=20;
             var buttons=new List<Button>();
             void Arrange(float w,float h){
                 if(w<=1||h<=1||float.IsNaN(w)||float.IsNaN(h))return;
@@ -88,11 +88,23 @@ namespace Apex.R1
         {
             string before=state.Scene;
             state.Press(action);
+            SyncOutput(action,before);
+        }
+        void SyncOutput(string action,string before)
+        {
             int index=state.Get("song")=="Coastline"||state.Get("song")=="98.7 FM"?1:state.Get("song")=="Afterglow"||state.Get("song")=="104.3 FM"?2:0;
             if(media.clip!=tracks[index]){media.Stop();media.clip=tracks[index];}
             if(int.TryParse(state.Get("volume").TrimEnd('%'),out var level))media.volume=level/100f;
             media.panStereo=state.Get("balance")=="Left"?-.65f:state.Get("balance")=="Right"?.65f:0;
-            if(state.Flag("playing")&&!state.Flag("callActive")){if(!media.isPlaying)media.Play();}else media.Pause();
+            if (state.Flag("playing") && !state.Flag("callActive"))
+            {
+                if (!media.isPlaying)
+                {
+                    media.UnPause();
+                    if (!media.isPlaying) media.Play();
+                }
+            }
+            else if (media.isPlaying) media.Pause();
             if(action=="Replay startup"&&state.Scene=="startup")reveal=1.35f;
             if(!proofRun&&!state.Flag("guest")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||action.StartsWith("Dock ·")||action=="Reset"))
             {
@@ -104,6 +116,7 @@ namespace Apex.R1
         }
         void Refresh()
         {
+            state.PlaybackPosition=media&&media.clip&&media.clip.length>0 ? media.time/media.clip.length : 0;
             state.Set("time",DateTime.Now.ToString(state.Get("clockMode")=="12 hour"?"h:mm tt":"HH:mm"));
             foreach(var s in surfaces)s.Refresh();
         }
@@ -116,6 +129,12 @@ namespace Apex.R1
                 if(Input.GetKeyDown(KeyCode.F2))previewLayout(2);
                 if(Input.GetKeyDown(KeyCode.F3))previewLayout(0);
             }
+            if(!proofRun&&(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift))){
+                if(Input.GetKeyDown(KeyCode.Alpha1))Presenter(CockpitState.PresentationStep.Drive);
+                else if(Input.GetKeyDown(KeyCode.Alpha2))Presenter(CockpitState.PresentationStep.Arrive);
+                else if(Input.GetKeyDown(KeyCode.Alpha3))Presenter(CockpitState.PresentationStep.Park);
+                else if(Input.GetKeyDown(KeyCode.Backspace))Presenter(CockpitState.PresentationStep.Reset);
+            }
             if(state.LiveDrive&&state.Scene=="vehicleBench"&&!proofRun){
                 bool w=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow),b=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
                 state.SetPedals(w||Cabin.ThrottleTouch,b||Cabin.BrakeTouch);
@@ -127,6 +146,16 @@ namespace Apex.R1
             elapsed+=dt;
             if(elapsed>=(state.LiveDrive?.032f:.1f)){state.Advance(elapsed);elapsed=0;Refresh();}
             foreach(var s in surfaces)s.Animate(dt);
+        }
+        void Presenter(CockpitState.PresentationStep step)
+        {
+            if(!state.Present(step))return;
+            if(step==CockpitState.PresentationStep.Reset){
+                media.Stop();
+                Cabin?.ResetPresentationView();
+            }
+            SyncOutput("Presenter","demo");
+            Refresh();
         }
         void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);}
         void OnApplicationFocus(bool focused){if(!focused){Cabin?.ReleasePedals();state?.SetPedals(false,false);}}

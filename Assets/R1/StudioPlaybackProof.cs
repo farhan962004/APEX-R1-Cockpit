@@ -84,15 +84,15 @@ namespace Apex.R1
             Tap("Dock · Toggle front max defrost");Check(player.State.Flag("defrost")&&!player.Cabin.Root.Q<Button>("Fan +").enabledInHierarchy,"MAX defrost holds fan controls");
             Tap("Dock · Toggle front max defrost");Check(player.State.Get("fan")=="3"&&player.State.Get("vent")=="Feet","Restored air setup");
             yield return new WaitForEndOfFrame();Shot(1,"05 Air settings");
-            PathThrough("Navigation","Start route","Show on driver");Check(player.State.Flag("driverNav"),"Route sent to driver");
+            PathThrough("Navigation","Start route");Check(player.State.Flag("driverNav"),"Route sent to driver");
             Tap("Zoom in");Check(player.Cabin.MapZoom>1,"Zoom took effect");yield return new WaitForEndOfFrame();
             PanMap();Tap("Recenter map");Check(player.Cabin.MapZoom==1&&player.Cabin.MapPan.sqrMagnitude<1,"Recentered map");
             yield return new WaitForSecondsRealtime(.23f);yield return new WaitForEndOfFrame();Shot(1,"06 Navigation");
-            PathThrough("Open apps","Demo","Road scenario","Drive · 60 km/h","Open apps","Demo","Signals & lamps","Left","High beam","Open apps","Demo","Inject a fault","Oil pressure low","Dock · Open climate");
+            PathThrough("Settings","System information","Demo controls","Road scenario","Drive · 60 km/h","Settings","System information","Demo controls","Signals & lamps","Left","High beam","Settings","System information","Demo controls","Inject a fault","Oil pressure low","Dock · Open climate");
             Check(player.State.Flag("left")&&player.State.Flag("high")&&player.State.Flag("redFault"),"Independent lamps and priority alert");
             yield return new WaitForSecondsRealtime(.25f);while(Time.unscaledTime%1f>.38f)yield return null;yield return new WaitForEndOfFrame();
             Shot(0,"07 Road instruments");Shot(1,"08 Warning during climate");
-            PathThrough("Open apps","Demo","Reset simulation","Reset","Engine control","Drive modes");
+            PathThrough("Settings","System information","Demo controls","Reset simulation","Reset","Engine control","Drive modes");
             player.FilmClock=true;
             string movieFolder=System.IO.Path.Combine(directory,"frames");Directory.CreateDirectory(movieFolder);
             var small=new RenderTexture(1280,480,0,RenderTextureFormat.ARGB32);small.Create();
@@ -105,7 +105,7 @@ namespace Apex.R1
             }
             Check(player.State.Flag("trackMode")&&player.State.Scene=="track","Confirmed track mode");
             yield return new WaitForSecondsRealtime(.4f);yield return new WaitForEndOfFrame();Shot(1,"09 Track session");
-            PathThrough("Open apps","Demo","Vehicle inputs","Start driving simulator");Check(player.State.LiveDrive,"Real-time fixture");
+            PathThrough("Settings","System information","Demo controls","Vehicle inputs","Start driving simulator");Check(player.State.LiveDrive,"Real-time fixture");
             bool crossed=false,drop=false;double before=0;
             for(int f=0;f<182;f++){
                 if(f==11){Pedal(true);Check(player.State.ThrottleHeld,"Native accelerator press");}
@@ -119,9 +119,25 @@ namespace Apex.R1
             Check(crossed&&drop&&player.State.Get("gear")=="2","Limiter and post-shift speed response");
             Shot(0,"11 Track instruments");
             Tap("Stop driving simulator");Check(!player.State.LiveDrive&&player.State.Flag("park"),"Park at end of rehearsal");
-            PathThrough("Open apps","Demo","Inject a fault","Core data lost","Home");
+            PathThrough("Settings","System information","Demo controls","Inject a fault","Core data lost","Home");
             Check(player.State.Get("speed")=="—"&&player.Cabin.Root.Query<Label>().ToList().Exists(l=>l.text=="Instrument data unavailable"),"Unknown input has its own parked screen");
             yield return new WaitForEndOfFrame();Shot(0,"12 Unavailable instruments");
+            PathThrough("Settings","System information","Demo controls","Reset simulation","Reset","Engine control");
+            yield return new WaitForSecondsRealtime(.85f);yield return new WaitForEndOfFrame();Shot(1,"13 Parked running");
+            PathThrough("Plan route","Start route","Settings","System information","Demo controls","Road scenario","Drive · 60 km/h","Home");
+            Check(!player.Cabin.Root.Q<Button>("Engine control").enabledInHierarchy,"Ignition stays visible and locked while moving");
+            yield return new WaitForEndOfFrame();Shot(1,"14 Driving home");
+            PathThrough("Settings","System information","Demo controls","Inject a fault","GPS unavailable");
+            double lastPosition=player.State.RouteMetres;
+            yield return new WaitForSecondsRealtime(.3f);yield return new WaitForEndOfFrame();Shot(1,"15 GPS lost");
+            Check(lastPosition==player.State.RouteMetres,"GPS loss preserves last known position");
+            PathThrough("End route","Keep route");
+            Check(player.State.Scene=="gps","Keep route returns to signal loss");
+            PathThrough("Settings","System information","Demo controls","Inject a fault","Restore GPS","Settings","System information","Demo controls","Road scenario","Reach destination");
+            yield return new WaitForEndOfFrame();Shot(1,"16 Arrival");
+            PathThrough("Settings","System information","Demo controls","Road scenario","Park vehicle","Home","Engine control","Stop engine");
+            Check(!player.State.Flag("engine"),"Park and stop after arrival");
+            yield return new WaitForEndOfFrame();Shot(1,"17 Stopped");
             player.FilmClock=false;small.Release();Destroy(small);
         }
     }

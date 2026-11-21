@@ -15,9 +15,9 @@ namespace Apex.R1
         readonly List<Action<float>> animation=new List<Action<float>>();
         static readonly Dictionary<string,Texture2D> textures=new Dictionary<string,Texture2D>();
         static Font ui,numbers,smallNumbers;
-        static readonly Color Base=C("#0b1012"), Ink=C("#f1f2e9"), Muted=C("#b1bdbb"), Quiet=C("#899997");
-        static readonly Color Surface=C("#192124"), Line=C("#344144"), Road=C("#d6ed90"), Track=C("#ffad78");
-        static readonly Color Aqua=C("#9adfda"), Danger=C("#ff7579"), Amber=C("#ffcd63");
+        static readonly Color Base=C("#0b1012"), Ink=C("#f1f2e9"), Muted=C("#b1bdbb"), Quiet=C("#a0afad");
+        static readonly Color Surface=C("#192124"), Line=C("#344144"), Road=C("#D7F56D"), Track=C("#ffad78");
+        static readonly Color Aqua=C("#78CFFF"), Danger=C("#ff7579"), Amber=C("#ffcd63");
         string previous="", detail="";
         int lastStructure=-1;
         bool rebuild=true;
@@ -65,7 +65,7 @@ namespace Apex.R1
             var l=new Label(text);Place(l,x,y,w,h);l.pickingMode=PickingMode.Ignore;l.style.paddingLeft=0;l.style.paddingRight=0;l.style.paddingTop=0;l.style.paddingBottom=0;
             l.style.marginLeft=0;l.style.marginRight=0;l.style.marginTop=0;l.style.marginBottom=0;l.style.fontSize=size;l.style.color=color;
             var font=condensed?(bold?numbers:smallNumbers):ui;l.style.unityFont=font;l.style.unityFontDefinition=FontDefinition.FromFont(font);
-            l.style.unityFontStyleAndWeight=bold&&!condensed?FontStyle.Bold:FontStyle.Normal;l.style.unityTextAlign=align;l.style.letterSpacing=spacing;l.style.whiteSpace=WhiteSpace.NoWrap;p.Add(l);return l;
+            l.style.unityFontStyleAndWeight=bold&&!condensed?FontStyle.Bold:FontStyle.Normal;l.style.unityTextAlign=align;l.style.letterSpacing=spacing;l.style.whiteSpace=WhiteSpace.NoWrap;l.style.overflow=Overflow.Hidden;l.style.textOverflow=TextOverflow.Ellipsis;p.Add(l);return l;
         }
         Label Live(VisualElement p,float x,float y,float w,float h,Func<string> value,float size,Color color,bool bold=false,
             TextAnchor align=TextAnchor.MiddleLeft,bool condensed=false)
@@ -79,24 +79,25 @@ namespace Apex.R1
         static Image Glyph(VisualElement p,float x,float y,float s,string name,Color color)=>Picture(p,x,y,s,s,"Studio/"+name,color);
         static Image Original(VisualElement p,float x,float y,float w,float h,string code)=>Picture(p,x,y,w,h,"Art/"+code,Color.white);
         void Show(VisualElement e,Func<bool> test){void Apply(){e.style.display=test()?DisplayStyle.Flex:DisplayStyle.None;}readings.Add(Apply);Apply();}
-        static void Kicker(VisualElement p,float x,float y,float w,string label)=>Text(p,x,y,w,32,label,19,Quiet,true,TextAnchor.MiddleLeft,false,2);
+        static void Kicker(VisualElement p,float x,float y,float w,string label)=>Text(p,x,y,w,32,label,21,Quiet,true,TextAnchor.MiddleLeft,false,.7f);
         enum Control { Ghost, Soft, Primary, Selected, App, Rail, Overlay }
-        Button Touch(VisualElement p,float x,float y,float w,float h,string id,Action action,Control kind=Control.Ghost,bool enabled=true,float radius=13)
+        Button Touch(VisualElement p,float x,float y,float w,float h,string id,Action action,Control kind=Control.Ghost,bool enabled=true,float radius=8)
         {
-            var b=new Button{ name=id,tooltip=id,focusable=true };b.text="";Place(b,x,y,w,h);
+            var b=new Button{ name=id,focusable=true };b.text="";Place(b,x,y,w,h);
             b.style.marginTop=0;b.style.marginLeft=0;b.style.marginRight=0;b.style.marginBottom=0;b.style.paddingLeft=0;b.style.paddingRight=0;b.style.paddingTop=0;b.style.paddingBottom=0;
             b.style.backgroundImage=new StyleBackground(StyleKeyword.None);b.style.unityBackgroundImageTintColor=Color.white;Corners(b,radius);
             bool pressed=false,focus=false,hover=false;
+            float compression=0;
             Color face=Color.clear,rim=Color.clear;float rimWidth=1;
             bool cut=kind==Control.Primary;
             VisualElement cutFace=null;
             if(cut)cutFace=Drawing(b,0,0,w,h,pen=>{
-                var outline=new[]{P(1,11),P(11,1),P(w-1,1),P(w-1,h-16),P(w-16,h-1),P(1,h-1)};
+                var outline=new[]{P(1,3),P(3,1),P(w-1,1),P(w-1,h-11),P(w-11,h-1),P(1,h-1)};
                 Shape(pen,face,outline);Stroke(pen,rim,rimWidth,outline[0],outline[1],outline[2],outline[3],outline[4],outline[5],outline[0]);
             });
             void Paint(){
                 Color bg=Color.clear,edge=Color.clear;
-                if(kind==Control.Soft){bg=Surface;edge=C("#39474a");}
+                if(kind==Control.Soft){bg=Surface;edge=Color.clear;}
                 if(kind==Control.App){bg=C("#161e21");edge=C("#293638");}
                 if(kind==Control.Primary){bg=Accent;edge=Accent;}
                 if(kind==Control.Selected){bg=Color.Lerp(Base,Accent,.12f);edge=Color.Lerp(Line,Accent,.55f);}
@@ -112,6 +113,13 @@ namespace Apex.R1
             b.RegisterCallback<PointerUpEvent>(_=>{pressed=false;Paint();},TrickleDown.TrickleDown);
             b.RegisterCallback<PointerCancelEvent>(_=>{pressed=false;Paint();});b.RegisterCallback<PointerCaptureOutEvent>(_=>{pressed=false;Paint();});
             b.RegisterCallback<FocusInEvent>(_=>{focus=true;Paint();});b.RegisterCallback<FocusOutEvent>(_=>{focus=false;Paint();});
+            if(kind!=Control.Overlay)animation.Add(dt=>{
+                float target=pressed&&!Reduced?1:0;
+                if(compression==target)return;
+                compression=Mathf.MoveTowards(compression,target,dt/(pressed?.065f:.11f));
+                float scale=1-.035f*compression;
+                b.style.scale=new Scale(new Vector3(scale,scale,1));
+            });
             b.clicked+=()=>{if(enabled)action();};b.SetEnabled(enabled);if(!enabled)b.style.opacity=.4f;
             Paint();p.Add(b);
             if(kind==Control.Primary||kind==Control.Selected){float old=modeBlend;animation.Add(_=>{if(!Mathf.Approximately(old,modeBlend)){old=modeBlend;Paint();}});}
@@ -126,7 +134,8 @@ namespace Apex.R1
         }
         Button Round(VisualElement p,float x,float y,float size,string id,string glyph,Action action=null,bool enabled=true)
         {
-            var b=Touch(p,x,y,size,size,id,action??(()=>dispatch(id)),Control.Soft,enabled,size/2);
+            var b=Touch(p,x,y,size,size,id,action??(()=>dispatch(id)),Control.Soft,enabled,10);
+            b.tooltip=id.Replace("Dock · ","");
             Glyph(b,(size-31)/2,(size-31)/2,31,glyph,Ink);return b;
         }
         internal void RequestLayout(){rebuild=true;}
@@ -135,7 +144,7 @@ namespace Apex.R1
         {
             string id=Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene;
             int structure=Instrument?0:(F("alerts")?1:0)|(F("redFault")?2:0)|(F("passenger")?4:0)|(F("trackMode")?8:0)|
-                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0);
+                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0);
             if(previous!=id||rebuild||lastStructure!=structure)
             {
                 bool changed=previous!=id;
@@ -147,7 +156,7 @@ namespace Apex.R1
                 if(id=="boot"||id=="startup")Boot(page);
                 else if(Instrument)DrawInstruments(page);
                 else{DrawCabin(page,id);Shell(Root,id);}
-                if(changed&&!Instrument)entering=Reduced?1:0;
+                if(changed&&!Instrument)entering=Reduced||In(id,"home","stop","navActive","follow","endRoute","arrived","gps")?1:0;
                 if(wasFocused&&!changed)Root.Q<Button>(focused)?.Focus();
             }
             foreach(var read in readings)read();
@@ -157,7 +166,7 @@ namespace Apex.R1
             if(rebuild||previous!=(Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene))Refresh();
             float target=F("trackMode")?1:0;
             modeBlend=Reduced?target:Mathf.MoveTowards(modeBlend,target,dt/.32f);
-            if(!Instrument&&entering<1&&page!=null){entering=Reduced?1:Mathf.Min(1,entering+dt/.18f);float left=(1-entering)*(1-entering);page.style.translate=new Translate(0,7*left);page.style.opacity=1-.15f*left;}
+            if(!Instrument&&entering<1&&page!=null){entering=Reduced?1:Mathf.Min(1,entering+dt/.18f);float left=(1-entering)*(1-entering);page.style.translate=new Translate(0,4*left);page.style.opacity=1-.08f*left;}
             foreach(var draw in animation)draw(dt);
         }
         void Boot(VisualElement p)

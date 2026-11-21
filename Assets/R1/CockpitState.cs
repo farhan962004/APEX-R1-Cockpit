@@ -25,8 +25,18 @@ namespace Apex.R1
         private readonly List<double> completedLaps = new List<double>();
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private double odometer, lapSeconds;
+        private double ignitionRemaining;
+        private double ignitionCatch;
+        private const double CatchDuration=1.15;
+        public enum PresentationStep { Drive, Arrive, Park, Reset }
+        private int ignitionCommand;
+        public bool Starting => ignitionRemaining > 0;
+        public float IgnitionProgress => (float)(1 - ignitionRemaining / .6);
+        private string driverViewBeforeHandoff;
+        private string guidanceBeforeConfirmation;
         public string Scene { get; private set; }
         public double RouteMetres { get; private set; }
+        internal float PlaybackPosition { get; set; }
         public CockpitView View(string key) => views[key];
         public string Get(string key) => key != null && fields.TryGetValue(key, out var value) ? value : "";
         public bool Flag(string key) => Get(key) == "true";
@@ -42,9 +52,13 @@ namespace Apex.R1
         public void Reset()
         {
             ExitDrive();
+            ignitionRemaining=ignitionCatch=0;
+            FuelPercent=65;RunMetres=0;
             fields.Clear();
             foreach (var field in document.defaults) Set(field.key, field.value);
             Scene = "startup";
+            driverViewBeforeHandoff = null;
+            guidanceBeforeConfirmation = null;
             odometer = 12480; RouteMetres = lapSeconds = 0; completedLaps.Clear();
             Refresh();
         }
@@ -54,7 +68,14 @@ namespace Apex.R1
             if(Scene=="vehicleBench"&&DriveAction(name))return;
             if(name=="Auto"&&Scene=="climate"&&Get("automatic")=="Auto"&&!Flag("defrost")){Set("automatic","Manual");Refresh();return;}
             var hit = View(Scene).nodes.FirstOrDefault(n => n.t=="hit" && n.id==name && (string.IsNullOrEmpty(n.show)||Flag(n.show)));
+            if(name=="End route" && Scene=="gps" && Flag("guide")){
+                guidanceBeforeConfirmation=Scene; Scene="endRoute"; return;
+            }
             if (hit==null) return;
+            if(name=="Engine control" && !Flag("engine") && Flag("core") && Flag("park")){
+                if(!Starting&&!Flag("redFault")){ ignitionRemaining=.6; ignitionCommand=hit.command; }
+                return;
+            }
             var previousScene = Scene;
             var previousSession = Get("session");
             if(name=="Park vehicle"||name=="Drive · 60 km/h"||name=="Load track setup"||name=="Core data lost"||name=="P"||name=="R"||name=="N"||name=="D"||name=="Reach destination")ExitDrive();
@@ -62,9 +83,31 @@ namespace Apex.R1
             if (name=="Reset" && Scene=="reset") { Reset(); Ready(); return; }
             if ((name=="Use for audio"||name=="Bluetooth audio"||name=="Wireless devices") && Flag("valet")) { Scene="valetBlock"; return; }
             if (Flag("callActive") && (name=="Phone"||name=="Dock · Open media"||name=="Dock · Play or pause"||name=="Play or pause")) { Scene="call"; return; }
+            var previousDriverView = Get("driverView");
             ApplyCommand(hit.command);
+            if (name == "Show on driver" && Flag("guide") && previousDriverView != "Navigate" && Get("driverView") == "Navigate")
+                driverViewBeforeHandoff = previousDriverView;
+            else if (previousDriverView != Get("driverView") || previousScene == "view" && name == "Navigate")
+                driverViewBeforeHandoff = null;
+
+            if (Scene == "endRoute" && previousScene != "endRoute")
+                guidanceBeforeConfirmation = previousScene;
+            if (previousScene == "endRoute")
+            {
+                if (name == "Keep route" && (guidanceBeforeConfirmation=="follow" || guidanceBeforeConfirmation=="gps"))
+                    Scene = guidanceBeforeConfirmation;
+                if (name == "End route" && Scene == "nav")
+                {
+                    if (driverViewBeforeHandoff != null && Get("driverView") == "Navigate")
+                        Set("driverView", driverViewBeforeHandoff);
+                    driverViewBeforeHandoff = null;
+                }
+                guidanceBeforeConfirmation = null;
+            }
+            if(name=="Navigation"&&Scene=="navActive"&&Flag("mapFollow"))Scene="follow";
             if(previousScene=="vehicleBench"&&Scene!="vehicleBench")SetPedals(false,false);
-            if (name=="Start route" && Scene=="navActive") { RouteMetres=0; Set("leg","Ridge Road"); }
+            if (name=="Start route" && Scene=="navActive") { RouteMetres=0; Set("leg","Ridge Road");
+                if(previousDriverView!="Navigate"){ driverViewBeforeHandoff=previousDriverView; Set("driverView","Navigate"); } }
             if (name=="Drive · 60 km/h") RouteMetres=600;
             if (name=="Reach destination" && Scene=="arrived") { odometer+=Math.Max(0,2400-RouteMetres)/1000; RouteMetres=2400; Flag("hasTrip",true); }
             if (name=="End route" && Scene=="nav") { Flag("gpsLost",false); Flag("nav",true); RouteMetres=0; }
@@ -87,8 +130,57 @@ namespace Apex.R1
             if (name=="Manual gear +" && Flag("moving") && Get("gearLabel")=="DRIVE") Set("gear",Math.Clamp(Number("gear"),1,Math.Min(8,2+Number("speed")/22)).ToString());
             Refresh();
         }
+        public bool Present(PresentationStep step)
+        {
+            if(step==PresentationStep.Reset){Reset();Ready();return true;}
+            if(Scene=="startup"||!Flag("core")||Starting)return false;
+            string action;
+            switch(step){
+                case PresentationStep.Drive:
+                    if(!Flag("engine")||!Flag("park")||!Flag("guide")||Flag("gpsLost")||Flag("redFault")||Flag("pause"))return false;
+                    action="Drive · 60 km/h";break;
+                case PresentationStep.Arrive:
+                    if(!Flag("moving")||!Flag("guide")||!Flag("nav")||Flag("pause"))return false;
+                    action="Reach destination";break;
+                case PresentationStep.Park: action="Park vehicle";break;
+                default:return false;
+            }
+            double position=RouteMetres;
+            Scene="roadBench";
+            Press(action);
+            if(step==PresentationStep.Drive){
+                RouteMetres=position;
+                Scene="follow";
+                Refresh();
+            }
+            return true;
+        }
         public void Advance(double seconds)
         {
+            if(ignitionCatch>0 && seconds>0){
+                if(!Flag("core")||!Flag("engine")||!Flag("park")||LiveDrive)ignitionCatch=0;
+                else{
+                    ignitionCatch=Math.Max(0,ignitionCatch-seconds);
+                    double t=ignitionCatch/CatchDuration;
+                    Set("rpm",(Math.Round((900+1900*t*t)/50)*50).ToString("N0",Invariant));
+                    Flag("rpmIdle",ignitionCatch==0);
+                }
+            }
+            if(Starting && seconds>0){
+                if(!Flag("core")||!Flag("park")||Flag("redFault")||Flag("engine"))ignitionRemaining=0;
+                else{
+                    ignitionRemaining=Math.Max(0,ignitionRemaining-seconds);
+                    if(!Starting){
+                        string currentPage=Scene;
+                        ApplyCommand(ignitionCommand);
+                        Scene=currentPage;
+                        ignitionCatch=CatchDuration;
+                        Set("rpm","2,800");
+                        Flag("rpmIdle",false);
+                        Refresh();
+                    }
+                }
+            }
             if (seconds<=0 || Flag("pause") || !Flag("core") || !Flag("engine") || !Flag("moving")) return;
             double distance=Number("speed")*seconds/3.6;
             odometer+=distance/1000;

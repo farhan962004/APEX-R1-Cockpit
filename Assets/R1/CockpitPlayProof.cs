@@ -21,15 +21,19 @@ namespace Apex.R1
         }
         private IEnumerator Start()
         {
-            yield return new WaitForSecondsRealtime(3);
+            var player = FindAnyObjectByType<CockpitPlayer>();
+            float deadline = Time.realtimeSinceStartup + 12;
+            while (player && player.State?.Scene != "home" && Time.realtimeSinceStartup < deadline)
+                yield return null;
             yield return new WaitForEndOfFrame();
-            var doc=FindFirstObjectByType<UIDocument>();
-            var labels=doc?doc.rootVisualElement.Query<Label>().ToList():null;
-            if(labels==null || !labels.Exists(l=>l.text=="Ready to start"&&l.resolvedStyle.display!=DisplayStyle.None))
+            var doc = player ? player.GetComponentInChildren<UIDocument>() : null;
+            var labels = player?.Cabin?.Root.Query<Label>().ToList();
+            if (!doc || labels == null || !labels.Exists(l => l.text == "Engine off"))
             {
-                Debug.LogError("APEX desktop smoke failed to locate the parked Home panel.");Application.Quit(2);yield break;
+                Debug.LogError($"APEX desktop smoke failed to locate parked Home. Scene: {player?.State?.Scene}.");
+                Application.Quit(2);
+                yield break;
             }
-            var player=FindFirstObjectByType<CockpitPlayer>();
             if(doc.rootVisualElement.Q("Desktop preview controls")!=null){
                 foreach(int mode in new[]{1,2,0}){
                     var control=doc.rootVisualElement.Q<Button>("Preview "+mode);
@@ -38,6 +42,51 @@ namespace Apex.R1
                     bool driver=player.Instruments.Root.resolvedStyle.display!=DisplayStyle.None;
                     bool cabin=player.Cabin.Root.resolvedStyle.display!=DisplayStyle.None;
                     if(driver!=(mode!=2)||cabin!=(mode!=1)){Debug.LogError("Desktop preview focus failed for mode "+mode);Application.Quit(4);yield break;}
+                }
+            }
+            bool Submit(string name)
+            {
+                var button = player.Cabin.Root.Q<Button>(name);
+                if (button == null || !button.enabledInHierarchy) return false;
+                using var input = NavigationSubmitEvent.GetPooled();
+                input.target = button;
+                button.SendEvent(input);
+                return true;
+            }
+            bool Has(StudioSurface surface, string value) =>
+                surface.Root.Query<Label>().ToList().Exists(label => label.text == value);
+            var steps = new (string button, string scene)[]
+            {
+                ("Engine control", "home"), ("Plan route", "nav"), ("Start route", "navActive"),
+                ("Home","home"), ("Engine control","stop"), ("Keep engine running","home"), ("Navigation","navActive"), ("End route", "endRoute"), ("Keep route", "navActive"),
+                ("End route", "endRoute"), ("End route", "nav"), ("Home", "home"),
+                ("Engine control","stop"), ("Stop engine","home"),
+                ("Dock · Open climate", "climate"), ("Warmer", "climate"), ("Home", "home"),
+                ("Dock · Play or pause", "home"), ("Dock · Open media", "media")
+            };
+            foreach (var (button, scene) in steps)
+            {
+                bool submitted = Submit(button);
+                yield return new WaitForSecondsRealtime(button=="Engine control"?.85f:.18f);
+                var model = player.State;
+                bool valid = button switch
+                {
+                    "Engine control" => model.Flag("engine"),
+                    "Stop engine" => !model.Flag("engine") && Has(player.Cabin,"Start engine"),
+                    "Start route" => model.Flag("driverNav") &&
+                        Has(player.Instruments, model.Get("nextTurn")) && Has(player.Cabin, "APEX Test Circuit"),
+                    "End route" when scene == "nav" => !model.Flag("guide") &&
+                        !model.Flag("driverNav") && !Has(player.Instruments, "Right in 900 m"),
+                    "Warmer" => model.Get("tempDisplay") == "22°C" && Has(player.Cabin, "22°C"),
+                    "Home" when model.Get("cabin") == "22" => Has(player.Cabin, "22°C"),
+                    "Dock · Open media" => model.Flag("playing") && Has(player.Cabin, model.Get("song")),
+                    _ => true
+                };
+                if (!submitted || model.Scene != scene || !valid)
+                {
+                    Debug.LogError($"APEX interaction failed at {button}: expected {scene}, got {model.Scene}, submitted {submitted}.");
+                    Application.Quit(5);
+                    yield break;
                 }
             }
             // An explicit panel target can be inspected even when the host hides the player window.

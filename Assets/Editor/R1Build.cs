@@ -27,10 +27,15 @@ public static class R1Build
         var model=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
         void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);}
         void Tap(params string[] keys){foreach(var key in keys)model.Press(key);}
-        model.Ready();Tap("Engine control","Plan route","Start route","Show on driver");Check(model.Flag("engine")&&model.Flag("guide")&&model.Flag("driverNav"),"Ignition and explicit driver handoff");
+        model.Ready();Tap("Engine control");Check(model.Starting&&!model.Flag("engine"),"Cranking before idle");model.Advance(.7);Tap("Plan route","Start route");Check(model.Flag("engine")&&model.Flag("guide")&&model.Flag("driverNav"),"Ignition and automatic driver handoff");
         Tap("Home","Dock · Open climate","Warmer","Auto","Dock · Toggle front max defrost");Check(model.Get("fan")=="5"&&model.Get("vent")=="Windshield","Front defrost override");
         Tap("Dock · Toggle front max defrost");Check(model.Get("fan")=="2"&&model.Get("automatic")=="Auto"&&model.Get("cabin")=="22","Front defrost restore");
         Tap("Demo","Road scenario","Drive · 60 km/h");model.Advance(6);Check(Math.Abs(model.RouteMetres-700)<0.001&&model.Get("nextTurn")=="Right in 200 m","Route physics");
+        Tap("Navigation", "Follow", "End route", "Keep route");
+        Check(model.Scene == "follow" && model.Flag("guide") && model.Flag("driverNav"), "Keeping guidance restores follow view");
+        Tap("End route", "End route");
+        Check(model.Scene == "nav" && !model.Flag("guide") && model.Get("driverView") == "Drive" &&
+              model.Get("nextTurn") == "Plan on companion" && model.RouteMetres == 0, "Ending guidance clears the route and restores the cluster");
         Tap("Demo","Signals & lamps","Hazards","High beam","Demo","Inject a fault","Oil pressure low","Dock · Open climate");Check(model.Flag("left")&&model.Flag("right")&&model.Flag("high")&&model.Flag("redFault"),"Independent warning lamps");
         model.Reset();model.Ready();Tap("Demo","Track timing","Load track setup","Arm timing","Cross start line");model.Advance(93.5);Tap("Cross lap line","Finish session","Finish session");Check(model.Get("best")=="01:33.50"&&model.Get("laps")=="1","Complete lap only");
         model.Reset();model.Ready();Tap("Demo","Vehicle inputs","Start driving simulator");
@@ -44,6 +49,16 @@ public static class R1Build
         Tap("Change gearbox");model.SetPedals(true,false);for(int i=0;i<350;i++)model.StepDrive(.025);
         Check(int.Parse(model.Get("gear"))>=3,"Automatic upshifts");
         Tap("Demo","Inject a fault","Core data lost");model.StepDrive(.1);Check(!model.LiveDrive&&model.Get("speed")=="—","Lost samples cut drive simulation");
+        model.Present(CockpitState.PresentationStep.Reset);
+        Check(!model.Present(CockpitState.PresentationStep.Drive),"Presenter drive requires ignition and guidance");
+        Tap("Engine control");model.Advance(.7);Check(model.Get("rpm")=="2,800","Simulated ignition flare");
+        model.Advance(1.2);Check(model.Get("rpm")=="900","Settled idle");
+        Tap("Plan route","Start route");
+        Check(model.Present(CockpitState.PresentationStep.Drive)&&model.Scene=="follow"&&model.RouteMetres==0,"Presenter drive preserves route origin");
+        model.Advance(2);
+        Check(model.Present(CockpitState.PresentationStep.Arrive)&&model.Scene=="arrived","Presenter arrival");
+        Check(model.Present(CockpitState.PresentationStep.Park)&&model.Scene=="home"&&model.Flag("park"),"Presenter park");
+        Tap("Engine control","Stop engine");Check(!model.Flag("engine"),"Stop after presenter parking");
         Debug.Log("APEX R1 VERIFIED · native routes, HVAC, warning priority, track timing, throttle, brake, redline, manual/automatic shifts and lost data.");
     }
     [MenuItem("APEX R1/Build Windows demonstration")]

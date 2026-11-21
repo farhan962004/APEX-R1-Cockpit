@@ -58,15 +58,61 @@ namespace Apex.R1
             b.RegisterCallback<KeyDownEvent>(e=>{if(e.keyCode==KeyCode.Space||e.keyCode==KeyCode.Return){keyHeld=true;Hold(true);}});
             b.RegisterCallback<KeyUpEvent>(_=>{keyHeld=false;Hold(false);});b.RegisterCallback<FocusOutEvent>(_=>{if(keyHeld){keyHeld=false;Hold(false);}});
         }
+        // Imported controls arrive as a face, optional icon, label and invisible hit region.
+        // Group the parts into one button so keyboard focus and press feedback move together.
+        bool BuildImportedButton(VisualElement host,CockpitLayer[] layers,ref int index)
+        {
+            var face=layers[index];
+            if(face.t!="art"||face.id?.StartsWith("Cutline",StringComparison.Ordinal)!=true)return false;
+            int end=index+1;
+            while(end<layers.Length&&end<=index+3&&(layers[end].t=="text"||layers[end].t=="art"))end++;
+            if(end>=layers.Length||layers[end].t!="hit")return false;
+            var hit=layers[end];
+            if(hit.x!=face.x||hit.y!=face.y)return false;
+            bool primary=face.id.Contains("#D7F56D");
+            bool selected=(state.Scene=="view"&&V("driverView")==hit.id)||
+                (In(state.Scene,"collection","radio")&&V("song")==hit.id);
+            var button=Touch(host,hit.x,hit.y-84,hit.w,hit.h,hit.id,()=>dispatch(hit.id),
+                selected?Control.Selected:primary?Control.Primary:Control.Soft);
+            if(!string.IsNullOrEmpty(hit.show))Show(button,()=>F(hit.show));
+            var ink=selected?Ink:primary?Base:Ink;
+            for(int j=index+1;j<end;j++){
+                var layer=layers[j];
+                float x=layer.x-hit.x,y=layer.y-hit.y;
+                VisualElement child;
+                if(layer.t=="text"){
+                    var align=layer.align=="CENTER"?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
+                    child=Live(button,x,y,layer.w,layer.h,()=>string.IsNullOrEmpty(layer.bind)?layer.value:V(layer.bind),
+                        Mathf.Max(25,layer.size),ink,false,align);
+                }else{
+                    var parts=(layer.id??"").Split('·');
+                    child=parts.Length>1&&UtilityGlyphs.TryGetValue(parts[1].Trim(),out var glyph)
+                        ?Picture(button,x,y,layer.w,layer.h,"Studio/"+glyph,ink)
+                        :Original(button,x,y,layer.w,layer.h,layer.texture);
+                }
+                if(!string.IsNullOrEmpty(layer.show))Show(child,()=>F(layer.show));
+            }
+            index=end;
+            return true;
+        }
         void LegacyBody(VisualElement p,string id)
         {
             var host=Box(p,173,83,1920,486);
             host.style.transformOrigin=new TransformOrigin(Length.Percent(0),Length.Percent(0));
             host.style.scale=new Scale(new Vector3(.885f,.965f,1));
-            foreach(var n in state.View(id).nodes)
+            var layers=state.View(id).nodes;
+            for(int i=0;i<layers.Length;i++)
             {
+                var n=layers[i];
                 // The native rail, warning band, status bar and climate dock own these screen regions.
                 if(n.y<77||n.y>=553||n.id=="Warning band"||n.id=="Stop warning band")continue;
+                if(BuildImportedButton(host,layers,ref i))continue;
+                // A heading already identifies the page. Keep captions that disclose simulated inputs.
+                bool sectionHeading=n.t=="text"&&n.y<121&&n.size<=21&&string.IsNullOrEmpty(n.bind);
+                if(sectionHeading&&!(n.value.Contains("SIMULAT")||n.value.Contains("BENCH")||
+                    n.value.Contains("DEMONSTRATION")||n.value.Contains("FIXTURE")||n.value.Contains("CAMERA")))continue;
+                if(n.t=="text"&&n.value=="›")continue;
+                if(n.t=="text"&&n.y==207&&In(id,"collection","audio","view","tripReport"))continue;
                 float y=n.y-84;
                 VisualElement e;
                 if(n.t=="rect"){e=Panel(host,n.x,y,n.w,n.h,n.h<=2||n.w<=2?Line:C(n.fill));}
@@ -74,13 +120,21 @@ namespace Apex.R1
                     var align=n.align=="RIGHT"?TextAnchor.MiddleRight:n.align=="CENTER"?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
                     Color col=n.color=="#F4F2E9"?Ink:n.color=="#B8C3C8"?Muted:n.color=="#D7F56D"?Accent:C(n.color);
                     bool bold=n.style=="Semi Bold"||n.style=="Bold";
-                    var txt=Text(host,n.x,y,n.w,n.h,n.value,n.size,col,bold,align,n.condensed,n.spacing);
+                    string copy=n.value;
+                    if(sectionHeading&&id=="weather")copy="Sample weather";
+                    if(id=="system"&&copy.StartsWith("Demonstration signals"))copy="Simulated vehicle signals, offline maps and wireless pairing.";
+                    if(id=="tripReport"&&copy.StartsWith("Road route and drive"))copy="Lap results are in Track.";
+                    if(id=="radio"&&copy.StartsWith("Stored stations"))copy="Simulated tuner";
+                    bool title=n.size>=55&&n.y<180;
+                    if(title&&!Array.Exists(layers,l=>l.t=="text"&&l.y<121&&l.size<=21&&l.value!=null&&
+                        (l.value.Contains("SIMULAT")||l.value.Contains("BENCH")||l.value.Contains("DEMONSTRATION")||l.value.Contains("FIXTURE")||l.value.Contains("CAMERA"))))y=17;
+                    var txt=Text(host,n.x,y,n.w,n.h,copy,title?60:n.size,col,bold,align,n.condensed,n.spacing);
                     if(!string.IsNullOrEmpty(n.bind))readings.Add(()=>{string v=V(n.bind);if(txt.text!=v)txt.text=v;});e=txt;
                 }
                 else if(n.t=="art"){
-                    if(n.id.StartsWith("Cutline",StringComparison.Ordinal)){
+                    if((n.id??"").StartsWith("Cutline",StringComparison.Ordinal)){
                         bool primary=n.id.Contains("#D7F56D");e=Panel(host,n.x,y,n.w,n.h,primary?Accent:Surface,15);Border(e,primary?Accent:Line);
-                    }else if(n.id.StartsWith("Icon · ",StringComparison.Ordinal)){
+                    }else if((n.id??"").StartsWith("Icon · ",StringComparison.Ordinal)){
                         var parts=n.id.Split('·');string key=parts[1].Trim();
                         e=UtilityGlyphs.TryGetValue(key,out var glyph)?Picture(host,n.x,y,n.w,n.h,"Studio/"+glyph,C(parts[2].Trim())):Original(host,n.x,y,n.w,n.h,n.texture);
                     }else e=Original(host,n.x,y,n.w,n.h,n.texture);
