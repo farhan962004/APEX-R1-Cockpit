@@ -7,7 +7,7 @@ using UnityEngine.UIElements;
 namespace Apex.R1
 {
     // Runs only from a distribution explicitly launched with -r1-gallery <output folder>.
-    public sealed class StudioPlaybackProof : MonoBehaviour
+    public sealed partial class StudioPlaybackProof : MonoBehaviour
     {
         string directory;
         CockpitPlayer player;
@@ -95,7 +95,9 @@ namespace Apex.R1
             var origin=widgets.panel.Pick(centre);
             Pointer(origin,EventType.MouseDown,centre);Pointer(origin,EventType.MouseDrag,left);Pointer(widgets,EventType.MouseUp,left);
             for(int i=0;i<24;i++)yield return null;
-            Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,"Swipe over a card opens Cabin without activating the card");
+            Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,
+                "Swipe from "+origin?.name+" must open Cabin; scene "+model.Scene+", selected "+
+                player.Cabin.Root.Query<VisualElement>().ToList().Find(e=>e.name!=null && e.name.StartsWith("Home content "))?.name);
             yield return new WaitForEndOfFrame();Shot(1,"26 Home Cabin");
             ActivateAtCentre("Widget Now playing");
             yield return new WaitForEndOfFrame();
@@ -181,6 +183,16 @@ namespace Apex.R1
             player=FindAnyObjectByType<CockpitPlayer>();Check(player!=null&&player.Panels.Count==2,"Two independent native panels");
             for(int i=0;i<2;i++){var rt=new RenderTexture(1920,720,24,RenderTextureFormat.ARGB32);rt.Create();displayTargets[i]=rt;player.Panels[i].targetTexture=rt;}
             yield return new WaitForSecondsRealtime(2.2f);yield return new WaitForEndOfFrame();
+            string flow=Array.Find(Environment.GetCommandLineArgs(),arg=>arg.StartsWith("-r1-flow="));
+            if(flow!=null){
+                player.FilmClock=true;
+                IEnumerator selected=flow.Substring(9) switch {
+                    "home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
+                    _=>throw new ArgumentException("Unknown cockpit flow "+flow)
+                };
+                while(selected.MoveNext())yield return selected.Current;
+                player.FilmClock=false;yield break;
+            }
             Check(player.State.Scene=="home","Parked home");Shot(1,"01 Parked home");Shot(0,"02 Parked instruments");
             PathThrough("Engine control","Open apps");yield return new WaitForSecondsRealtime(.23f);yield return new WaitForEndOfFrame();Shot(1,"03 App library");
             PathThrough("Climate","Warmer","Auto");Check(player.State.Get("cabin")=="22"&&player.State.Get("automatic")=="Auto","Climate temperature and Auto");
@@ -251,6 +263,8 @@ namespace Apex.R1
             yield return new WaitForEndOfFrame();Shot(1,"17 Stopped");
             var touch=TouchJourney();
             while(touch.MoveNext())yield return touch.Current;
+            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),ParkingJourney()})
+                while(journey.MoveNext())yield return journey.Current;
             player.FilmClock=false;small.Release();Destroy(small);
         }
     }

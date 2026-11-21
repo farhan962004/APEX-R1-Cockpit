@@ -125,6 +125,7 @@ namespace Apex.R1
 
         void ProfilePage(VisualElement p,string id)
         {
+            if(id=="profile" && F("valet"))id="valetBlock";
             bool valet=F("valet"),isProfile=id=="profile",confirm=id=="valetEnd",blocked=id=="valetBlock";
             ServiceHeading(p,isProfile?"Driver profile":blocked?"Privacy active":confirm?"End valet mode?":"Valet mode");
             if(!CanConfigure && !blocked){ParkedSettings(p,null);return;}
@@ -150,7 +151,10 @@ namespace Apex.R1
                 ServiceChoice(actions,32,255,351,72,"Return to Robert","End valet mode","user",Control.Primary);
                 ServiceChoice(actions,397,255,359,72,"Keep valet on","Keep valet on","lock");
             }
-            else if(blocked)ServiceChoice(actions,32,254,331,72,"Valet settings","Valet settings","settings",Control.Soft,CanConfigure);
+            else if(blocked)Key(actions,32,254,331,72,"Valet settings","Valet settings","settings",Control.Soft,()=>{
+                if(state.Scene=="valetBlock")dispatch("Valet settings");
+                else{dispatch("Settings");dispatch("Vehicle & valet");}
+            },CanConfigure);
             else ServiceChoice(actions,32,254,350,72,valet?"End valet":"Enable valet",valet?"End valet mode":"Enable valet","lock",Control.Primary);
         }
 

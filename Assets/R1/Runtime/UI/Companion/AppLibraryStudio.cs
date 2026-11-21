@@ -57,23 +57,23 @@ namespace Apex.R1
             void Feature(int index,string id,string title,string sub,string art,Action<VisualElement> preview){
                 const float w=400,h=168;
                 var card=SurfaceCard(p,194+index*422,165,w,h,true);
-                var crop=Box(card,1,1,w-3,77);crop.style.overflow=Overflow.Hidden;
-                preview(crop);
-                Glyph(card,21,100,35,art,index==3?Track:Aqua);
-                Text(card,73,84,291,47,title,32,Ink,true);Text(card,74,131,297,30,sub,20,Muted);
-                Glyph(card,354,108,17,"chevron",Quiet);
+                var previewArea=Box(card,190,9,183,100);previewArea.style.overflow=Overflow.Hidden;
+                preview(previewArea);
+                Glyph(card,21,18,36,art,index==3?Track:Aqua);
+                Text(card,19,66,246,50,title,33,Ink,true);
+                Panel(card,20,118,354,1,Line);Text(card,20,124,301,34,sub,21,Muted);
+                Glyph(card,351,136,17,"chevron",Quiet);
                 Touch(card,0,0,w-1,h-1,id,()=>dispatch(id),Control.Overlay);
             }
             Feature(0,"Navigation","Navigation",F("guide")?V("dRoute")+" remaining":"Test grounds","map",
-                host=>GroundMap(host,0,0,397,78,F("guide"),false,false,true));
+                host=>GroundMap(host,0,0,183,100,F("guide"),false,false,true));
             Feature(1,"Media","Audio",V("song"),"audio",host=>{
-                var sleeve=Box(host,2,-67,178,175);AlbumCover(sleeve,0,0,175,V("song"),V("source")=="FM radio");
-                Text(host,192,11,181,53,V("source"),23,Muted,true);
+                AlbumCover(host,78,3,92,V("song"),V("source")=="FM radio");
             });
             Feature(2,"Climate","Climate",V("tempDisplay")+"    ·    "+V("automatic"),"fan",
-                host=>Picture(host,2,-27,392,147,"Studio/cabin",Color.white));
+                host=>Picture(host,0,0,181,99,"Studio/cabin",Color.white));
             Feature(3,"Track","Track",V("session")=="Idle"?"Lap timing":V("session"),"track",
-                host=>Picture(host,2,-10,392,100,"Studio/circuit",Color.white));
+                host=>Picture(host,0,0,183,99,"Studio/circuit",Color.white));
 
             Kicker(p,200,351,1060,"VEHICLE & SERVICES");
             void Service(int index,string id,string title,string glyph,Action action=null){

@@ -13,19 +13,25 @@ namespace Apex.R1
         int homePageIndex;
         float homeEntryOffset;
         int departingHomePage = -1;
+        float lastHomeWheel = -1, homeWheelDistance;
+        bool homeWheelLatched;
 
         internal void ResetHomePages()
         {
             homePageIndex = 0;
             homeEntryOffset = 0;
             departingHomePage = -1;
+            lastHomeWheel = -1;
+            homeWheelDistance = 0;
+            homeWheelLatched = false;
         }
 
         void Home(VisualElement parent)
         {
             bool confirming = state.Scene == "stop";
-            Text(parent, 181, 80, 233, 74, "Home", 58, Ink, true, TextAnchor.MiddleLeft, true);
-            var tabs = Panel(parent, 412, 87, 604, 61, C("#101719"), 10);
+            Text(parent, 181, 80, 223, 74, confirming ? "Stop engine?" : "Home", confirming ? 45 : 58,
+                Ink, true, TextAnchor.MiddleLeft, true);
+            var tabs = Panel(parent, 1268, 87, 604, 61, C("#101719"), 10);
             Border(tabs, Line);
             for (int i = 0; i < HomePageTitles.Length; i++)
             {
@@ -38,17 +44,29 @@ namespace Apex.R1
                     current, TextAnchor.MiddleCenter);
             }
 
+            tabs.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (confirming || (e.keyCode != KeyCode.LeftArrow && e.keyCode != KeyCode.RightArrow)) return;
+                int direction = e.keyCode == KeyCode.RightArrow ? 1 : -1;
+                int next = Mathf.Clamp(homePageIndex + direction, 0, HomePageTitles.Length - 1);
+                if (next != homePageIndex)
+                {
+                    SelectHomePage(next, direction * 88);
+                    Root.schedule.Execute(() => Root.Q<Button>("Home page " + HomePageTitles[next])?.Focus());
+                }
+                e.StopPropagation();
+            });
             HomePower(parent, confirming);
             DrawHomeDeck(parent, F("alerts") ? 366 : 420, confirming);
         }
 
         void HomePower(VisualElement parent, bool confirming)
         {
-            const float x = 1540, y = 85, w = 331, h = 66;
+            // Keep ignition on the driver-facing side as the passenger changes Home pages.
+            const float x = 412, y = 85, w = 322, h = 66;
             if (confirming)
             {
-                Text(parent, 1030, y, 218, h, "Switch off engine?", 23, Ink, true, TextAnchor.MiddleRight);
-                Key(parent, 1264, y, 258, h, "Keep engine running", "Keep running", null, Control.Soft);
+                Key(parent, 753, y, 258, h, "Keep engine running", "Keep running", null, Control.Soft);
                 Key(parent, x, y, w, h, "Stop engine", "Confirm stop", "power", Control.Primary);
                 return;
             }
@@ -163,7 +181,9 @@ namespace Apex.R1
             }
             var neighbours = new VisualElement[HomePageTitles.Length];
             int captured = -1;
-            bool dragging = false;
+            bool dragging = false, cancelTap = false;
+            Button touchedButton = null;
+            VisualElement feedback = null;
             Vector2 start = Vector2.zero;
 
             void Move(float delta)
@@ -182,72 +202,131 @@ namespace Apex.R1
                 }
             }
 
-            void Finish(int pointerId, float delta, bool cancelled)
+            void RemoveFeedback()
             {
-                if (pointerId != captured) return;
-                bool didDrag = dragging;
-                captured = -1;
-                dragging = false;
-                if (viewport.HasPointerCapture(pointerId)) viewport.ReleasePointer(pointerId);
-                if (!didDrag) return;
-                int next = current;
-                if (!cancelled && Mathf.Abs(delta) >= 92)
-                    next = Mathf.Clamp(current + (delta < 0 ? 1 : -1), 0, neighbours.Length - 1);
-                SelectHomePage(next, offset + (next - current) * HomeWidth);
+                if (feedback == null) return;
+                feedback.RemoveFromHierarchy();
+                feedback = null;
             }
 
-            // Only a deliberate, predominantly horizontal drag takes ownership from the widget under the finger.
+            void Finish(int pointerId, Vector2 world, bool cancelled)
+            {
+                if (pointerId != captured) return;
+                float delta = viewport.WorldToLocal(world).x - start.x;
+                bool didDrag = dragging;
+                var tapped = touchedButton;
+                bool activate = !didDrag && !cancelTap && !cancelled && tapped != null &&
+                    tapped.enabledInHierarchy && tapped.worldBound.Contains(world) && viewport.worldBound.Contains(world);
+                captured = -1;
+                dragging = false;
+                touchedButton = null;
+                RemoveFeedback();
+                if (viewport.HasPointerCapture(pointerId)) viewport.ReleasePointer(pointerId);
+                if (didDrag)
+                {
+                    int next = current;
+                    if (!cancelled && Mathf.Abs(delta) >= 92)
+                        next = Mathf.Clamp(current + (delta < 0 ? 1 : -1), 0, neighbours.Length - 1);
+                    SelectHomePage(next, offset + (next - current) * HomeWidth);
+                }
+                else if (activate)
+                {
+                    using var submit = NavigationSubmitEvent.GetPooled();
+                    submit.target = tapped;
+                    tapped.SendEvent(submit);
+                }
+            }
+
+            // Resolve each contact once. A nested Button taking pointer capture on down would
+            // otherwise steal the move and release needed to distinguish a tap from a swipe.
             viewport.RegisterCallback<PointerDownEvent>(e =>
             {
-                if (e.button != 0 || captured != -1) return;
+                if (e.button != 0) return;
+                if (captured != -1) { e.StopImmediatePropagation(); return; }
                 if (outgoing != null)
                 {
                     outgoing.style.display = DisplayStyle.None;
                     active.style.left = offset = 0;
                 }
                 start = viewport.WorldToLocal(e.position);
+                cancelTap = false;
                 captured = e.pointerId;
+                var hit = e.target as VisualElement;
+                while (hit != null && hit != viewport && !(hit is Button)) hit = hit.parent;
+                touchedButton = hit as Button;
+                if (touchedButton != null && touchedButton.enabledInHierarchy)
+                {
+                    var rect = viewport.WorldToLocal(touchedButton.worldBound);
+                    feedback = Panel(viewport, rect.x, rect.y, rect.width, rect.height, A(Accent, .08f), 9);
+                    Border(feedback, A(Accent, .62f));
+                }
+                viewport.CapturePointer(captured);
+                e.StopImmediatePropagation();
             }, TrickleDown.TrickleDown);
             viewport.RegisterCallback<PointerMoveEvent>(e =>
             {
                 if (e.pointerId != captured) return;
                 Vector2 movement = viewport.WorldToLocal(e.position) - start;
-                if (!dragging)
+                if (!dragging && !cancelTap)
                 {
                     if (Mathf.Abs(movement.y) > 22 && Mathf.Abs(movement.y) > Mathf.Abs(movement.x))
                     {
-                        captured = -1;
-                        return;
+                        cancelTap = true;
+                        RemoveFeedback();
                     }
-                    if (Mathf.Abs(movement.x) < 18 || Mathf.Abs(movement.x) < Mathf.Abs(movement.y) * 1.3f) return;
-                    dragging = true;
-                    viewport.CapturePointer(captured);
+                    else if (Mathf.Abs(movement.x) >= 18 && Mathf.Abs(movement.x) >= Mathf.Abs(movement.y) * 1.3f)
+                    {
+                        dragging = true;
+                        RemoveFeedback();
+                    }
                 }
-                Move(movement.x);
+                if (dragging) Move(movement.x);
                 e.StopImmediatePropagation();
             }, TrickleDown.TrickleDown);
             viewport.RegisterCallback<PointerUpEvent>(e =>
             {
                 if (e.pointerId != captured) return;
-                bool consumed = dragging;
-                Finish(e.pointerId, viewport.WorldToLocal(e.position).x - start.x, false);
-                if (consumed) e.StopImmediatePropagation();
+                Finish(e.pointerId, e.position, false);
+                e.StopImmediatePropagation();
             }, TrickleDown.TrickleDown);
-            viewport.RegisterCallback<PointerCancelEvent>(e => Finish(e.pointerId, 0, true));
+            viewport.RegisterCallback<PointerCancelEvent>(e => Finish(e.pointerId, Vector2.zero, true));
             viewport.RegisterCallback<PointerCaptureOutEvent>(e =>
             {
-                if (e.target == viewport) Finish(e.pointerId, 0, true);
+                if (e.target == viewport) Finish(e.pointerId, Vector2.zero, true);
             });
-            viewport.RegisterCallback<PointerLeaveEvent>(e =>
+
+            viewport.RegisterCallback<WheelEvent>(e =>
             {
-                if (e.target == viewport && !dragging && captured == e.pointerId) captured = -1;
+                float axis = Mathf.Abs(e.delta.x) >= Mathf.Abs(e.delta.y) ? e.delta.x : e.delta.y;
+                if (Mathf.Abs(axis) < .01f) return;
+                float now = Time.unscaledTime;
+                if (now - lastHomeWheel > .24f || Mathf.Sign(axis) != Mathf.Sign(homeWheelDistance))
+                {
+                    homeWheelDistance = 0;
+                    homeWheelLatched = false;
+                }
+                lastHomeWheel = now;
+                homeWheelDistance += axis;
+                if (!homeWheelLatched && Mathf.Abs(homeWheelDistance) >= 2.5f)
+                {
+                    homeWheelLatched = true;
+                    int direction = homeWheelDistance > 0 ? 1 : -1;
+                    int next = Mathf.Clamp(current + direction, 0, HomePageTitles.Length - 1);
+                    if (next != current) SelectHomePage(next, direction * 88);
+                }
+                e.StopPropagation();
             });
 
             if (offset != 0)
             {
                 animation.Add(dt =>
                 {
-                    if (dragging || offset == 0) return;
+                    if (dragging) return;
+                    if (offset == 0)
+                    {
+                        if (outgoing != null && captured < 0) RequestLayout();
+                        return;
+                    }
                     offset = Mathf.Abs(offset) < 1 ? 0 : Mathf.Lerp(offset, 0, 1 - Mathf.Exp(-dt * 22));
                     active.style.left = offset;
                     if (outgoing != null)

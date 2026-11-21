@@ -89,7 +89,8 @@ namespace Apex.R1
                 brightnessLayer=Panel(page,146,81,1774,468,Color.clear);
                 brightnessLayer.name="Companion brightness preview";
             }
-            float amount=V("bright")=="40%"?.27f:V("bright")=="100%"?0:.06f;
+            bool priorityView=state.Scene=="reverse" || state.Scene=="alerts" || state.Scene=="startupFailed";
+            float amount=priorityView?0:V("bright")=="40%"?.27f:V("bright")=="100%"?0:.06f;
             brightnessLayer.style.backgroundColor=new Color(0,0,0,amount);
         }
     }

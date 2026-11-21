@@ -130,7 +130,7 @@ namespace Apex.R1
             },
             new[]{
                 new LampEntry("oil","Oil pressure","a024","Engine oil pressure warning."),
-                new LampEntry("caution","Oil temperature","a029","The vehicle reports elevated oil temperature."),
+                new LampEntry("caution","General caution","a029","Open Warnings to read the accompanying vehicle message."),
                 new LampEntry("mil","Check engine","a025","The engine management system reports a fault."),
                 new LampEntry("hot","Coolant","a027","The engine coolant temperature warning is active."),
                 new LampEntry("battery","Charging","a023","The charging system warning is active."),

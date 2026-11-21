@@ -6,6 +6,26 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
+        static Texture2D photoScrim;
+
+        static Texture2D PhotoScrim()
+        {
+            if (photoScrim) return photoScrim;
+            const int samples = 256;
+            photoScrim = new Texture2D(samples, 1, TextureFormat.RGBA32, false)
+            {
+                name = "Home landscape scrim", hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            var pixels = new Color32[samples];
+            var ink = C("#10191c");
+            for (int i = 0; i < samples; i++)
+                pixels[i] = A(ink, Mathf.Lerp(.95f, .08f, Mathf.SmoothStep(0, 1, i / (samples - 1f))));
+            photoScrim.SetPixels32(pixels);
+            photoScrim.Apply(false, true);
+            return photoScrim;
+        }
+
         VisualElement HomeTile(VisualElement parent, float x, float y, float w, float h, bool lead = false)
         {
             var tile = SurfaceCard(parent, x, y, w, h, lead);
@@ -196,17 +216,9 @@ namespace Apex.R1
             bool rain = IsRain;
             WeatherSky(tile, 1, 1, w - 2, h - 2, rain);
             // Darken the text side of the photograph while keeping the track surface visible on the right.
-            Drawing(tile, 1, 1, w - 2, h - 2, pen =>
-            {
-                Color shade = C("#10191c");
-                const int slices = 48;
-                for (int i = 0; i < slices; i++)
-                {
-                    float t = i / (float)(slices - 1), start = (w - 2) * i / slices, end = (w - 2) * (i + 1) / slices;
-                    float alpha = Mathf.Lerp(.95f, .08f, Mathf.SmoothStep(0, 1, t));
-                    Shape(pen, A(shade, alpha), P(start, 0), P(end + .35f, 0), P(end + .35f, h), P(start, h));
-                }
-            });
+            var shade = Box(tile, 1, 1, w - 2, h - 2);
+            shade.style.backgroundImage = PhotoScrim();
+            shade.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             TileLabel(tile, 27, 15, w - 60, "At the test grounds", rain ? "rain" : "light", Ink);
             Text(tile, 24, h * .29f, w * .65f, h * .42f, rain ? "12°C" : "18°C", Mathf.Min(76, h * .41f), Ink, true, TextAnchor.MiddleLeft, true);
             Text(tile, 29, h - 47, w * .79f, 35, rain ? "Rain   ·   Wet track" : "Clear   ·   Dry track", 23, Ink);

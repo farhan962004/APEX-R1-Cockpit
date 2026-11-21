@@ -29,7 +29,7 @@ namespace Apex.R1
             var auto=Touch(temp,23,239,585,94,"Auto",()=>dispatch("Auto"),automatic?Control.Selected:Control.Soft,!F("defrost"));
             Glyph(auto,20,24,36,"fan",automatic?Accent:Muted);
             Text(auto,78,5,361,42,"Auto climate",30,Ink,true);
-            Text(auto,79,49,420,32,F("defrost")?"Front defrost active":automatic?"Fan speed adjusts automatically":"Manual fan control",22,Muted);
+            Text(auto,79,49,420,32,F("defrost")?"Front defrost active":automatic?"Fan speed automatic":"Manual fan control",22,Muted);
             SwitchThumb(auto,490,27,automatic);
 
             var cabin=SurfaceCard(p,853,168,1007,368);
