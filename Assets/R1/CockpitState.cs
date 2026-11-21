@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace Apex.R1
+{
+    [Serializable] public sealed class StateField { public string key, value; }
+    [Serializable] public sealed class CockpitLayer
+    {
+        public string t, id, bind, show, value, texture, fill, color, align, style;
+        public float x, y, w, h, size, spacing;
+        public bool condensed, chart, blink;
+        public int command;
+    }
+    [Serializable] public sealed class CockpitView { public string id; public CockpitLayer[] nodes; }
+    [Serializable] public sealed class CockpitDocument { public StateField[] defaults; public CockpitView[] scenes; }
+
+    // Both display surfaces read this instance. The simulator owns time and vehicle inputs.
+    public sealed partial class CockpitState
+    {
+        private readonly CockpitDocument document;
+        private readonly Dictionary<string,string> fields = new Dictionary<string,string>();
+        private readonly Dictionary<string,CockpitView> views;
+        private readonly List<double> completedLaps = new List<double>();
+        private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+        private double odometer, lapSeconds;
+        public string Scene { get; private set; }
+        public double RouteMetres { get; private set; }
+        public CockpitView View(string key) => views[key];
+        public string Get(string key) => key != null && fields.TryGetValue(key, out var value) ? value : "";
+        public bool Flag(string key) => Get(key) == "true";
+        public void Set(string key, string value) => fields[key] = value;
+        private void Flag(string key, bool value) => Set(key, value ? "true" : "false");
+        private int Number(string key) => int.TryParse(Get(key), out var n) ? n : 0;
+        public CockpitState(CockpitDocument doc)
+        {
+            document = doc;
+            views = doc.scenes.ToDictionary(view => view.id);
+            Reset();
+        }
+        public void Reset()
+        {
+            ExitDrive();
+            fields.Clear();
+            foreach (var field in document.defaults) Set(field.key, field.value);
+            Scene = "startup";
+            odometer = 12480; RouteMetres = lapSeconds = 0; completedLaps.Clear();
+            Refresh();
+        }
+        public void Ready() { if (Scene=="startup") Scene="home"; }
+        public void Press(string name)
+        {
+            if(Scene=="vehicleBench"&&DriveAction(name))return;
+            if(name=="Auto"&&Scene=="climate"&&Get("automatic")=="Auto"&&!Flag("defrost")){Set("automatic","Manual");Refresh();return;}
+            var hit = View(Scene).nodes.FirstOrDefault(n => n.t=="hit" && n.id==name && (string.IsNullOrEmpty(n.show)||Flag(n.show)));
+            if (hit==null) return;
+            var previousScene = Scene;
+            var previousSession = Get("session");
+            if(name=="Park vehicle"||name=="Drive · 60 km/h"||name=="Load track setup"||name=="Core data lost"||name=="P"||name=="R"||name=="N"||name=="D"||name=="Reach destination")ExitDrive();
+            if ((name=="R"||name=="D") && !Flag("engine")) { Scene="selectorGate"; return; }
+            if (name=="Reset" && Scene=="reset") { Reset(); Ready(); return; }
+            if ((name=="Use for audio"||name=="Bluetooth audio"||name=="Wireless devices") && Flag("valet")) { Scene="valetBlock"; return; }
+            if (Flag("callActive") && (name=="Phone"||name=="Dock · Open media"||name=="Dock · Play or pause"||name=="Play or pause")) { Scene="call"; return; }
+            ApplyCommand(hit.command);
+            if(previousScene=="vehicleBench"&&Scene!="vehicleBench")SetPedals(false,false);
+            if (name=="Start route" && Scene=="navActive") { RouteMetres=0; Set("leg","Ridge Road"); }
+            if (name=="Drive · 60 km/h") RouteMetres=600;
+            if (name=="Reach destination" && Scene=="arrived") { odometer+=Math.Max(0,2400-RouteMetres)/1000; RouteMetres=2400; Flag("hasTrip",true); }
+            if (name=="End route" && Scene=="nav") { Flag("gpsLost",false); Flag("nav",true); RouteMetres=0; }
+            if ((name=="Park vehicle"||name=="Select Park") && previousSession=="Timing") { Set("session","Finished");Flag("runningLap",false); }
+            if (name=="Cross start line" && Scene=="trackLive") { lapSeconds=0;completedLaps.Clear(); }
+            if (name=="Cross lap line" && previousScene=="trackLive" && !Flag("pause"))
+            {
+                var previousBest=completedLaps.Count>0 ? completedLaps.Min() : double.NaN;
+                completedLaps.Add(lapSeconds); Set("last",TimeText(lapSeconds)); Set("best",TimeText(completedLaps.Min()));
+                var change=lapSeconds-previousBest;
+                Set("delta",double.IsNaN(change)?"—":(change>=0?"+":"−")+Math.Abs(change).ToString("0.00",Invariant)+" s");
+                Set("laps",completedLaps.Count.ToString());Set("sessionReport",completedLaps.Count+" completed lap"+(completedLaps.Count==1?"":"s"));
+                lapSeconds=0;
+            }
+            if (name.StartsWith("Speed ",StringComparison.Ordinal) && Flag("moving") && Get("gearLabel")=="DRIVE" && Get("transmission")=="Automatic")
+            {
+                int speed=Number("speed");Set("gear",Math.Min(8,1+speed/22).ToString());
+                Set("rpm",(Math.Round((1500+(speed%22)*85)/100.0)*100).ToString("N0",Invariant));
+            }
+            if (name=="Manual gear +" && Flag("moving") && Get("gearLabel")=="DRIVE") Set("gear",Math.Clamp(Number("gear"),1,Math.Min(8,2+Number("speed")/22)).ToString());
+            Refresh();
+        }
+        public void Advance(double seconds)
+        {
+            if (seconds<=0 || Flag("pause") || !Flag("core") || !Flag("engine") || !Flag("moving")) return;
+            double distance=Number("speed")*seconds/3.6;
+            odometer+=distance/1000;
+            if (Flag("guide") && Flag("nav") && Get("gearLabel")=="DRIVE")
+            {
+                RouteMetres=Math.Min(2400,RouteMetres+distance);
+                if (RouteMetres>=2400)
+                {
+                    Flag("guide",false);Flag("arrived",true);Flag("hasTrip",true);
+                    Set("routeState","Arrived");Set("leg","APEX Test Circuit");Set("nextTurn","Arrived");Set("dRoute","0 km");
+                    if (Scene=="follow"||Scene=="navActive") Scene="arrived";
+                }
+            }
+            if (Flag("runningLap")) lapSeconds+=seconds;
+            Refresh();
+        }
+        public static string TimeText(double t) => ((int)(t/60)).ToString("00")+":"+((int)t%60).ToString("00")+"."+((int)(t*100)%100).ToString("00");
+        public void Refresh()
+        {
+            bool critical=Flag("redFault"), guide=Flag("guide"), parked=Flag("park"), engine=Flag("engine");
+            bool map=!critical && (guide || Flag("moving") || Flag("arrived"));
+            Flag("homeCritical",critical);Flag("homeMap",map);Flag("homeParked",!critical&&!map);
+            Flag("homeStartPriority",!engine&&Flag("core")&&!critical);Flag("homeRoutePriority",!Flag("homeStartPriority"));
+            if (guide && Flag("nav"))
+            {
+                double end=RouteMetres<900?900:RouteMetres<1700?1700:2400;
+                Set("nextTurn",(RouteMetres<900?"Right in ":RouteMetres<1700?"Left in ":"Arrive in ")+Math.Max(10,Math.Round((end-RouteMetres)/10)*10)+" m");
+                Set("leg",RouteMetres<900?"Ridge Road":RouteMetres<1700?"Circuit Approach":"APEX Test Circuit");
+                Set("dRoute",Get("distanceUnit")=="Miles"?((2400-RouteMetres)/1609.344).ToString("0.0",Invariant)+" mi":((2400-RouteMetres)/1000).ToString("0.0",Invariant)+" km");
+            }
+            if (Flag("gpsLost")) { Set("nextTurn","Guidance paused");Set("leg","GPS unavailable");Set("dRoute","—"); }
+            Set("satelliteLocation",Math.Round(RouteMetres).ToString(Invariant));
+            Set("tripDistance",(RouteMetres/1000).ToString("0.0",Invariant)+" km");
+            Set("odo",Math.Floor(odometer).ToString("N0",Invariant)+" km");
+            Set("homeStage",critical?"DRIVER ACTION":Get("session")=="Timing"?"CLOSED COURSE":Flag("arrived")?"ARRIVAL":guide?"ROUTE GUIDANCE":"DEPARTURE");
+            Set("homeHeadline",critical?"Stop safely":Get("session")=="Timing"?"Session in progress":Flag("arrived")?"At the circuit":guide?"APEX Test Circuit":parked?"Before you drive":"On the road");
+            Set("homeStatus",!Flag("core")?"Vehicle data unavailable":guide?Get("nextTurn"):Get("engineText"));
+            Set("homeStatusDetail",!Flag("core")?"Wait for instrument data":guide?Get("leg"):parked?"Park selected":Get("gearLabel")=="DRIVE"?"Drive selected":Get("gearLabel"));
+            Set("homeMapTitle",Flag("gpsLost")?"Last known position":Flag("arrived")?"Arrived at circuit":guide?"Route to APEX Test Circuit":"Vehicle position");
+            Set("homeCaption",Flag("valet")?"Valet privacy active":Get("account")+" · Driver profile");
+            Set("homeAction",Get("session")=="Timing"||Get("session")=="Armed"?"View session":Get("session")=="Finished"&&parked?"View results":guide?"View route":Flag("arrived")&&parked?"Prepare track":"Plan route");
+            Flag("driveView",Get("driverView")=="Drive");Flag("driverNav",Get("driverView")=="Navigate");Flag("powerView",Get("driverView")=="Powertrain");
+            Flag("faceFlow",Get("vent")=="Face");Flag("feetFlow",Get("vent")=="Feet");Flag("glassFlow",Get("vent")=="Windshield");
+            Set("phoneLabel",Flag("valet")?"Private":Flag("callActive")?"Call active":Flag("phone")?"R1 demo phone":"Connect a phone");
+            Set("valetPhone",Flag("valet")?"Private while in valet":Get("phoneState"));
+            if (critical) {Set("alertTitle","Low oil pressure");Set("alertAdvice","Stop safely and switch off the engine.");Set("banner","Low oil pressure  ·  Stop safely");}
+            else if (Flag("caution")&&Flag("oilUnknown")) {Set("alertAdvice","Temperature signal lost. Reduce engine load.");Set("banner","Oil temperature high  ·  Reading unavailable");}
+            if (!critical) Set("pressure",engine?"325 kPa":"—");
+            if (Flag("hasTrip")) Set("driveSummary","2.4 km to APEX Test Circuit");
+            if (Flag("runningLap")) Set("lap",TimeText(lapSeconds));
+            string session=Get("session");
+            Flag("trackInstrument",Flag("trackMode")&&(session=="Timing"||session=="Finished"||session=="Armed"));
+            Set("trackLabel",session=="Timing"?"CURRENT LAP":session=="Finished"?"BEST COMPLETED LAP":"START / FINISH");
+            Set("trackReading",session=="Timing"?Get("lap"):session=="Finished"?Get("best"):"Armed");
+            Set("trackSub",session=="Timing"?"Lap "+(Number("laps")+1).ToString("00"):session=="Finished"?Get("sessionReport"):"Waiting for the line");
+            Set("tempDisplay",Flag("cabinF")?Math.Round(Number("cabin")*9.0/5+32).ToString(Invariant)+"°F":Get("cabin")+"°C");
+            Set("routeDistance",Get("distanceUnit")=="Miles"?"1.5 mi":"2.4 km");
+        }
+    }
+}

@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Apex.R1
+{
+    internal sealed partial class StudioSurface
+    {
+        internal readonly VisualElement Root;
+        internal readonly bool Instrument;
+        readonly CockpitState state;
+        readonly Action<string> dispatch;
+        readonly List<Action> readings=new List<Action>();
+        readonly List<Action<float>> animation=new List<Action<float>>();
+        static readonly Dictionary<string,Texture2D> textures=new Dictionary<string,Texture2D>();
+        static Font ui,numbers,smallNumbers;
+        static readonly Color Base=C("#0b1012"), Ink=C("#f1f2e9"), Muted=C("#b1bdbb"), Quiet=C("#899997");
+        static readonly Color Surface=C("#192124"), Line=C("#344144"), Road=C("#d6ed90"), Track=C("#ffad78");
+        static readonly Color Aqua=C("#9adfda"), Danger=C("#ff7579"), Amber=C("#ffcd63");
+        string previous="", detail="";
+        int lastStructure=-1;
+        bool rebuild=true;
+        float entering=1,modeBlend;
+        VisualElement page;
+        bool Reduced=>V("motion")=="Reduced";
+        Color Accent=>Color.Lerp(Road,Track,modeBlend);
+        string V(string key)=>state.Get(key);
+        bool F(string key)=>state.Flag(key);
+        static Color C(string hex){ColorUtility.TryParseHtmlString(hex,out var c);return c;}
+        static Color A(Color c,float alpha){c.a=alpha;return c;}
+        static Texture2D Load(string name)
+        {
+            if(!textures.TryGetValue(name,out var texture)){texture=Resources.Load<Texture2D>("R1/"+name);textures[name]=texture;}
+            return texture;
+        }
+        internal StudioSurface(VisualElement root,CockpitState s,bool instrument,Action<string> onAction)
+        {
+            Root=root;state=s;Instrument=instrument;dispatch=onAction;
+            if(!ui){ui=Resources.Load<Font>("R1/Fonts/Interface");numbers=Resources.Load<Font>("R1/Fonts/Instruments");smallNumbers=Resources.Load<Font>("R1/Fonts/InstrumentsSemibold");}
+            Root.style.overflow=Overflow.Hidden;Root.style.backgroundColor=Base;
+            modeBlend=F("trackMode")?1:0;
+        }
+        internal static VisualElement Box(VisualElement parent,float x,float y,float w,float h)
+        {
+            var el=new VisualElement();Place(el,x,y,w,h);el.pickingMode=PickingMode.Ignore;parent.Add(el);return el;
+        }
+        static void Place(VisualElement el,float x,float y,float w,float h)
+        {
+            el.style.position=Position.Absolute;el.style.left=x;el.style.top=y;el.style.width=w;el.style.height=h;
+        }
+        static void Corners(VisualElement e,float r){e.style.borderTopLeftRadius=r;e.style.borderTopRightRadius=r;e.style.borderBottomRightRadius=r;e.style.borderBottomLeftRadius=r;}
+        static void Border(VisualElement e,Color color,float w=1)
+        {
+            e.style.borderTopColor=color;e.style.borderBottomColor=color;e.style.borderLeftColor=color;e.style.borderRightColor=color;
+            e.style.borderTopWidth=w;e.style.borderBottomWidth=w;e.style.borderLeftWidth=w;e.style.borderRightWidth=w;
+        }
+        static VisualElement Panel(VisualElement p,float x,float y,float w,float h,Color color,float radius=0)
+        {
+            var e=Box(p,x,y,w,h);e.style.backgroundColor=color;if(radius>0)Corners(e,radius);return e;
+        }
+        static Label Text(VisualElement p,float x,float y,float w,float h,string text,float size,Color color,
+            bool bold=false,TextAnchor align=TextAnchor.MiddleLeft,bool condensed=false,float spacing=0)
+        {
+            var l=new Label(text);Place(l,x,y,w,h);l.pickingMode=PickingMode.Ignore;l.style.paddingLeft=0;l.style.paddingRight=0;l.style.paddingTop=0;l.style.paddingBottom=0;
+            l.style.marginLeft=0;l.style.marginRight=0;l.style.marginTop=0;l.style.marginBottom=0;l.style.fontSize=size;l.style.color=color;
+            var font=condensed?(bold?numbers:smallNumbers):ui;l.style.unityFont=font;l.style.unityFontDefinition=FontDefinition.FromFont(font);
+            l.style.unityFontStyleAndWeight=bold&&!condensed?FontStyle.Bold:FontStyle.Normal;l.style.unityTextAlign=align;l.style.letterSpacing=spacing;l.style.whiteSpace=WhiteSpace.NoWrap;p.Add(l);return l;
+        }
+        Label Live(VisualElement p,float x,float y,float w,float h,Func<string> value,float size,Color color,bool bold=false,
+            TextAnchor align=TextAnchor.MiddleLeft,bool condensed=false)
+        {
+            var l=Text(p,x,y,w,h,value(),size,color,bold,align,condensed);readings.Add(()=>{string v=value();if(l.text!=v)l.text=v;});return l;
+        }
+        static Image Picture(VisualElement p,float x,float y,float w,float h,string name,Color tint,ScaleMode fit=ScaleMode.ScaleToFit)
+        {
+            var e=new Image{image=Load(name),scaleMode=fit,tintColor=tint};Place(e,x,y,w,h);e.pickingMode=PickingMode.Ignore;p.Add(e);return e;
+        }
+        static Image Glyph(VisualElement p,float x,float y,float s,string name,Color color)=>Picture(p,x,y,s,s,"Studio/"+name,color);
+        static Image Original(VisualElement p,float x,float y,float w,float h,string code)=>Picture(p,x,y,w,h,"Art/"+code,Color.white);
+        void Show(VisualElement e,Func<bool> test){void Apply(){e.style.display=test()?DisplayStyle.Flex:DisplayStyle.None;}readings.Add(Apply);Apply();}
+        static void Kicker(VisualElement p,float x,float y,float w,string label)=>Text(p,x,y,w,32,label,19,Quiet,true,TextAnchor.MiddleLeft,false,2);
+        enum Control { Ghost, Soft, Primary, Selected, App, Rail, Overlay }
+        Button Touch(VisualElement p,float x,float y,float w,float h,string id,Action action,Control kind=Control.Ghost,bool enabled=true,float radius=13)
+        {
+            var b=new Button{ name=id,tooltip=id,focusable=true };b.text="";Place(b,x,y,w,h);
+            b.style.marginTop=0;b.style.marginLeft=0;b.style.marginRight=0;b.style.marginBottom=0;b.style.paddingLeft=0;b.style.paddingRight=0;b.style.paddingTop=0;b.style.paddingBottom=0;
+            b.style.backgroundImage=new StyleBackground(StyleKeyword.None);b.style.unityBackgroundImageTintColor=Color.white;Corners(b,radius);
+            bool pressed=false,focus=false,hover=false;
+            Color face=Color.clear,rim=Color.clear;float rimWidth=1;
+            bool cut=kind==Control.Primary;
+            VisualElement cutFace=null;
+            if(cut)cutFace=Drawing(b,0,0,w,h,pen=>{
+                var outline=new[]{P(1,11),P(11,1),P(w-1,1),P(w-1,h-16),P(w-16,h-1),P(1,h-1)};
+                Shape(pen,face,outline);Stroke(pen,rim,rimWidth,outline[0],outline[1],outline[2],outline[3],outline[4],outline[5],outline[0]);
+            });
+            void Paint(){
+                Color bg=Color.clear,edge=Color.clear;
+                if(kind==Control.Soft){bg=Surface;edge=C("#39474a");}
+                if(kind==Control.App){bg=C("#161e21");edge=C("#293638");}
+                if(kind==Control.Primary){bg=Accent;edge=Accent;}
+                if(kind==Control.Selected){bg=Color.Lerp(Base,Accent,.12f);edge=Color.Lerp(Line,Accent,.55f);}
+                if(hover&&enabled)bg=Color.Lerp(bg.a<.01f?Base:bg,Ink,.075f);
+                if(pressed&&enabled)bg=kind==Control.Primary?Color.Lerp(Accent,Color.black,.19f):Color.Lerp(Surface,Accent,.21f);
+                if(kind==Control.Overlay)bg=pressed?A(Accent,.14f):hover?A(Accent,.07f):Color.clear;
+                if(focus&&enabled)edge=Aqua;
+                if(cut){face=bg;rim=edge;rimWidth=focus?2:1;b.style.backgroundColor=Color.clear;Border(b,Color.clear,0);cutFace.MarkDirtyRepaint();}
+                else{b.style.backgroundColor=bg;Border(b,edge,focus?2:1);}
+            }
+            b.RegisterCallback<PointerEnterEvent>(_=>{hover=true;Paint();});b.RegisterCallback<PointerLeaveEvent>(_=>{hover=false;pressed=false;Paint();});
+            b.RegisterCallback<PointerDownEvent>(_=>{pressed=true;Paint();},TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerUpEvent>(_=>{pressed=false;Paint();},TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerCancelEvent>(_=>{pressed=false;Paint();});b.RegisterCallback<PointerCaptureOutEvent>(_=>{pressed=false;Paint();});
+            b.RegisterCallback<FocusInEvent>(_=>{focus=true;Paint();});b.RegisterCallback<FocusOutEvent>(_=>{focus=false;Paint();});
+            b.clicked+=()=>{if(enabled)action();};b.SetEnabled(enabled);if(!enabled)b.style.opacity=.4f;
+            Paint();p.Add(b);
+            if(kind==Control.Primary||kind==Control.Selected){float old=modeBlend;animation.Add(_=>{if(!Mathf.Approximately(old,modeBlend)){old=modeBlend;Paint();}});}
+            return b;
+        }
+        Button Key(VisualElement p,float x,float y,float w,float h,string id,string title,string glyph,Control kind=Control.Soft,Action action=null,bool enabled=true)
+        {
+            var b=Touch(p,x,y,w,h,id,action??(()=>dispatch(id)),kind,enabled);
+            Color ink=kind==Control.Primary?Base:Ink;
+            if(glyph!=null)Glyph(b,22,(h-30)/2,30,glyph,ink);
+            float l=glyph!=null?67:15;Text(b,l,0,w-l-(glyph==null?15:10),h,title,25,ink,true,glyph==null?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft);return b;
+        }
+        Button Round(VisualElement p,float x,float y,float size,string id,string glyph,Action action=null,bool enabled=true)
+        {
+            var b=Touch(p,x,y,size,size,id,action??(()=>dispatch(id)),Control.Soft,enabled,size/2);
+            Glyph(b,(size-31)/2,(size-31)/2,31,glyph,Ink);return b;
+        }
+        internal void RequestLayout(){rebuild=true;}
+        void OpenDetail(string name){detail=name;RequestLayout();}
+        internal void Refresh()
+        {
+            string id=Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene;
+            int structure=Instrument?0:(F("alerts")?1:0)|(F("redFault")?2:0)|(F("passenger")?4:0)|(F("trackMode")?8:0)|
+                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0);
+            if(previous!=id||rebuild||lastStructure!=structure)
+            {
+                bool changed=previous!=id;
+                string focused=(Root.panel?.focusController?.focusedElement as Button)?.name;
+                bool wasFocused=focused!=null&&Root.Q<Button>(focused)!=null;
+                if(changed)detail="";
+                previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();Root.Clear();
+                page=Box(Root,0,0,1920,720);
+                if(id=="boot"||id=="startup")Boot(page);
+                else if(Instrument)DrawInstruments(page);
+                else{DrawCabin(page,id);Shell(Root,id);}
+                if(changed&&!Instrument)entering=Reduced?1:0;
+                if(wasFocused&&!changed)Root.Q<Button>(focused)?.Focus();
+            }
+            foreach(var read in readings)read();
+        }
+        internal void Animate(float dt)
+        {
+            if(rebuild||previous!=(Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene))Refresh();
+            float target=F("trackMode")?1:0;
+            modeBlend=Reduced?target:Mathf.MoveTowards(modeBlend,target,dt/.32f);
+            if(!Instrument&&entering<1&&page!=null){entering=Reduced?1:Mathf.Min(1,entering+dt/.18f);float left=(1-entering)*(1-entering);page.style.translate=new Translate(0,7*left);page.style.opacity=1-.15f*left;}
+            foreach(var draw in animation)draw(dt);
+        }
+        void Boot(VisualElement p)
+        {
+            Original(p,646,235,628,88,"a001");
+            Text(p,455,360,1010,63,Instrument?"Instrument check":"Preparing the cockpit",33,Muted,false,TextAnchor.MiddleCenter);
+            float t=0;
+            var flag=Drawing(p,664,458,594,42,pen=>{
+                for(int i=0;i<32;i++)for(int j=0;j<3;j++){
+                    float x=i*18+5-j*1.4f,y=j*10;
+                    bool live=Reduced||i<32*Mathf.SmoothStep(0,1,Mathf.Clamp01(t/1.05f));
+                    Color c=live?((i+j)%2==0?Road:Color.Lerp(Road,Base,.38f)):C("#253032");
+                    Shape(pen,c,P(x+2,y),P(x+14,y),P(x+12,y+7),P(x,y+7));
+                }
+            });
+            animation.Add(dt=>{if(t<1.1f&&!Reduced){t+=dt;flag.MarkDirtyRepaint();}});
+            if(!Instrument)Key(p,1620,590,210,73,"Skip","Skip","right",Control.Ghost);
+        }
+    }
+}

@@ -1,0 +1,17 @@
+APEX R1 university challenge asset sources
+
+The APEX wordmark, angular button tradition and Cutline Pulse geometry come from the team's original Part A shared starter. The R1 suffix was converted to paths so its editable Figma master remains legible at small sizes.
+
+The studio portrait is original generated concept artwork for this project. The two-seat diagrams, simplified reverse-camera scene, route geometry, closed-course trace, control drawings, album sleeve, dial and three instrumental audio loops were prepared for this demonstration. The camera, FM, Bluetooth and calling scenarios use synthetic content.
+
+The driver warning library includes editable traces derived from 18 published Canadian identification-symbol references. The exact referenced source image URL is retained per entry in Source/assets/telltales.json. Source collection Justice Laws Website, Motor Vehicle Safety Regulations, Schedule IV, 101, Table. https://laws-lois.justice.gc.ca/eng/regulations/C.R.C.,_c._1038/FullText.html
+The directional arrows, engine MIL, tyre-pressure and door drawings are prototype art. The sponsor and vehicle engineering team should check production masters, physical installation and the fitted-equipment list.
+
+Barlow Condensed and Inter are distributed with their SIL Open Font Licences in Source/assets/type. Project fonts are also included in the Unity Resources folder. The team should retain their licence texts with derived distributions.
+
+The OI video, campus slide decks, competitor photos and Figma Community files were used for research. Their original media is outside the handoff.
+
+Unity Studio edition
+The 54 selected Lucide control glyphs were sampled from the installed official lucide 1.8.0 distribution. Their editable path nodes are in Source/assets/studio/glyphs.json. Upstream copyright and ISC/MIT notices are preserved in Source/assets/studio/Lucide-LICENSE.txt and in the player distribution. https://lucide.dev/license
+The cutaway of the R1 cabin is an original generated visualization based on the project's existing R1 concept. Native Unity drawing places the airflow traces over its windshield, seat and footwell. The parked portrait retains its original aspect on its prepared display surface.
+The route, course geometry, chequered RPM ribbon, speed index, state colours and touch-control surfaces are project artwork and code. The grounds and circuit are fictional. The Unity Asset Store automotive industry sample and OEM images were references. The package contains the project's own implementation and the attributed glyphs.

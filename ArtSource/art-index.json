@@ -1,0 +1,1100 @@
+[
+  {
+    "code": "a001",
+    "name": "APEX wordmark",
+    "w": 520,
+    "h": 64
+  },
+  {
+    "code": "a002",
+    "name": "Ribbon off",
+    "w": 1530,
+    "h": 178
+  },
+  {
+    "code": "a003",
+    "name": "Ribbon idle",
+    "w": 1530,
+    "h": 178
+  },
+  {
+    "code": "a004",
+    "name": "Ribbon road",
+    "w": 1530,
+    "h": 178
+  },
+  {
+    "code": "a005",
+    "name": "Ribbon track",
+    "w": 1530,
+    "h": 178
+  },
+  {
+    "code": "a006",
+    "name": "Two-seat R1 · body",
+    "w": 250,
+    "h": 340
+  },
+  {
+    "code": "a007",
+    "name": "Two-seat R1 · airflow",
+    "w": 250,
+    "h": 340
+  },
+  {
+    "code": "a008",
+    "name": "APEX Test Circuit · lap trace",
+    "w": 540,
+    "h": 258
+  },
+  {
+    "code": "a009",
+    "name": "APEX Sessions · record sleeve",
+    "w": 250,
+    "h": 250
+  },
+  {
+    "code": "a010",
+    "name": "Instrument cutlines",
+    "w": 1920,
+    "h": 720
+  },
+  {
+    "code": "a011",
+    "name": "Icon · nav · #9ADDF3",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a012",
+    "name": "Icon · left · #73DD9F",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a013",
+    "name": "Icon · right · #73DD9F",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a014",
+    "name": "Icon · high · #69BFFF",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a015",
+    "name": "Icon · belt · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a016",
+    "name": "Icon · brake · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a017",
+    "name": "Icon · park · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a018",
+    "name": "Icon · abs · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a019",
+    "name": "Icon · esc · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a020",
+    "name": "Icon · airbag · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a021",
+    "name": "Icon · passenger · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a022",
+    "name": "Icon · tpms · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a023",
+    "name": "Icon · battery · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a024",
+    "name": "Icon · oil · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a025",
+    "name": "Icon · engine · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a026",
+    "name": "Icon · door · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a027",
+    "name": "Icon · coolant · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a028",
+    "name": "Icon · fuel · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a029",
+    "name": "Icon · warning · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a030",
+    "name": "Icon · music · #9ADDF3",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a031",
+    "name": "Cutline · 145×82 · #1B2831",
+    "w": 145,
+    "h": 82
+  },
+  {
+    "code": "a032",
+    "name": "Cutline · 85×82 · #1B2831",
+    "w": 85,
+    "h": 82
+  },
+  {
+    "code": "a033",
+    "name": "Icon · fan · #9ADDF3",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a034",
+    "name": "Icon · front · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a035",
+    "name": "Icon · hazard · #FF7678",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a036",
+    "name": "Cartography · grounds",
+    "w": 1000,
+    "h": 446
+  },
+  {
+    "code": "a037",
+    "name": "Cutline · 321×84 · #1B2831",
+    "w": 321,
+    "h": 84
+  },
+  {
+    "code": "a038",
+    "name": "Icon · power · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a039",
+    "name": "Cutline · 335×84 · #D7F56D",
+    "w": 335,
+    "h": 84
+  },
+  {
+    "code": "a040",
+    "name": "Icon · nav · #0A1016",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a041",
+    "name": "Cutline · 335×82 · #1B2831",
+    "w": 335,
+    "h": 82
+  },
+  {
+    "code": "a042",
+    "name": "Icon · view · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a043",
+    "name": "Cutline · 171×82 · #1B2831",
+    "w": 171,
+    "h": 82
+  },
+  {
+    "code": "a044",
+    "name": "Icon · minus · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a045",
+    "name": "Icon · plus · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a046",
+    "name": "Cutline · 270×80 · #1B2831",
+    "w": 270,
+    "h": 80
+  },
+  {
+    "code": "a047",
+    "name": "Icon · fan · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a048",
+    "name": "Cutline · 336×80 · #1B2831",
+    "w": 336,
+    "h": 80
+  },
+  {
+    "code": "a049",
+    "name": "Cutline · 178×80 · #1B2831",
+    "w": 178,
+    "h": 80
+  },
+  {
+    "code": "a050",
+    "name": "Icon · face · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a051",
+    "name": "Cutline · 167×80 · #1B2831",
+    "w": 167,
+    "h": 80
+  },
+  {
+    "code": "a052",
+    "name": "Icon · feet · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a053",
+    "name": "Cutline · 218×80 · #1B2831",
+    "w": 218,
+    "h": 80
+  },
+  {
+    "code": "a054",
+    "name": "Cutline · 310×80 · #1B2831",
+    "w": 310,
+    "h": 80
+  },
+  {
+    "code": "a055",
+    "name": "Icon · snow · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a056",
+    "name": "Icon · recirc · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a057",
+    "name": "Icon · rear · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a058",
+    "name": "Icon · seat · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a059",
+    "name": "Cutline · 640×84 · #D7F56D",
+    "w": 640,
+    "h": 84
+  },
+  {
+    "code": "a060",
+    "name": "Cartography · route",
+    "w": 1000,
+    "h": 446
+  },
+  {
+    "code": "a061",
+    "name": "Icon · turn · #9ADDF3",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a062",
+    "name": "Cutline · 314×77 · #1B2831",
+    "w": 314,
+    "h": 77
+  },
+  {
+    "code": "a063",
+    "name": "Icon · gps · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a064",
+    "name": "Cutline · 315×77 · #1B2831",
+    "w": 315,
+    "h": 77
+  },
+  {
+    "code": "a065",
+    "name": "Cutline · 643×74 · #1B2831",
+    "w": 643,
+    "h": 74
+  },
+  {
+    "code": "a066",
+    "name": "Cartography · route · follow",
+    "w": 1000,
+    "h": 446
+  },
+  {
+    "code": "a067",
+    "name": "Cartography · grounds · follow",
+    "w": 1000,
+    "h": 446
+  },
+  {
+    "code": "a068",
+    "name": "Cutline · 640×83 · #1B2831",
+    "w": 640,
+    "h": 83
+  },
+  {
+    "code": "a069",
+    "name": "Icon · demo · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a070",
+    "name": "Cutline · 640×82 · #D7F56D",
+    "w": 640,
+    "h": 82
+  },
+  {
+    "code": "a071",
+    "name": "Icon · track · #0A1016",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a072",
+    "name": "Cutline · 118×86 · #1B2831",
+    "w": 118,
+    "h": 86
+  },
+  {
+    "code": "a073",
+    "name": "Icon · prev · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a074",
+    "name": "Cutline · 263×86 · #D7F56D",
+    "w": 263,
+    "h": 86
+  },
+  {
+    "code": "a075",
+    "name": "Icon · next · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a076",
+    "name": "Cutline · 92×65 · #1B2831",
+    "w": 92,
+    "h": 65
+  },
+  {
+    "code": "a077",
+    "name": "Icon · music · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a078",
+    "name": "Icon · radio · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a079",
+    "name": "Icon · bt · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a080",
+    "name": "Cutline · 565×115 · #1B2831",
+    "w": 565,
+    "h": 115
+  },
+  {
+    "code": "a081",
+    "name": "Icon · music · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a082",
+    "name": "Icon · radio · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a083",
+    "name": "Icon · coolant · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a084",
+    "name": "Icon · fuel · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a085",
+    "name": "Icon · oil · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a086",
+    "name": "Cutline · 430×83 · #1B2831",
+    "w": 430,
+    "h": 83
+  },
+  {
+    "code": "a087",
+    "name": "Icon · track · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a088",
+    "name": "Cutline · 432×83 · #1B2831",
+    "w": 432,
+    "h": 83
+  },
+  {
+    "code": "a089",
+    "name": "Icon · warning · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a090",
+    "name": "Cutline · 395×83 · #1B2831",
+    "w": 395,
+    "h": 83
+  },
+  {
+    "code": "a091",
+    "name": "Icon · vehicle · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a092",
+    "name": "Cutline · 503×83 · #D7F56D",
+    "w": 503,
+    "h": 83
+  },
+  {
+    "code": "a093",
+    "name": "Icon · view · #0A1016",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a094",
+    "name": "Cutline · 515×92 · #1B2831",
+    "w": 515,
+    "h": 92
+  },
+  {
+    "code": "a095",
+    "name": "Icon · nav · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a096",
+    "name": "Icon · engine · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a097",
+    "name": "Cutline · 497×84 · #D7F56D",
+    "w": 497,
+    "h": 84
+  },
+  {
+    "code": "a098",
+    "name": "Icon · lap · #0A1016",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a099",
+    "name": "Cutline · 456×84 · #1B2831",
+    "w": 456,
+    "h": 84
+  },
+  {
+    "code": "a100",
+    "name": "Icon · settings · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a101",
+    "name": "Cutline · 515×84 · #D7F56D",
+    "w": 515,
+    "h": 84
+  },
+  {
+    "code": "a102",
+    "name": "Cutline · 420×84 · #1B2831",
+    "w": 420,
+    "h": 84
+  },
+  {
+    "code": "a103",
+    "name": "Cutline · 486×83 · #1B2831",
+    "w": 486,
+    "h": 83
+  },
+  {
+    "code": "a104",
+    "name": "Icon · lap · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a105",
+    "name": "Cutline · 525×83 · #1B2831",
+    "w": 525,
+    "h": 83
+  },
+  {
+    "code": "a106",
+    "name": "Cutline · 566×105 · #1B2831",
+    "w": 566,
+    "h": 105
+  },
+  {
+    "code": "a107",
+    "name": "Cutline · 666×105 · #D7F56D",
+    "w": 666,
+    "h": 105
+  },
+  {
+    "code": "a108",
+    "name": "Icon · view · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a109",
+    "name": "Icon · volume · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a110",
+    "name": "Icon · profile · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a111",
+    "name": "Icon · vehicle · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a112",
+    "name": "Icon · settings · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a113",
+    "name": "Icon · nav · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a114",
+    "name": "Icon · clock · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a115",
+    "name": "Icon · sun · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a116",
+    "name": "Icon · power · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a117",
+    "name": "Cutline · 180×81 · #1B2831",
+    "w": 180,
+    "h": 81
+  },
+  {
+    "code": "a118",
+    "name": "Cutline · 439×85 · #D7F56D",
+    "w": 439,
+    "h": 85
+  },
+  {
+    "code": "a119",
+    "name": "Icon · bt · #0A1016",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a120",
+    "name": "Cutline · 438×85 · #1B2831",
+    "w": 438,
+    "h": 85
+  },
+  {
+    "code": "a121",
+    "name": "Icon · phone · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a122",
+    "name": "Cutline · 650×85 · #1B2831",
+    "w": 650,
+    "h": 85
+  },
+  {
+    "code": "a123",
+    "name": "Icon · wifi · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a124",
+    "name": "Cutline · 548×83 · #D7F56D",
+    "w": 548,
+    "h": 83
+  },
+  {
+    "code": "a125",
+    "name": "Cutline · 548×83 · #1B2831",
+    "w": 548,
+    "h": 83
+  },
+  {
+    "code": "a126",
+    "name": "Cutline · 512×82 · #1B2831",
+    "w": 512,
+    "h": 82
+  },
+  {
+    "code": "a127",
+    "name": "Icon · profile · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a128",
+    "name": "Cutline · 540×82 · #1B2831",
+    "w": 540,
+    "h": 82
+  },
+  {
+    "code": "a129",
+    "name": "Cutline · 553×85 · #1B2831",
+    "w": 553,
+    "h": 85
+  },
+  {
+    "code": "a130",
+    "name": "Icon · lock · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a131",
+    "name": "Cutline · 548×85 · #1B2831",
+    "w": 548,
+    "h": 85
+  },
+  {
+    "code": "a132",
+    "name": "Icon · sun · #FFBC68",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a133",
+    "name": "Cutline · 520×77 · #1B2831",
+    "w": 520,
+    "h": 77
+  },
+  {
+    "code": "a134",
+    "name": "Cutline · 549×83 · #1B2831",
+    "w": 549,
+    "h": 83
+  },
+  {
+    "code": "a135",
+    "name": "Icon · check · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a136",
+    "name": "Cutline · 535×83 · #1B2831",
+    "w": 535,
+    "h": 83
+  },
+  {
+    "code": "a137",
+    "name": "Cutline · 534×83 · #1B2831",
+    "w": 534,
+    "h": 83
+  },
+  {
+    "code": "a138",
+    "name": "Icon · high · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a139",
+    "name": "Icon · warning · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a140",
+    "name": "Icon · track · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a141",
+    "name": "Cutline · 412×88 · #1B2831",
+    "w": 412,
+    "h": 88
+  },
+  {
+    "code": "a142",
+    "name": "Icon · left · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a143",
+    "name": "Icon · stop · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a144",
+    "name": "Icon · right · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a145",
+    "name": "Icon · hazard · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a146",
+    "name": "Cutline · 412×85 · #1B2831",
+    "w": 412,
+    "h": 85
+  },
+  {
+    "code": "a147",
+    "name": "Icon · high · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a148",
+    "name": "Icon · belt · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a149",
+    "name": "Icon · park · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a150",
+    "name": "Cutline · 568×95 · #D7F56D",
+    "w": 568,
+    "h": 95
+  },
+  {
+    "code": "a151",
+    "name": "Cutline · 570×95 · #1B2831",
+    "w": 570,
+    "h": 95
+  },
+  {
+    "code": "a152",
+    "name": "Cutline · 568×88 · #1B2831",
+    "w": 568,
+    "h": 88
+  },
+  {
+    "code": "a153",
+    "name": "Cutline · 565×88 · #1B2831",
+    "w": 565,
+    "h": 88
+  },
+  {
+    "code": "a154",
+    "name": "Cutline · 184×85 · #1B2831",
+    "w": 184,
+    "h": 85
+  },
+  {
+    "code": "a155",
+    "name": "Cutline · 418×85 · #1B2831",
+    "w": 418,
+    "h": 85
+  },
+  {
+    "code": "a156",
+    "name": "Cutline · 431×85 · #1B2831",
+    "w": 431,
+    "h": 85
+  },
+  {
+    "code": "a157",
+    "name": "Cutline · 369×88 · #1B2831",
+    "w": 369,
+    "h": 88
+  },
+  {
+    "code": "a158",
+    "name": "Cutline · 454×88 · #1B2831",
+    "w": 454,
+    "h": 88
+  },
+  {
+    "code": "a159",
+    "name": "Cutline · 529×88 · #1B2831",
+    "w": 529,
+    "h": 88
+  },
+  {
+    "code": "a160",
+    "name": "Climate · machined dial",
+    "w": 445,
+    "h": 219
+  },
+  {
+    "code": "a161",
+    "name": "Air path · Face",
+    "w": 250,
+    "h": 340
+  },
+  {
+    "code": "a162",
+    "name": "Air path · Feet",
+    "w": 250,
+    "h": 340
+  },
+  {
+    "code": "a163",
+    "name": "Air path · Windshield",
+    "w": 250,
+    "h": 340
+  },
+  {
+    "code": "a164",
+    "name": "R1 studio portrait",
+    "w": 1200,
+    "h": 480
+  },
+  {
+    "code": "a165",
+    "name": "Cutline · 554×78 · #1B2831",
+    "w": 554,
+    "h": 78
+  },
+  {
+    "code": "a166",
+    "name": "Cutline · 267×79 · #1B2831",
+    "w": 267,
+    "h": 79
+  },
+  {
+    "code": "a167",
+    "name": "Icon · phone · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a168",
+    "name": "Icon · fan · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a169",
+    "name": "Icon · help · #B8C3C8",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a170",
+    "name": "Cutline · 568×88 · #D7F56D",
+    "w": 568,
+    "h": 88
+  },
+  {
+    "code": "a171",
+    "name": "Icon · phone · #0A1016",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a172",
+    "name": "Cutline · 570×88 · #1B2831",
+    "w": 570,
+    "h": 88
+  },
+  {
+    "code": "a173",
+    "name": "Icon · bt · #F4F2E9",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a174",
+    "name": "Cutline · 535×88 · #1B2831",
+    "w": 535,
+    "h": 88
+  },
+  {
+    "code": "a175",
+    "name": "Reversing · illustrative paddock",
+    "w": 1450,
+    "h": 435
+  },
+  {
+    "code": "a176",
+    "name": "Cutline · 402×82 · #1B2831",
+    "w": 402,
+    "h": 82
+  },
+  {
+    "code": "a177",
+    "name": "Cutline · 402×78 · #1B2831",
+    "w": 402,
+    "h": 78
+  },
+  {
+    "code": "a178",
+    "name": "Cutline · 327×89 · #D7F56D",
+    "w": 327,
+    "h": 89
+  },
+  {
+    "code": "a179",
+    "name": "Icon · power · #0A1016",
+    "w": 24,
+    "h": 24
+  },
+  {
+    "code": "a180",
+    "name": "Cutline · 333×89 · #1B2831",
+    "w": 333,
+    "h": 89
+  },
+  {
+    "code": "a181",
+    "name": "Cutline · 327×89 · #1B2831",
+    "w": 327,
+    "h": 89
+  },
+  {
+    "code": "a182",
+    "name": "Cutline · 333×89 · #D7F56D",
+    "w": 333,
+    "h": 89
+  },
+  {
+    "code": "a183",
+    "name": "Icon · passenger · #FFD64D",
+    "w": 24,
+    "h": 24
+  }
+]

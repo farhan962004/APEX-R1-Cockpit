@@ -1,0 +1,61 @@
+using System;
+using System.IO;
+using Apex.R1;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+public static class R1Build
+{
+    [MenuItem("APEX R1/Open cockpit scene")]
+    public static void Prepare()
+    {
+        const string file="Assets/R1/Cockpit.unity";
+        if (!File.Exists(file))
+        {
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            var camera=new GameObject("Background").AddComponent<Camera>();camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+            new GameObject("APEX R1 cockpit").AddComponent<CockpitPlayer>();
+            EditorSceneManager.SaveScene(scene,file);
+        } else EditorSceneManager.OpenScene(file);
+        EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(file,true)};
+        AssetDatabase.SaveAssets();
+    }
+    public static void Verify()
+    {
+        Prepare();
+        var model=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
+        void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);}
+        void Tap(params string[] keys){foreach(var key in keys)model.Press(key);}
+        model.Ready();Tap("Engine control","Plan route","Start route","Show on driver");Check(model.Flag("engine")&&model.Flag("guide")&&model.Flag("driverNav"),"Ignition and explicit driver handoff");
+        Tap("Home","Dock · Open climate","Warmer","Auto","Dock · Toggle front max defrost");Check(model.Get("fan")=="5"&&model.Get("vent")=="Windshield","Front defrost override");
+        Tap("Dock · Toggle front max defrost");Check(model.Get("fan")=="2"&&model.Get("automatic")=="Auto"&&model.Get("cabin")=="22","Front defrost restore");
+        Tap("Demo","Road scenario","Drive · 60 km/h");model.Advance(6);Check(Math.Abs(model.RouteMetres-700)<0.001&&model.Get("nextTurn")=="Right in 200 m","Route physics");
+        Tap("Demo","Signals & lamps","Hazards","High beam","Demo","Inject a fault","Oil pressure low","Dock · Open climate");Check(model.Flag("left")&&model.Flag("right")&&model.Flag("high")&&model.Flag("redFault"),"Independent warning lamps");
+        model.Reset();model.Ready();Tap("Demo","Track timing","Load track setup","Arm timing","Cross start line");model.Advance(93.5);Tap("Cross lap line","Finish session","Finish session");Check(model.Get("best")=="01:33.50"&&model.Get("laps")=="1","Complete lap only");
+        model.Reset();model.Ready();Tap("Demo","Vehicle inputs","Start driving simulator");
+        Check(model.LiveDrive&&model.Get("rpm")=="900"&&model.Get("gear")=="1","Stationary manual fixture");
+        model.SetPedals(true,false);for(int i=0;i<160;i++)model.StepDrive(.025);
+        Check(model.Get("rpm")=="8,000"&&int.Parse(model.Get("speed"))==64,"Live first-gear limiter and speed");
+        Tap("Shift up");for(int i=0;i<14;i++)model.StepDrive(.025);
+        Check(model.Get("gear")=="2"&&int.Parse(model.Get("rpm").Replace(",",""))<CockpitState.RedlineRpm,"Upshift drops RPM");
+        model.SetPedals(false,true);for(int i=0;i<85;i++)model.StepDrive(.025);
+        Check(model.Get("speed")=="0"&&!model.Flag("moving"),"Full braking");
+        Tap("Change gearbox");model.SetPedals(true,false);for(int i=0;i<350;i++)model.StepDrive(.025);
+        Check(int.Parse(model.Get("gear"))>=3,"Automatic upshifts");
+        Tap("Demo","Inject a fault","Core data lost");model.StepDrive(.1);Check(!model.LiveDrive&&model.Get("speed")=="—","Lost samples cut drive simulation");
+        Debug.Log("APEX R1 VERIFIED · native routes, HVAC, warning priority, track timing, throttle, brake, redline, manual/automatic shifts and lost data.");
+    }
+    [MenuItem("APEX R1/Build Windows demonstration")]
+    public static void BuildDesktop()
+    {
+        Verify();
+        PlayerSettings.productName="APEX R1 Cockpit";
+        PlayerSettings.companyName="APEX R1 University Team";
+        PlayerSettings.defaultScreenWidth=1920;PlayerSettings.defaultScreenHeight=900;
+        PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
+        var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{"Assets/R1/Cockpit.unity"},locationPathName="Builds/Windows/APEX R1.exe",target=BuildTarget.StandaloneWindows64,options=BuildOptions.None});
+        if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)throw new InvalidOperationException("Windows demonstration build failed");
+        Debug.Log("APEX R1 WINDOWS BUILD VERIFIED");
+    }
+}
