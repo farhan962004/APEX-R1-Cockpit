@@ -8,6 +8,39 @@ namespace Apex.R1
     {
         internal Action<float> SeekRecording { get; set; }
         float previousVolume = .5f;
+        string lastAudioSource, lastRecording;
+        float recordingReveal = 1;
+
+        void AdvanceAudioFeedback(float dt)
+        {
+            string source = V("source"), recording = V("song");
+            if (lastAudioSource != null && (source != lastAudioSource || recording != lastRecording))
+                recordingReveal = 0;
+            lastAudioSource = source;
+            lastRecording = recording;
+            recordingReveal = Reduced ? 1 : Mathf.MoveTowards(recordingReveal,1,dt * 5);
+        }
+
+        void RevealRecording(VisualElement element)
+        {
+            animation.Add(_=>
+            {
+                element.style.opacity = Mathf.Lerp(.68f,1,recordingReveal);
+                element.style.translate = new Translate(0,5 * (1 - recordingReveal));
+            });
+        }
+
+        void AudioPlaybackProgress(VisualElement host,float x,float y,float width)
+        {
+            if (V("source") != "Library" || F("callActive")) return;
+            Panel(host,x,y,width,2,Line);
+            var played = Panel(host,x,y,0,2,Aqua);
+            readings.Add(()=>
+            {
+                played.style.width = width * state.PlaybackPosition;
+                played.style.backgroundColor = F("playing") && Reading(V("volume"),0) > 0 ? Aqua : Muted;
+            });
+        }
 
         string AudioSummary()
         {
@@ -17,9 +50,8 @@ namespace Apex.R1
                 "Bluetooth" => "Bluetooth",
                 _ => "APEX Sessions"
             };
-            string status = Reading(V("volume"),0) == 0 ? "Muted" :
-                F("playing") ? (source == "FM" ? "Tuned" : "Playing") :
-                source == "FM" ? "Off" : "Paused";
+            string status = !F("playing") ? (source == "FM" ? "Off" : "Paused") :
+                Reading(V("volume"),0) == 0 ? "Muted" : source == "FM" ? "Tuned" : "Playing";
             return source + " · " + status;
         }
 
@@ -37,7 +69,8 @@ namespace Apex.R1
                     float height=(i%5==0?.13f:.058f)*size;
                     Panel(face,size*(.09f+.82f*i/40),size*.86f-height,Mathf.Max(1,size*.003f),height,Muted);
                 }
-                Panel(face,size*(.09f+.82f*position),size*.64f,Mathf.Max(2,size*.01f),size*.25f,Aqua);
+                Color marker = F("playing") ? Aqua : Muted;
+                Panel(face,size*(.09f+.82f*position),size*.64f,Mathf.Max(2,size*.01f),size*.25f,marker);
             }else if(title=="Coastline"||title=="Afterglow"){
                 Picture(host,x,y,size,size,"Studio/"+title.ToLowerInvariant(),Color.white,ScaleMode.ScaleAndCrop);
             }else Original(host,x,y,size,size,"a009");
@@ -93,10 +126,11 @@ namespace Apex.R1
             var deck = SurfaceCard(p, 178, 88, 1123, 449, true);
             var sleeve = Panel(deck, 23, 30, 384, 387, C("#0c1214"), 7);
             AlbumCover(sleeve, 8, 8, 368, song, fm);
+            RevealRecording(sleeve);
             Glyph(deck, 436, 33, 28, fm ? "signal" : library ? "audio" : "bluetooth", Aqua);
             Kicker(deck, 480, 31, 600, fm ? "FM RADIO" : library ? "APEX SESSIONS" : "BLUETOOTH AUDIO");
             int preset = song == "98.7 FM" ? 2 : song == "104.3 FM" ? 3 : 1;
-            Text(deck, 430, 79, 666, 101, fm ? "Windsor FM" : song, 72, Ink, true, TextAnchor.MiddleLeft, true);
+            RevealRecording(Text(deck,430,79,666,101,fm ? "Windsor FM" : song,72,Ink,true,TextAnchor.MiddleLeft,true));
             Text(deck, 435, 178, 633, 49, fm ? song + " · Preset " + preset.ToString("00") : V("artist"), 28, Muted);
             if (library)
             {
@@ -121,7 +155,7 @@ namespace Apex.R1
                 Glyph(row,17,20,31,icon,current ? Aqua : Muted);
                 Text(row,68,0,348,status.Length == 0 ? 69 : 39,title,27,Ink,current);
                 if (status.Length > 0) Text(row,68,38,348,25,status,19,Muted);
-                Glyph(row, 446, 22, 26, current ? "check" : "chevron", current ? Aqua : Muted);
+                Glyph(row,446,22,26,id=="Bluetooth audio" && current ? "check" : "chevron",current ? Aqua : Muted);
             }
             SourceRow(73, "APEX Sessions", "APEX Sessions", "list", library);
             SourceRow(149, "FM radio", "FM radio", "signal", fm);
@@ -135,7 +169,8 @@ namespace Apex.R1
                 if (level > 0) previousVolume = level;
                 volumeControl(level > 0 ? 0 : previousVolume, true);
             }, Control.Ghost);
-            Live(mute, 9, 3, 150, 49, () => Reading(V("volume"), 0) > 0 ? "Mute" : "Unmute", 22, Aqua, true, TextAnchor.MiddleCenter);
+            var muteLabel = Live(mute,9,3,150,49,()=>Reading(V("volume"),0) > 0 ? "Mute" : "Unmute",22,Aqua,true,TextAnchor.MiddleCenter);
+            Show(Panel(mute,35,48,98,2,Aqua),()=>muteLabel.text == "Unmute");
             MusicVolume(sources, 29, 367, 478);
         }
 
@@ -155,19 +190,24 @@ namespace Apex.R1
             float preview = 0;
             float Position() => pointer == -1 ? state.PlaybackPosition : preview;
             var waveform = recording.Waveform();
+            bool focused = false;
             var graphic = Drawing(target, inset, 2, trackWidth, 41, pen => {
                 float progress = Mathf.Clamp01(Position());
+                Color active = pointer >= 0 ? Road : F("playing") && Reading(V("volume"),0) > 0 ? Aqua : Muted;
                 if (waveform.Length == 0) Stroke(pen, Line, 3, P(0, 21), P(trackWidth, 21));
                 for (int i = 0; i < waveform.Length; i++)
                 {
                     float at = (i + .5f) / waveform.Length;
                     float h = Mathf.Max(2, waveform[i] * 15);
-                    Stroke(pen, at <= progress ? Aqua : C("#647779"), 3, P(at * trackWidth, 21 - h), P(at * trackWidth, 21 + h));
+                    Stroke(pen,at <= progress ? active : C("#647779"),3,P(at * trackWidth,21 - h),P(at * trackWidth,21 + h));
                 }
                 float needle = Mathf.Clamp(trackWidth * progress, 2, trackWidth - 2);
-                Stroke(pen, pointer >= 0 ? Road : Ink, 3, P(needle, 0), P(needle, 40));
+                Stroke(pen,pointer >= 0 ? Road : Ink,3,P(needle,3),P(needle,38));
+                if (focused || pointer >= 0)
+                    Stroke(pen,active,2,P(0,40),P(trackWidth,40));
             });
-            Live(target, inset, 43, width * .55f, 35, () => AudioTime(Position() * state.ClipSeconds), 20, Muted);
+            Live(target,inset,43,132,35,()=>AudioTime(Position() * state.ClipSeconds),20,Muted);
+            Show(Text(target,134,43,width-270,35,"Seeking",20,Aqua,true,TextAnchor.MiddleCenter),()=>pointer >= 0);
             if (!editable)
             {
                 string reason = !hasRecording || SeekRecording == null ? "Seeking unavailable" :
@@ -176,9 +216,16 @@ namespace Apex.R1
             }
             Text(target,width-134,43,128,35,recording.Clip ? AudioTime(recording.Clip.length) : "—",20,Muted,false,TextAnchor.MiddleRight);
             int lastPixel = -1;
+            bool lastAudible = false;
             readings.Add(() => {
                 int pixel = Mathf.RoundToInt(trackWidth * Position());
-                if (lastPixel != pixel) { lastPixel = pixel; graphic.MarkDirtyRepaint(); }
+                bool audible = F("playing") && Reading(V("volume"),0) > 0;
+                if (lastPixel != pixel || lastAudible != audible)
+                {
+                    lastPixel = pixel;
+                    lastAudible = audible;
+                    graphic.MarkDirtyRepaint();
+                }
             });
             if (!editable) return;
             float At(Vector3 position) => Mathf.Clamp01((target.WorldToLocal(position).x - inset) / trackWidth);
@@ -198,8 +245,16 @@ namespace Apex.R1
                 if (target.HasPointerCapture(e.pointerId)) target.ReleasePointer(e.pointerId);
                 graphic.MarkDirtyRepaint(); e.StopPropagation();
             });
-            target.RegisterCallback<PointerCancelEvent>(e => { if (e.pointerId == pointer) pointer = -1; });
-            target.RegisterCallback<PointerCaptureOutEvent>(e => { if (e.pointerId == pointer) pointer = -1; });
+            void Cancel(int id)
+            {
+                if (id != pointer) return;
+                pointer = -1;
+                graphic.MarkDirtyRepaint();
+            }
+            target.RegisterCallback<PointerCancelEvent>(e=>Cancel(e.pointerId));
+            target.RegisterCallback<PointerCaptureOutEvent>(e=>Cancel(e.pointerId));
+            target.RegisterCallback<FocusInEvent>(_=>{focused=true;graphic.MarkDirtyRepaint();});
+            target.RegisterCallback<FocusOutEvent>(_=>{focused=false;graphic.MarkDirtyRepaint();});
             target.RegisterCallback<KeyDownEvent>(e => {
                 if (e.keyCode != KeyCode.LeftArrow && e.keyCode != KeyCode.RightArrow) return;
                 SeekRecording(Mathf.Clamp01(Position() + (e.keyCode == KeyCode.LeftArrow ? -.1f : .1f)));
@@ -229,7 +284,9 @@ namespace Apex.R1
             }
             void DrawLevel(){
                 float fraction=Mathf.Clamp01(Reading(V("volume"),0)/100);
-                fill.style.width=length*fraction;knob.style.left=39+length*fraction;
+                fill.style.width = length * fraction;
+                knob.style.left = 39 + length * fraction;
+                fill.style.backgroundColor = fraction > 0 ? Aqua : Muted;
             }
             int pointer=-1;
             target.RegisterCallback<PointerDownEvent>(e=>{

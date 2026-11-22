@@ -89,6 +89,7 @@ namespace Apex.R1
             Glyph(now,13,22,30,onCall ? "phone" : "audio",onCall ? Aqua : Muted);
             Text(now,64,3,245,33,onCall ? V("call") : V("song"),25,Ink,true);
             Live(now,65,38,240,29,()=>F("callActive") ? "Call in progress" : AudioSummary(),19,Muted);
+            AudioPlaybackProgress(now,65,69,227);
             if (onCall)
                 Key(p,493,631,143,64,"Dock · Play or pause","Open call",null,Control.Soft,null,!reversing);
             else
@@ -105,7 +106,8 @@ namespace Apex.R1
                 Text(cc,53,10,171,35,"Climate",25,Ink,true);
                 Text(cc,53,47,170,27,ClimateSummary(),18,F("defrost") ? Aqua : Muted);
                 Round(p,934,631,64,"Dock · −","minus",null,Reading(V("cabin"))>16);
-                var temp=Touch(p,1000,625,123,74,"Cabin temperature",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);Text(temp,0,2,122,68,V("tempDisplay"),37,Ink,true,TextAnchor.MiddleCenter,true);
+                var temp=Touch(p,1000,625,123,74,"Cabin temperature",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);
+                ClimateTemperatureFeedback(Text(temp,0,2,122,68,V("tempDisplay"),37,Ink,true,TextAnchor.MiddleCenter,true));
                 Round(p,1130,631,64,"Dock · +","plus",null,Reading(V("cabin"))<28);
             }
             Panel(p,1232,641,1,44,Line);

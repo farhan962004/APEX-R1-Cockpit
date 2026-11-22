@@ -178,7 +178,8 @@ namespace Apex.R1
             Live(tile,left + 36,labelY,w - left - 74,33,AudioSummary,20,Muted,true);
             Live(tile, left - 2, h / 2 - 30, w - left - 66, 60, () => V("song"), 45, Ink, true, TextAnchor.MiddleLeft, true);
             Live(tile, left, h / 2 + 30, w - left - 70, 37, () => V("artist"), 23, Muted);
-            Glyph(tile, w - 47, (h - 22) / 2, 22, "chevron", Muted);
+            AudioPlaybackProgress(tile,left,h - 14,w - left - 69);
+            Glyph(tile,w - 47,(h - 22) / 2,22,"chevron",Muted);
             TileTarget(tile, w, h, "Widget Now playing", "Open audio player", () => dispatch("Dock · Open media"));
         }
 
@@ -198,8 +199,7 @@ namespace Apex.R1
             Live(tile,left + 36,39,w - left - 226,33,AudioSummary,20,Muted,true);
             Live(tile, left - 3, 92, w - left - 36, 84, () => V("song"), 63, Ink, true, TextAnchor.MiddleLeft, true);
             Live(tile, left, 181, w - left - 36, 43, () => V("artist"), 27, Muted);
-            Glyph(tile, left, 244, 23, radio ? "signal" : "list", Muted);
-            Text(tile, left + 35, 233, w - left - 75, 43, radio ? "FM presets" : V("source") == "Library" ? "APEX Sessions" : V("source"), 23, Muted);
+            AudioPlaybackProgress(tile,left,254,w - left - 42);
             TileLink(tile, w - 33, 19, "Open player");
             TileTarget(tile, w, h - 89, "Widget Now playing", "Open audio player", () => dispatch("Dock · Open media"));
             Panel(tile, 26, h - 86, w - 52, 1, Line);
@@ -214,8 +214,9 @@ namespace Apex.R1
             var tile = HomeTile(parent, x, y, w, h);
             string status = ClimateSummary();
             TileLabel(tile, 27, 17, w * .49f, "Cabin climate", "climate", Aqua);
-            Live(tile, 23, h * .29f, w * .5f, h * .38f, () => V("tempDisplay"), Mathf.Min(80, h * .42f),
-                Ink, true, TextAnchor.MiddleLeft, true);
+            var temperature = Live(tile,23,h * .29f,w * .5f,h * .38f,()=>V("tempDisplay"),Mathf.Min(80,h * .42f),
+                Ink,true,TextAnchor.MiddleLeft,true);
+            ClimateTemperatureFeedback(temperature);
             string seat = V("seatHeat");
             string rear = V("rear") == "On" ? "Rear defrost" : "";
             string seatStatus = seat is "Low" or "High" ? "Seat heat " + seat.ToLowerInvariant() : "";

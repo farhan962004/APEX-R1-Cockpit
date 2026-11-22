@@ -171,6 +171,11 @@ namespace Apex.R1
         }
         internal void Animate(float dt)
         {
+            if (!Instrument)
+            {
+                AdvanceClimateFeedback(dt);
+                AdvanceAudioFeedback(dt);
+            }
             if(rebuild||previous!=(Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene))Refresh();
             float target=F("trackMode")?1:0;
             modeBlend=Reduced?target:Mathf.MoveTowards(modeBlend,target,dt/.32f);
