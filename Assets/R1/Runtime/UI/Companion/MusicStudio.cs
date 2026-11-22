@@ -9,6 +9,20 @@ namespace Apex.R1
         internal Action<float> SeekRecording { get; set; }
         float previousVolume = .5f;
 
+        string AudioSummary()
+        {
+            string source = V("source") switch
+            {
+                "FM radio" => "FM",
+                "Bluetooth" => "Bluetooth",
+                _ => "APEX Sessions"
+            };
+            string status = Reading(V("volume"),0) == 0 ? "Muted" :
+                F("playing") ? (source == "FM" ? "Tuned" : "Playing") :
+                source == "FM" ? "Off" : "Paused";
+            return source + " · " + status;
+        }
+
         void AlbumCover(VisualElement host,float x,float y,float size,string title,bool fm=false)
         {
             if(fm){
@@ -83,7 +97,7 @@ namespace Apex.R1
             Kicker(deck, 480, 31, 600, fm ? "FM RADIO" : library ? "APEX SESSIONS" : "BLUETOOTH AUDIO");
             int preset = song == "98.7 FM" ? 2 : song == "104.3 FM" ? 3 : 1;
             Text(deck, 430, 79, 666, 101, fm ? "Windsor FM" : song, 72, Ink, true, TextAnchor.MiddleLeft, true);
-            Text(deck, 435, 178, 633, 49, fm ? "Preset " + preset.ToString("00") + "  /  03" : V("artist"), 28, Muted);
+            Text(deck, 435, 178, 633, 49, fm ? song + " · Preset " + preset.ToString("00") : V("artist"), 28, Muted);
             if (library)
             {
                 var recording = SessionRecording.For(song);
@@ -92,25 +106,28 @@ namespace Apex.R1
             else
             {
                 Panel(deck, 438, 258, 613, 1, Line);
-                Text(deck, 437, 268, 616, 53, fm ? "Simulated tuner" : "Paired phone", 23, Muted);
+                Live(deck,437,268,616,53,()=>AudioSummary() + (fm ? " · Demo tuner" : " · Demo phone"),23,Muted);
             }
-            Round(deck, 437, 339, 75, "Previous", "previous");
+            Round(deck,437,339,75,"Previous","previous").tooltip = fm ? "Previous preset" : "Previous track";
             string action = fm ? (F("playing") ? "Radio off" : "Radio on") : V("playText");
             Key(deck, 530, 336, 268, 80, "Play or pause", action, fm ? "power" : F("playing") ? "pause" : "play", Control.Primary);
-            Round(deck, 818, 339, 75, "Next", "next");
+            Round(deck,818,339,75,"Next","next").tooltip = fm ? "Next preset" : "Next track";
 
             var sources = SurfaceCard(p, 1319, 88, 540, 449);
             Kicker(sources, 29, 22, 460, "AUDIO SOURCE");
-            void SourceRow(float y, string id, string title, string icon, bool current)
+            void SourceRow(float y, string id, string title, string icon, bool current, string status = "")
             {
-                var row = Touch(sources, 20, y, 500, 70, id, () => dispatch(id), current ? Control.Selected : Control.Ghost);
-                Glyph(row, 17, 20, 31, icon, current ? Aqua : Muted);
-                Text(row, 68, 0, 348, 69, title, 27, Ink, current);
+                var row = Touch(sources,20,y,500,70,id,()=>dispatch(id),current ? Control.Selected : Control.Ghost);
+                Glyph(row,17,20,31,icon,current ? Aqua : Muted);
+                Text(row,68,0,348,status.Length == 0 ? 69 : 39,title,27,Ink,current);
+                if (status.Length > 0) Text(row,68,38,348,25,status,19,Muted);
                 Glyph(row, 446, 22, 26, current ? "check" : "chevron", current ? Aqua : Muted);
             }
             SourceRow(73, "APEX Sessions", "APEX Sessions", "list", library);
             SourceRow(149, "FM radio", "FM radio", "signal", fm);
-            SourceRow(225, "Bluetooth audio", "Bluetooth", "bluetooth", !fm && !library);
+            string phoneStatus = F("valet") ? "Unavailable in Valet" : F("phone") ? "Demo phone connected" :
+                !F("core") ? "Vehicle data unavailable" : F("park") ? "Connect a phone" : "Park to connect";
+            SourceRow(225,"Bluetooth audio","Bluetooth","bluetooth",source=="Bluetooth",phoneStatus);
             Panel(sources, 28, 308, 482, 1, Line);
             Kicker(sources, 29, 333, 200, "VOLUME");
             var mute = Touch(sources, 343, 315, 168, 58, "Mute output", () => {
@@ -126,7 +143,8 @@ namespace Apex.R1
         {
             var target = Box(host, x, y, width, 80);
             target.name = "Audio scrubber";
-            bool editable = F("park") && SeekRecording != null;
+            bool hasRecording = recording.Clip != null;
+            bool editable = F("park") && !F("callActive") && SeekRecording != null && hasRecording;
             target.pickingMode = editable ? PickingMode.Position : PickingMode.Ignore;
             target.focusable = editable;
             target.tabIndex = editable ? 0 : -1;
@@ -150,7 +168,13 @@ namespace Apex.R1
                 Stroke(pen, pointer >= 0 ? Road : Ink, 3, P(needle, 0), P(needle, 40));
             });
             Live(target, inset, 43, width * .55f, 35, () => AudioTime(Position() * state.ClipSeconds), 20, Muted);
-            Text(target, width - 171, 43, 165, 35, recording.Clip ? AudioTime(recording.Clip.length) + "  ·  Loop" : "Loop", 20, Muted, false, TextAnchor.MiddleRight);
+            if (!editable)
+            {
+                string reason = !hasRecording || SeekRecording == null ? "Seeking unavailable" :
+                    F("callActive") ? "Call in progress" : "Park to seek";
+                Text(target,134,43,width-270,35,reason,20,Muted,false,TextAnchor.MiddleCenter);
+            }
+            Text(target,width-134,43,128,35,recording.Clip ? AudioTime(recording.Clip.length) : "—",20,Muted,false,TextAnchor.MiddleRight);
             int lastPixel = -1;
             readings.Add(() => {
                 int pixel = Mathf.RoundToInt(trackWidth * Position());
@@ -193,33 +217,47 @@ namespace Apex.R1
             var fill=Panel(target,50,33,0,6,Aqua,3);
             var knob=Panel(target,42,24,22,24,Ink,9);
             Live(target,width-86,4,86,62,()=>V("volume"),25,Ink,true,TextAnchor.MiddleRight);
-            void UpdateLevel(float local,bool commit){volumeControl(Mathf.Clamp01((local-50)/length),commit);DrawLevel();}
+            void RememberVolume()
+            {
+                float level = Reading(V("volume"),0) / 100;
+                if (level > 0) previousVolume = level;
+            }
+            void UpdateLevel(float local)
+            {
+                volumeControl(Mathf.Clamp01((local-50)/length),false);
+                DrawLevel();
+            }
             void DrawLevel(){
                 float fraction=Mathf.Clamp01(Reading(V("volume"),0)/100);
-                if(fraction>0)previousVolume=fraction;
                 fill.style.width=length*fraction;knob.style.left=39+length*fraction;
             }
             int pointer=-1;
             target.RegisterCallback<PointerDownEvent>(e=>{
                 if(e.button!=0 || pointer!=-1)return;
                 pointer=e.pointerId;target.CapturePointer(pointer);target.Focus();
-                UpdateLevel(target.WorldToLocal(e.position).x,false);e.StopPropagation();
+                RememberVolume();
+                UpdateLevel(target.WorldToLocal(e.position).x);e.StopPropagation();
             });
-            target.RegisterCallback<PointerMoveEvent>(e=>{if(pointer==e.pointerId)UpdateLevel(target.WorldToLocal(e.position).x,false);});
+            target.RegisterCallback<PointerMoveEvent>(e=>{if(pointer==e.pointerId)UpdateLevel(target.WorldToLocal(e.position).x);});
             void Finish(int id){
                 if(id!=pointer)return;pointer=-1;
                 volumeControl(Reading(V("volume"),0)/100,true);
+                RememberVolume();
                 if(target.HasPointerCapture(id))target.ReleasePointer(id);
             }
-            target.RegisterCallback<PointerUpEvent>(e=>{if(pointer==e.pointerId){UpdateLevel(target.WorldToLocal(e.position).x,false);Finish(e.pointerId);}});
+            target.RegisterCallback<PointerUpEvent>(e=>{if(pointer==e.pointerId){UpdateLevel(target.WorldToLocal(e.position).x);Finish(e.pointerId);}});
             target.RegisterCallback<PointerCancelEvent>(e=>Finish(e.pointerId));
             target.RegisterCallback<PointerCaptureOutEvent>(e=>Finish(e.pointerId));
             target.RegisterCallback<KeyDownEvent>(e=>{
                 if(e.keyCode!=KeyCode.LeftArrow && e.keyCode!=KeyCode.RightArrow)return;
-                volumeControl(Mathf.Clamp01((Reading(V("volume"),0)+(e.keyCode==KeyCode.LeftArrow?-5:5))/100),true);DrawLevel();e.StopPropagation();
+                RememberVolume();
+                volumeControl(Mathf.Clamp01((Reading(V("volume"),0)+(e.keyCode==KeyCode.LeftArrow?-5:5))/100),true);
+                RememberVolume();
+                DrawLevel();e.StopPropagation();
             });
             target.RegisterCallback<FocusInEvent>(_=>knob.style.backgroundColor=Aqua);
             target.RegisterCallback<FocusOutEvent>(_=>knob.style.backgroundColor=Ink);
+            RememberVolume();
             readings.Add(DrawLevel);DrawLevel();
         }
 

@@ -173,7 +173,9 @@ namespace Apex.R1
             float size = Mathf.Min(h - 42, 143);
             AlbumCover(tile, 22, (h - size) / 2, size, V("song"), V("source") == "FM radio");
             float left = size + 50;
-            TileLabel(tile, left, (h - 115) / 2, w - left - 38, F("playing") ? "Now playing" : "Audio paused", "audio", Aqua);
+            float labelY = (h - 115) / 2;
+            Glyph(tile,left,labelY + 5,24,"audio",Aqua);
+            Live(tile,left + 36,labelY,w - left - 74,33,AudioSummary,20,Muted,true);
             Live(tile, left - 2, h / 2 - 30, w - left - 66, 60, () => V("song"), 45, Ink, true, TextAnchor.MiddleLeft, true);
             Live(tile, left, h / 2 + 30, w - left - 70, 37, () => V("artist"), 23, Muted);
             Glyph(tile, w - 47, (h - 22) / 2, 22, "chevron", Muted);
@@ -192,7 +194,8 @@ namespace Apex.R1
             float left = size + 65;
             bool radio = V("source") == "FM radio";
             AlbumCover(tile, 27, 28, size, V("song"), radio);
-            TileLabel(tile, left, 39, w - left - 28, F("playing") ? "Now playing" : "Audio paused", "audio", Aqua);
+            Glyph(tile,left,44,24,"audio",Aqua);
+            Live(tile,left + 36,39,w - left - 226,33,AudioSummary,20,Muted,true);
             Live(tile, left - 3, 92, w - left - 36, 84, () => V("song"), 63, Ink, true, TextAnchor.MiddleLeft, true);
             Live(tile, left, 181, w - left - 36, 43, () => V("artist"), 27, Muted);
             Glyph(tile, left, 244, 23, radio ? "signal" : "list", Muted);
@@ -209,12 +212,17 @@ namespace Apex.R1
         void HomeComfortCard(VisualElement parent, float x, float y, float w, float h)
         {
             var tile = HomeTile(parent, x, y, w, h);
-            string status = F("defrost") ? "Max defrost" : V("fan") == "0" ? "Fan off" :
-                (V("automatic") == "Auto" ? "Auto" : V("vent")) + "   ·   Fan " + V("fan");
+            string status = ClimateSummary();
             TileLabel(tile, 27, 17, w * .49f, "Cabin climate", "climate", Aqua);
             Live(tile, 23, h * .29f, w * .5f, h * .38f, () => V("tempDisplay"), Mathf.Min(80, h * .42f),
                 Ink, true, TextAnchor.MiddleLeft, true);
-            Text(tile, 29, h - 51, w * .49f, 37, status, 23, Muted);
+            string seat = V("seatHeat");
+            string rear = V("rear") == "On" ? "Rear defrost" : "";
+            string seatStatus = seat is "Low" or "High" ? "Seat heat " + seat.ToLowerInvariant() : "";
+            string extras = seatStatus + (seatStatus.Length > 0 && rear.Length > 0 ? " · " : "") + rear;
+            Text(tile,29,h - (extras.Length > 0 ? 60 : 48),w * .49f,32,status,23,F("defrost") ? Aqua : Muted,true);
+            if (extras.Length > 0)
+                Text(tile,29,h - 31,w * .46f,24,extras,17,Muted);
             CabinDiagram(tile, w * .49f, 10, w * .45f, h - 18);
             Glyph(tile, w - 44, 20, 20, "chevron", Muted);
             TileTarget(tile, w, h, "Widget Climate", "Open cabin climate", () => dispatch("Dock · Open climate"));

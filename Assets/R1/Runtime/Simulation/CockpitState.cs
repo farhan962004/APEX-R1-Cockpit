@@ -115,7 +115,10 @@ namespace Apex.R1
             if ((name=="Use for audio"||name=="Bluetooth audio"||name=="Wireless devices") && Flag("valet")) { Scene="valetBlock"; return; }
             if (Flag("callActive") && (name=="Phone"||name=="Dock · Open media"||name=="Dock · Play or pause"||name=="Play or pause")) { Scene="call"; return; }
             var previousDriverView = Get("driverView");
+            if (Flag("callActive") && (name=="Previous" || name=="Next" || name=="Dock · ›")) return;
             ApplyCommand(hit.command);
+            if (Get("source") == "Bluetooth" && (name=="Previous" || name=="Next" || name=="Dock · ›"))
+                Set("artist","R1 demo phone");
             if (name == "Show on driver" && Flag("guide") && previousDriverView != "Navigate" && Get("driverView") == "Navigate")
                 driverViewBeforeHandoff = previousDriverView;
             else if (previousDriverView != Get("driverView") || previousScene == "view" && name == "Navigate")

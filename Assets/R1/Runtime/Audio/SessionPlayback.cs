@@ -63,7 +63,7 @@ namespace Apex.R1
     {
         internal void SeekLocalRecording(float fraction)
         {
-            if (!media || !media.clip || state.Get("source") != "Library" || state.Flag("callActive")) return;
+            if (!media || !media.clip || state.Get("source") != "Library" || !state.Flag("park") || state.Flag("callActive")) return;
             int last = Mathf.Max(0, media.clip.samples - 1);
             media.timeSamples = Mathf.RoundToInt(Mathf.Clamp01(fraction) * last);
             state.PlaybackSeconds = media.time;

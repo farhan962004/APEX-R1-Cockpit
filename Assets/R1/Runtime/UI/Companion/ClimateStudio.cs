@@ -8,6 +8,13 @@ namespace Apex.R1
         bool climateAirflow;
         void SetClimateTab(bool airflow){climateAirflow=airflow;RequestLayout();}
 
+        string ClimateSummary()
+        {
+            if (F("defrost")) return "MAX defrost";
+            if (V("fan") == "0") return "Fan off";
+            return (V("automatic") == "Auto" ? "Auto" : V("vent")) + " · Fan " + V("fan");
+        }
+
         void Climate(VisualElement p)
         {
             Text(p,197,81,690,76,"Climate",58,Ink,true);
@@ -33,11 +40,12 @@ namespace Apex.R1
             SwitchThumb(auto,490,27,automatic);
 
             var cabin=SurfaceCard(p,853,168,1007,368);
-            Kicker(cabin,25,20,523,"AIR DISTRIBUTION");
-            CabinDiagram(cabin,8,70,502,229);
-            string air=F("defrost")?"Front glass":V("vent")=="Windshield"?"Windshield":V("vent");
-            Glyph(cabin,26,311,25,"air",Aqua);
-            Text(cabin,62,293,445,58,V("fan")=="0"?"Fan off":air+"    ·    Fan "+V("fan")+" / 5",23,Muted,true);
+            Kicker(cabin,25,20,470,"AIR DISTRIBUTION");
+            CabinDiagram(cabin,8,59,502,230);
+            var airflow = Touch(cabin,24,292,457,57,"Open airflow controls",()=>SetClimateTab(true),Control.Soft);
+            Glyph(airflow,14,16,25,"air",Aqua);
+            Text(airflow,55,0,340,57,ClimateSummary(),23,Ink,true);
+            Glyph(airflow,413,19,19,"right",Muted);
             Panel(cabin,516,23,1,322,Line);
             Kicker(cabin,543,20,432,"DRIVER SEAT");
             Text(cabin,541,66,436,53,"Seat heating",34,Ink,true);
@@ -88,16 +96,19 @@ namespace Apex.R1
                 Original(b,18,23,35,35,symbols[i]);Text(b,69,0,169,79,id=="Glass"?"Windshield":id,24,Ink,true);
             }
 
-            var conditions=SurfaceCard(p,1087,168,774,368);
-            Kicker(conditions,28,18,695,"AIR CONDITIONING");
-            ClimateSwitch(conditions,27,63,714,"A/C","Cooling",V("ac")=="On",V("ac"),"snow",manualAllowed);
-            Panel(conditions,28,162,715,1,Line);
-            ClimateSwitch(conditions,27,169,714,"Intake","Recirculation",V("recirc")=="Recirculate",V("recirc")=="Recirculate"?"Cabin air":"Fresh air","loop",manualAllowed);
-            if(!manualAllowed){
-                Key(conditions,29,275,708,63,"Release max defrost","Turn off MAX defrost","air",Control.Soft,()=>dispatch("Dock · Toggle front max defrost"));
-            }else if(fan==0){
-                Text(conditions,31,277,691,54,"Ventilation is off",23,Muted);
+            var conditions = SurfaceCard(p,1087,168,774,368);
+            Kicker(conditions,28,18,695,manualAllowed ? ClimateSummary().ToUpperInvariant() : "MAX DEFROST · WINDSHIELD");
+            CabinDiagram(conditions,22,51,730,188);
+            Panel(conditions,28,246,718,1,Line);
+            if (!manualAllowed)
+            {
+                Text(conditions,28,251,717,39,"Fan and outlets return to their previous settings when MAX is off.",23,Muted);
+                Key(conditions,28,294,718,55,"Release max defrost","Turn off MAX defrost","air",Control.Soft,()=>dispatch("Dock · Toggle front max defrost"));
+                return;
             }
+            ClimateSwitch(conditions,28,254,345,"A/C","Cooling",V("ac")=="On",V("ac"),"snow",true);
+            Panel(conditions,387,264,1,75,Line);
+            ClimateSwitch(conditions,403,254,343,"Intake","Air intake",V("recirc")=="Recirculate",V("recirc")=="Recirculate"?"Cabin air":"Fresh air","loop",true);
         }
         float airflowPhase;
         void CabinDiagram(VisualElement p,float x,float y,float w,float h)

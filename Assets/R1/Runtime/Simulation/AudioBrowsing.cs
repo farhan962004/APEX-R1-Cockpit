@@ -8,7 +8,8 @@ namespace Apex.R1
             if (Scene != "media") return false;
             if (action == "APEX Sessions") Scene = "collection";
             else if (action == "FM radio") Scene = "radio";
-            else return false;
+            else if (action != "Bluetooth audio" || Get("source") != "Bluetooth" || !Flag("phone") || Flag("valet"))
+                return false;
             return true;
         }
     }
