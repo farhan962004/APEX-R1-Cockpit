@@ -33,6 +33,12 @@ namespace Apex.R1
         internal static SessionRecording For(string title) =>
             Array.Find(Library, item => item.Title == title);
 
+        internal static SessionRecording Following(string title)
+        {
+            int index = Array.FindIndex(Library, item => item.Title == title);
+            return Library[(index + 1) % Library.Length];
+        }
+
         // Each bar is the RMS of a real interval in the bundled recording.
         internal float[] Waveform()
         {

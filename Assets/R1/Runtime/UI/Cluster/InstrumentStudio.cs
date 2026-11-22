@@ -66,6 +66,35 @@ namespace Apex.R1
             });
         }
 
+        VisualElement DriverAudio(VisualElement p)
+        {
+            var card = Box(p, 1347, 310, 513, 168);
+            card.name = "Driver now playing";
+            Drawing(card, 0, 0, 513, 160, pen => {
+                Shape(pen, C("#101d22"), P(23, 0), P(513, 0), P(496, 135), P(469, 159), P(0, 159));
+                Shape(pen, C("#192d31"), P(22, 0), P(163, 0), P(141, 159), P(0, 159));
+                Stroke(pen, C("#52757a"), 1.5f, P(24, 1), P(511, 1), P(495, 134));
+                Stroke(pen, Aqua, 3, P(2, 156), P(22, 16));
+            });
+            var art = Picture(card, 34, 25, 109, 109, "Art/a009", Color.white, ScaleMode.ScaleAndCrop);
+            Kicker(card, 170, 13, 312, "NOW PLAYING");
+            Live(card, 167, 44, 322, 62, () => V("song"), 47, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(card, 170, 107, 303, 37, () => V("source") switch {
+                "FM radio" => "Windsor FM",
+                "Bluetooth" => "Bluetooth audio",
+                _ => SessionRecording.For(V("song"))?.Artist ?? V("artist")
+            }, 24, Muted);
+            string previousResource = null;
+            readings.Add(() => {
+                string resource = V("source") == "FM radio" ? "Studio/signal" : CoverResource(V("song"));
+                if (previousResource == resource) return;
+                previousResource = resource;
+                art.image = Load(resource);
+                art.scaleMode = resource == "Studio/signal" ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop;
+            });
+            return card;
+        }
+
         void DrawInstruments(VisualElement p)
         {
             InstrumentHousing(p);
@@ -138,8 +167,13 @@ namespace Apex.R1
             Live(context,0,66,548,67,()=>Untimed()?Distance():F("trackMode")?(F("trackInstrument")?V("trackReading"):"Standby"):F("driverNav")?V("nextTurn"):F("powerView")?state.PinnedReading:state.LiveDrive?state.RouteDistance(state.RunMetres):V("tripDistance"),49,Ink,true,TextAnchor.MiddleLeft,true);
             Live(context,1,143,520,51,()=>Untimed()?"Untimed run":F("trackMode")?(F("trackInstrument")?V("trackSub"):"Session not armed"):F("driverNav")?V("leg"):F("powerView")?V("pinMetric"):V("trip"),25,Muted);
             readings.Add(()=>{string id=Untimed()?"track":F("trackMode")?"timer":F("driverNav")?(V("nextTurn").StartsWith("Left")?"routeLeft":V("nextTurn").StartsWith("Right")?"routeRight":"nav"):F("powerView")?"driver":"trip";icon.image=Load("Studio/"+id);});
+            bool RightSlotAvailable() => F("core") && !F("redFault") && !F("caution") && !(F("trackMode") && state.LiveDrive);
+            bool DrivingWithMusic() => !F("park") && V("gearLabel") == "DRIVE" && F("playing") && !F("callActive");
+            var nowPlaying = DriverAudio(p);
+            Show(nowPlaying, () => RightSlotAvailable() && DrivingWithMusic());
             var ambient=Box(p,1380,312,466,172);
-            Show(ambient,()=>F("core")&&!F("redFault")&&!F("caution")&&!(F("trackMode")&&state.LiveDrive));
+            ambient.name = "Driver outside weather";
+            Show(ambient,()=>RightSlotAvailable() && !DrivingWithMusic());
             bool rain=V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase);
             var weatherGlyph=Glyph(ambient,0,0,39,rain?"rain":"light",Muted);
             Kicker(ambient,55,2,331,"OUTSIDE");
@@ -152,7 +186,7 @@ namespace Apex.R1
                 bool wet=V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase);
                 if(wet!=rain){rain=wet;weatherGlyph.image=Load(wet?"Studio/rain":"Studio/light");}
             });
-            var warning=Box(p,1370,305,485,284);Show(warning,()=>F("redFault")||F("caution")||!F("core"));
+            var warning=Box(p,1370,305,485,284);warning.name="Driver warning";Show(warning,()=>F("redFault")||F("caution")||!F("core"));
             var severityFace=Panel(warning,-15,-8,498,197,C("#251b1e"),10);
             var stripe=Panel(warning,0,5,4,178,Danger);
             var severity=Live(warning,26,1,444,41,()=>F("redFault")?"STOP SAFELY":!F("core")?"DATA UNAVAILABLE":"CAUTION",20,Danger,true);

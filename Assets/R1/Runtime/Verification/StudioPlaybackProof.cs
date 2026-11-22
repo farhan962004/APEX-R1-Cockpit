@@ -217,6 +217,52 @@ namespace Apex.R1
             var img=Read(displayTargets[display]);var bytes=img.EncodeToPNG();Destroy(img);
             Check(bytes.Length>26000,"Empty display capture: "+name);File.WriteAllBytes(System.IO.Path.Combine(directory,name+".png"),bytes);
         }
+        IEnumerator AudioJourney()
+        {
+            var model = player.State;
+            bool Visible(string name) => player.Instruments.Root.Q<VisualElement>(name).style.display.value == DisplayStyle.Flex;
+            PathThrough("Dock · Open media", "Audio sound settings");
+            Check(model.Scene == "audio", "Sound opens the equalizer from the player in Park");
+            PathThrough("Cockpit back", "APEX Sessions", "Coastline");
+            Check(model.Scene == "media" && model.Flag("playing"), "Selecting a recording opens Now Playing");
+            yield return new WaitForEndOfFrame();
+            Shot(1, "Audio menu");
+            ActivateAtCentre("Play next recording");
+            Check(model.Get("song") == "Afterglow", "Up next plays the displayed recording");
+            Tap("Repeat recording");
+            player.SeekLocalRecording(.99f);
+            yield return new WaitForSecondsRealtime(.7f);
+            Check(model.Get("song") == "Afterglow" && model.PlaybackPosition < .5f, "Repeat one loops the real clip");
+            Tap("Repeat recording");
+            player.SeekLocalRecording(.99f);
+            Tap("FM radio");
+            float timeout = Time.realtimeSinceStartup + 4;
+            while (model.Get("song") == "Afterglow" && Time.realtimeSinceStartup < timeout) yield return null;
+            Check(model.Get("song") == "Night Vector" && model.Scene == "radio", "End of collection wraps while browsing FM");
+            PathThrough("98.7 FM", "Home", "Engine control");
+            while (model.Starting) yield return null;
+            Check(Visible("Driver outside weather") && !Visible("Driver now playing"), "Park keeps weather");
+            PathThrough("Simulation strip", "Sim Drive", "Sim Faster", "Sim Faster", "Sim Close");
+            Check(Visible("Driver now playing") && !Visible("Driver outside weather") &&
+                player.Instruments.Root.Q<VisualElement>("Driver now playing").Query<Label>().ToList().Exists(label => label.text == "98.7 FM"),
+                "Drive with FM displays the selected frequency");
+            PathThrough("Dock · Open media", "APEX Sessions", "Coastline");
+            timeout = Time.realtimeSinceStartup + 5;
+            while (!model.Flag("moving") && Time.realtimeSinceStartup < timeout) yield return null;
+            Check(model.Flag("moving"), "Road simulation is moving during playback");
+            yield return new WaitForSecondsRealtime(.8f);
+            yield return new WaitForEndOfFrame();
+            Shot(0, "Driver now playing");
+            Tap("Play or pause");
+            Check(Visible("Driver outside weather") && !Visible("Driver now playing"), "Pausing restores weather");
+            PathThrough("Dock · Play or pause", "Dock · Open climate");
+            Check(Visible("Driver now playing"), "Music remains on the cluster in Climate");
+            PathThrough("Simulation strip", "Sim Signals", "Sim Oil pressure low");
+            Check(Visible("Driver warning") && !Visible("Driver now playing"), "Warning has priority over audio");
+            PathThrough("Sim Signals", "Sim Restore oil signals", "Sim Close");
+            Check(Visible("Driver now playing"), "Clearing the fault restores the playing session");
+        }
+
         IEnumerator SavedProfile(bool save)
         {
             if(save){
@@ -237,7 +283,7 @@ namespace Apex.R1
             if(flow!=null){
                 player.FilmClock=true;
                 IEnumerator selected=flow.Substring(9) switch {
-                    "home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
+                    "audio"=>AudioJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
                     "profile-save"=>SavedProfile(true),"profile-load"=>SavedProfile(false),
                     _=>throw new ArgumentException("Unknown cockpit flow "+flow)
                 };

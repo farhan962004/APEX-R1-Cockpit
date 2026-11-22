@@ -14,6 +14,7 @@ namespace Apex.R1
         AudioSource media;
         CabinEqualizer tone;
         AudioClip[] tracks;
+        bool playbackRequested, recordingStarted;
         float elapsed, reveal;
         bool proofRun;
         string preferencePrefix;
@@ -114,22 +115,24 @@ namespace Apex.R1
 
             SyncOutput(action,before);
         }
-        void SyncOutput(string action,string before)
+        void SyncOutput(string action,string before,bool rebuildCabin=true)
         {
             tone.Apply(state);
             int index=state.Get("song")=="Coastline"||state.Get("song")=="98.7 FM"?1:state.Get("song")=="Afterglow"||state.Get("song")=="104.3 FM"?2:0;
-            if(media.clip!=tracks[index]){media.Stop();media.clip=tracks[index];}
+            bool changedClip = media.clip != tracks[index];
+            if (changedClip) { media.Stop(); media.clip = tracks[index]; }
+            media.loop = !state.QueuesRecordings;
             if(int.TryParse(state.Get("volume").TrimEnd('%'),out var level))media.volume=level/100f;
             media.panStereo=state.Get("balance")=="Left"?-.65f:state.Get("balance")=="Right"?.65f:0;
-            if (state.Flag("playing") && !state.Flag("callActive"))
+            bool play = state.Flag("playing") && !state.Flag("callActive");
+            if (play && (changedClip || !playbackRequested))
             {
-                if (!media.isPlaying)
-                {
-                    media.UnPause();
-                    if (!media.isPlaying) media.Play();
-                }
+                media.UnPause();
+                if (!media.isPlaying && media.clip) media.Play();
             }
-            else if (media.isPlaying) media.Pause();
+            else if (!play && playbackRequested) media.Pause();
+            if (changedClip || !play) recordingStarted = false;
+            playbackRequested = play;
             if(action=="Replay startup"&&state.Scene=="startup")reveal=1.35f;
             if(preferencePrefix!=null&&!state.Flag("guest")&&!state.Flag("valet")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||action.StartsWith("Dock ·")||action=="Reset"))
             {
@@ -137,7 +140,7 @@ namespace Apex.R1
                 PlayerPrefs.Save();
             }
             // UITK must finish dispatching pointer-up before a pressed element is replaced.
-            if(!(state.LiveDrive&&(action=="Shift up"||action=="Shift down")))Cabin?.RequestLayout();
+            if(rebuildCabin && !(state.LiveDrive&&(action=="Shift up"||action=="Shift down")))Cabin?.RequestLayout();
         }
         void SetVolume(float value,bool commit)
         {
@@ -158,6 +161,13 @@ namespace Apex.R1
         void Update()
         {
             if(state==null)return;
+            if (playbackRequested && media.isPlaying) recordingStarted = true;
+            if (recordingStarted && !media.loop && !media.isPlaying && !AudioListener.pause)
+            {
+                recordingStarted = false;
+                state.AdvanceSession();
+                SyncOutput("Recording finished", null, state.Scene is "home" or "media" or "collection");
+            }
             float dt=FilmClock?1f/24:Time.unscaledDeltaTime;
             if(previewLayout!=null&&!proofRun){
                 if(Input.GetKeyDown(KeyCode.F1))previewLayout(1);

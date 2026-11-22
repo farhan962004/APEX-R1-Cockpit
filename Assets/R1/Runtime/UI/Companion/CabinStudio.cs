@@ -85,7 +85,7 @@ namespace Apex.R1
             }
             Panel(p,146,608,1774,112,C("#121a1c"));Panel(p,146,608,1774,1,Line);
             var now=Touch(p,172,624,315,77,"Audio source",()=>dispatch("Dock · Open media"),Control.Ghost,!reversing);
-            Glyph(now,13,22,30,"audio",Muted);Text(now,64,3,245,33,V("song"),25,Ink,true);Text(now,65,38,240,29,V("mediaStatus"),21,Muted);
+            Glyph(now,13,22,30,"audio",Muted);Live(now,64,3,245,33,()=>V("song"),25,Ink,true);Live(now,65,38,240,29,()=>V("mediaStatus"),21,Muted);
             Round(p,493,631,64,"Dock · Play or pause",F("playing")?"pause":"play",null,!reversing);Round(p,572,631,64,"Dock · ›","next",null,!reversing);
             Panel(p,672,641,1,44,Line);
             {
