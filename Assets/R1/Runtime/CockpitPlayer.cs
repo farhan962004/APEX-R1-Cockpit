@@ -138,7 +138,8 @@ namespace Apex.R1
             }
             // UITK must finish dispatching pointer-up before a pressed element is replaced.
             bool preservePedal = state.LiveDrive && (action=="Shift up" || action=="Shift down") ||
-                state.ParkingActive && action.StartsWith("Park steering ",StringComparison.Ordinal);
+                before == "reverse" && state.ParkingActive && (action.StartsWith("Park ",StringComparison.Ordinal) ||
+                    action == "Camera signal");
             if (!preservePedal) Cabin?.RequestLayout();
         }
         void SetVolume(float value,bool commit)

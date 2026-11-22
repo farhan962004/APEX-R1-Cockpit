@@ -35,6 +35,7 @@ namespace Apex.R1
         };
 
         internal bool ParkingActive => Scene == "reverse" && Get("gear") == "R";
+        internal bool CanCreepInReverse => ParkingActive && Flag("core") && Flag("engine") && !Flag("redFault") && !Flag("pause");
         internal float ParkingSpeed { get; private set; }
         internal Vector2 ParkingPosition { get; private set; }
         internal float ParkingHeading { get; private set; }
@@ -116,7 +117,8 @@ namespace Apex.R1
 
         void StepParking(float dt)
         {
-            bool canMove = Flag("core") && Flag("engine") && !Flag("redFault") && !Flag("pause");
+            bool canMove = CanCreepInReverse;
+            if (!canMove) ThrottleHeld = false;
             bool pull = canMove && ThrottleHeld && !BrakeHeld;
             if (!pull) ParkingBlocked = false;
             ParkingSpeed = Mathf.MoveTowards(ParkingSpeed,pull ? 1.38f : 0,dt * (BrakeHeld || !canMove ? 4.5f : pull ? 1.2f : 2.3f));

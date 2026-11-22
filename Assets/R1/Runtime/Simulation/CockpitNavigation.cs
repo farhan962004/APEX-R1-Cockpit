@@ -30,6 +30,7 @@ namespace Apex.R1
             if(Scene=="reverse" && Get("gear")=="R" &&
                 !name.StartsWith("Park ",System.StringComparison.Ordinal) &&
                 name!="Select Park" && name!="Camera signal" && name!="Dock · Hazard flashers" &&
+                !(!Flag("callActive") && (name=="Dock · Play or pause" || name=="Dock · ›")) &&
                 name!="Dock · Toggle front max defrost" && name!="Dock · −" && name!="Dock · +")return;
             string from=Scene;
             ApplyInteraction(name);
