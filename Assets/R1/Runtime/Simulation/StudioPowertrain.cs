@@ -15,7 +15,7 @@ namespace Apex.R1
         public double RunMetres {get;private set;}
         double roadSpeed,engineRpm,shiftHold;
         int ratio=1;
-        public void SetPedals(bool throttle,bool brake){if(throttle||brake){SpeedTarget=null;approaching=false;}ThrottleHeld=LiveDrive&&throttle;BrakeHeld=LiveDrive&&brake;}
+        public void SetPedals(bool throttle,bool brake){if(throttle||brake){SpeedTarget=null;approaching=false;}ThrottleHeld=(LiveDrive||ParkingActive)&&throttle;BrakeHeld=(LiveDrive||ParkingActive)&&brake;}
         void ExitDrive(){SpeedTarget=null;approaching=false;LiveDrive=false;ThrottleHeld=BrakeHeld=false;roadSpeed=engineRpm=shiftHold=0;ratio=1;}
         void BeginDrive(bool manual)
         {
@@ -51,7 +51,13 @@ namespace Apex.R1
         }
         public void StepDrive(double seconds)
         {
-            if(!LiveDrive||seconds<=0)return;
+            if (seconds <= 0) return;
+            if (ParkingActive)
+            {
+                StepParking((float)Math.Min(seconds,.1));
+                return;
+            }
+            if(!LiveDrive)return;
             if(!Flag("core")||!Flag("engine")||Get("gearLabel")!="DRIVE"){ExitDrive();return;}
             if(Flag("pause"))return;
             double dt=Math.Min(seconds,.1);shiftHold=Math.Max(0,shiftHold-dt);

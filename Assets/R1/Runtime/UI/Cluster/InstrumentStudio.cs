@@ -134,10 +134,10 @@ namespace Apex.R1
             var icon=Glyph(context,0,0,49,"trip",Aqua);
             bool Untimed()=>F("trackMode")&&state.LiveDrive&&!F("trackInstrument");
             string Distance()=>state.RunMetres<1000?Math.Floor(state.RunMetres)+" m":(state.RunMetres/1000).ToString("0.0",CultureInfo.InvariantCulture)+" km";
-            Live(context,70,2,401,44,()=>Untimed()?"RUN DISTANCE":F("trackMode")?"LAP TIMING":F("driverNav")?(F("guide")?"NEXT TURN":"NAVIGATION"):F("powerView")?"POWERTRAIN":"TRIP DISTANCE",20,Quiet,true);
-            Live(context,0,66,548,67,()=>Untimed()?Distance():F("trackMode")?(F("trackInstrument")?V("trackReading"):"Standby"):F("driverNav")?V("nextTurn"):F("powerView")?state.PinnedReading:state.LiveDrive?state.RouteDistance(state.RunMetres):V("tripDistance"),49,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(context,1,143,520,51,()=>Untimed()?"Untimed run":F("trackMode")?(F("trackInstrument")?V("trackSub"):"Session not armed"):F("driverNav")?V("leg"):F("powerView")?V("pinMetric"):V("trip"),25,Muted);
-            readings.Add(()=>{string id=Untimed()?"track":F("trackMode")?"timer":F("driverNav")?(V("nextTurn").StartsWith("Left")?"routeLeft":V("nextTurn").StartsWith("Right")?"routeRight":"nav"):F("powerView")?"driver":"trip";icon.image=Load("Studio/"+id);});
+            Live(context,70,2,401,44,()=>state.ParkingActive?"PARKING ASSIST":Untimed()?"RUN DISTANCE":F("trackMode")?"LAP TIMING":F("driverNav")?(F("guide")?"NEXT TURN":"NAVIGATION"):F("powerView")?"POWERTRAIN":"TRIP DISTANCE",20,Quiet,true);
+            Live(context,0,66,548,67,()=>state.ParkingActive?(!F("core")?"Unavailable":state.ParkingBlocked?"Stop":ParkingReading(ParkingSide.Rear)):Untimed()?Distance():F("trackMode")?(F("trackInstrument")?V("trackReading"):"Standby"):F("driverNav")?V("nextTurn"):F("powerView")?state.PinnedReading:state.LiveDrive?state.RouteDistance(state.RunMetres):V("tripDistance"),49,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(context,1,143,520,51,()=>state.ParkingActive?(F("core")?"Rear clearance":"Vehicle data unavailable"):Untimed()?"Untimed run":F("trackMode")?(F("trackInstrument")?V("trackSub"):"Session not armed"):F("driverNav")?V("leg"):F("powerView")?V("pinMetric"):V("trip"),25,Muted);
+            readings.Add(()=>{string id=state.ParkingActive?"locate":Untimed()?"track":F("trackMode")?"timer":F("driverNav")?(V("nextTurn").StartsWith("Left")?"routeLeft":V("nextTurn").StartsWith("Right")?"routeRight":"nav"):F("powerView")?"driver":"trip";icon.image=Load("Studio/"+id);});
             var ambient=Box(p,1380,312,466,172);
             Show(ambient,()=>F("core")&&!F("redFault")&&!F("caution")&&!(F("trackMode")&&state.LiveDrive));
             bool rain=V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase);

@@ -61,7 +61,7 @@ namespace Apex.R1
                     BeginDrive(false); return true;
                 case "Reverse":
                     if(!Flag("park") || !Flag("engine") || !Flag("core") || Flag("redFault") || Starting)return false;
-                    Scene="vehicleBench";ApplyInteraction("R");return Scene=="reverse";
+                    Scene="vehicleBench";ApplyInteraction("R");return ParkingActive;
                 case "Park":
                     if (!CanPark) return false;
                     return ApplySignal("roadBench", "Park vehicle");

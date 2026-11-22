@@ -52,7 +52,7 @@ namespace Apex.R1
         }
         public void Reset()
         {
-            ExitDrive();returnPages.Clear();ResetServiceIntent();
+            ExitDrive();ResetParking(true);returnPages.Clear();ResetServiceIntent();
             ignitionRemaining=ignitionCatch=0;
             FuelPercent=65;RunMetres=0;Destination=GroundsStop.Places[0];lastCompletedStop=null;
             fields.Clear();
@@ -72,7 +72,7 @@ namespace Apex.R1
                 SelectHomeStartupPage(name.Substring(homeChoice.Length));
                 return;
             }
-            if(TryBrowseAudio(name) || TryCrossTimingLine(name))return;
+            if(ParkingAction(name) || TryBrowseAudio(name) || TryCrossTimingLine(name))return;
             if(Scene=="home" && (name=="Home music library" || name=="Home FM presets" || name=="Home phone")){
                 if(name=="Home phone"){ApplyInteraction("Open apps");if(Scene=="apps")ApplyInteraction("Phone");}
                 else{ApplyInteraction("Dock · Open media");if(Scene=="media")ApplyInteraction(name=="Home music library"?"APEX Sessions":"FM radio");}
@@ -107,6 +107,7 @@ namespace Apex.R1
             }
             var previousScene = Scene;
             var previousSession = Get("session");
+            if (ParkingActive && name == "Select Park" && !CanPark) return;
             if (LiveDrive && (name=="Park vehicle" || name=="P" || name=="R" || name=="N") && !CanPark) return;
             if (LiveDrive && name=="Reach destination") { Operate("Approach"); return; }
             if(name=="Park vehicle"||name=="Drive · 60 km/h"||name=="Load track setup"||name=="Core data lost"||name=="P"||name=="R"||name=="N"||name=="D"||name=="Reach destination")ExitDrive();
@@ -116,6 +117,7 @@ namespace Apex.R1
             if (Flag("callActive") && (name=="Phone"||name=="Dock · Open media"||name=="Dock · Play or pause"||name=="Play or pause")) { Scene="call"; return; }
             var previousDriverView = Get("driverView");
             ApplyCommand(hit.command);
+            if (previousScene != "reverse" && ParkingActive) ResetParking();
             if (name == "Show on driver" && Flag("guide") && previousDriverView != "Navigate" && Get("driverView") == "Navigate")
                 driverViewBeforeHandoff = previousDriverView;
             else if (previousDriverView != Get("driverView") || previousScene == "view" && name == "Navigate")

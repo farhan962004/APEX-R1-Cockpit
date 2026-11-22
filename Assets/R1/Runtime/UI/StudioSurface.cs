@@ -157,7 +157,11 @@ namespace Apex.R1
                 bool changed=previous!=id;
                 string focused=(Root.panel?.focusController?.focusedElement as Button)?.name;
                 bool wasFocused=focused!=null&&Root.Q<Button>(focused)!=null;
-                if(changed)detail="";
+                if(changed)
+                {
+                    if (previous=="reverse") ResetParkingView();
+                    detail="";
+                }
                 previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();contentRoot.Clear();
                 page=Box(contentRoot,0,0,1920,720);
                 if(id=="boot"||id=="startup")Boot(page);
