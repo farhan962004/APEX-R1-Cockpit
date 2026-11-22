@@ -34,7 +34,7 @@ namespace Apex.R1
             Text(cabin, 32, 251, 289, 47, "Cabin temperature", 24, Muted);
             Live(cabin, 327, 242, 251, 63, () => V("tempDisplay"), 38, Ink, true, TextAnchor.MiddleRight, true);
             Key(cabin, 30, 335, 275, 75, "Open climate", "Open climate", "climate", Control.Soft);
-            Key(cabin, 317, 335, 264, 75, "Weather defrost", F("defrost") ? "Defrost on" : "Front defrost",
+            Key(cabin, 317, 335, 264, 75, "Weather defrost", F("defrost") ? "Turn off MAX" : "Front MAX defrost",
                 F("defrost") ? "check" : null, F("defrost") ? Control.Selected : Control.Ghost,
                 () => dispatch("Dock · Toggle front max defrost"));
         }

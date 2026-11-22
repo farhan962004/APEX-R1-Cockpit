@@ -70,7 +70,7 @@ namespace Apex.R1
             Feature(1,"Media","Audio",V("song"),"audio",host=>{
                 AlbumCover(host,78,3,92,V("song"),V("source")=="FM radio");
             });
-            Feature(2,"Climate","Climate",V("tempDisplay")+"    ·    "+V("automatic"),"fan",
+            Feature(2,"Climate","Climate",V("tempDisplay")+" · "+ClimateSummary(),"fan",
                 host=>Picture(host,0,0,181,99,"Studio/cabin",Color.white));
             Feature(3,"Track","Track",V("session")=="Idle"?"Lap timing":V("session"),"track",
                 host=>CircuitTrace(host,0,0,183,99,false));

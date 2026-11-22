@@ -9,7 +9,7 @@ namespace Apex.R1
         bool climateAirflow;
         string lastCabinTarget;
         string displayedVent, fadingVent;
-        float ventBlend = 1, airflowStrength, airflowPhase, seatWarmth, temperatureFeedback;
+        float ventBlend = 1, airflowStrength, airflowPhase, seatWarmth, temperatureFeedback, coolingBlend, intakeBlend;
         Color temperatureAccent;
         readonly Dictionary<string, float> climateSwitchPositions = new();
 
@@ -26,12 +26,16 @@ namespace Apex.R1
             string vent = V("vent");
             float fan = Reading(V("fan"),0) / 5;
             float heat = V("seatHeat") switch { "High" => 1f, "Low" => .48f, _ => 0 };
+            float cooling = V("ac") == "On" ? 1 : 0;
+            float intake = V("recirc") == "Recirculate" ? 1 : 0;
             if (lastCabinTarget == null || Reduced)
             {
                 displayedVent = vent;
                 ventBlend = 1;
                 airflowStrength = fan;
                 seatWarmth = heat;
+                coolingBlend = cooling;
+                intakeBlend = intake;
                 temperatureFeedback = 0;
             }
             else
@@ -50,6 +54,8 @@ namespace Apex.R1
                 ventBlend = Mathf.MoveTowards(ventBlend,1,dt * 5);
                 airflowStrength = Mathf.MoveTowards(airflowStrength,fan,dt * 3.5f);
                 seatWarmth = Mathf.MoveTowards(seatWarmth,heat,dt * 2.6f);
+                coolingBlend = Mathf.MoveTowards(coolingBlend,cooling,dt * 5);
+                intakeBlend = Mathf.MoveTowards(intakeBlend,intake,dt * 5);
                 temperatureFeedback = Mathf.MoveTowards(temperatureFeedback,0,dt * 2.4f);
                 airflowPhase = (airflowPhase + dt * (.24f + .35f * airflowStrength)) % 1;
             }
@@ -141,6 +147,7 @@ namespace Apex.R1
         void ClimateSwitch(VisualElement p,float x,float y,float width,string cmd,string label,bool on,string value,string icon,bool enabled)
         {
             var b=Touch(p,x,y,width,91,cmd,()=>dispatch(cmd),Control.Overlay,enabled);
+            b.tooltip = enabled ? label + " · " + value : label + " is controlled by MAX defrost";
             if (cmd == "Rear glass")
                 RearGlassFeedback(b,on);
             else
@@ -184,7 +191,13 @@ namespace Apex.R1
                 Key(air,113+i*109,81,96,61,"Fan level "+speed,speed==0?"Off":speed.ToString(),null,fan==speed?Control.Selected:Control.Soft,null,manualAllowed);
             }
             Round(air,767,78,66,"Fan +","plus",null,manualAllowed&&fan<5);
-            Text(air,29,147,804,26,!manualAllowed ? "Fan controlled by MAX defrost" :
+            for (int i=0;i<5;i++)
+            {
+                int segment = i;
+                var bar = Panel(air,28+i*27,152,20,8,Line,3);
+                animation.Add(_=>bar.style.backgroundColor = Color.Lerp(Line,Aqua,Mathf.Clamp01(airflowStrength * 5 - segment)));
+            }
+            Text(air,174,144,658,30,!manualAllowed ? "Fan locked at 5 by MAX defrost" :
                 V("automatic") == "Auto" ? "Choose a level to switch to Manual" :
                 fan == 0 ? "Ventilation off" : "Manual fan control",20,Muted);
             Panel(air,29,188,804,1,Line);
@@ -193,8 +206,9 @@ namespace Apex.R1
             string[] symbols={"a050","a052","a034"};
             for(int i=0;i<outlets.Length;i++){
                 string id=outlets[i];bool chosen=V("vent")==(id=="Glass"?"Windshield":id);
-                var b=Touch(air,29+i*271,251,253,81,id,()=>dispatch(id),chosen?Control.Selected:Control.Soft,manualAllowed);
-                Original(b,18,23,35,35,symbols[i]);Text(b,69,0,169,79,id=="Glass"?"Windshield":id,24,Ink,true);
+                var b=Touch(air,29+i*271,236,253,74,id,()=>dispatch(id),chosen?Control.Selected:Control.Soft,manualAllowed);
+                b.tooltip = manualAllowed ? (id=="Glass" ? "Direct air to windshield" : "Direct air to " + id.ToLowerInvariant()) : "MAX defrost controls air outlets";
+                Original(b,18,19,35,35,symbols[i]);Text(b,69,0,169,74,id=="Glass"?"Windshield":id,24,Ink,true);
             }
 
             var conditions = SurfaceCard(p,1087,168,774,368);
@@ -205,20 +219,20 @@ namespace Apex.R1
                 string intake = V("recirc") == "Recirculate" ? "Cabin air" : "Fresh air";
                 Text(conditions,530,20,216,30,cooling + " · " + intake,18,Muted,false,TextAnchor.MiddleRight);
             }
-            CabinDiagram(conditions,22,51,730,188);
+            CabinDiagram(conditions,22,51,730,188,true);
             Panel(conditions,28,246,718,1,Line);
-            if (!manualAllowed)
-            {
-                Text(conditions,28,251,717,39,"Fan and outlets return to their previous settings when MAX is off.",23,Muted);
-                Key(conditions,28,294,718,55,"Release max defrost","Turn off MAX defrost","air",Control.Soft,()=>dispatch("Dock · Toggle front max defrost"));
-                return;
-            }
             ClimateSwitch(conditions,28,254,345,"A/C","A/C",V("ac")=="On",
-                fan==0 && V("ac")=="On" ? "On · Fan off" : V("ac"),"snow",true);
+                !manualAllowed ? "On · MAX" : fan==0 && V("ac")=="On" ? "On · Fan off" : V("ac"),"snow",manualAllowed);
             Panel(conditions,387,264,1,75,Line);
-            ClimateSwitch(conditions,403,254,343,"Intake","Air intake",V("recirc")=="Recirculate",V("recirc")=="Recirculate"?"Cabin air":"Fresh air","loop",true);
+            ClimateSwitch(conditions,403,254,343,"Intake","Air intake",V("recirc")=="Recirculate",
+                !manualAllowed ? "Fresh air · MAX" : V("recirc")=="Recirculate" ? "Cabin air" : "Fresh air","loop",manualAllowed);
+            Key(air,29,315,335,48,manualAllowed ? "Start max defrost" : "Release max defrost",
+                manualAllowed ? "Front MAX defrost" : "Turn off MAX","air",
+                manualAllowed ? Control.Soft : Control.Selected,()=>dispatch("Dock · Toggle front max defrost"));
+            if (!manualAllowed)
+                Text(air,379,321,454,38,"Previous settings return when MAX is off.",20,Muted);
         }
-        void CabinDiagram(VisualElement p,float x,float y,float w,float h)
+        void CabinDiagram(VisualElement p,float x,float y,float w,float h,bool showIntake=false)
         {
             float width = Mathf.Min(w,h * 1.5f), height = width / 1.5f;
             float left = x + (w - width) / 2, top = y + (h - height) / 2;
@@ -227,22 +241,41 @@ namespace Apex.R1
             {
                 DrawSeatHeat(pen,width,height,seatWarmth);
                 if (airflowStrength <= .001f) return;
+                if (showIntake)
+                    DrawAirIntake(pen,width,height);
                 if (ventBlend < 1 && fadingVent != null)
                     DrawCabinAir(pen,width,height,fadingVent,(1 - ventBlend) * airflowStrength);
                 DrawCabinAir(pen,width,height,displayedVent ?? V("vent"),ventBlend * airflowStrength);
             });
-            float priorHeat = -1, priorFlow = -1, priorBlend = -1;
+            float priorHeat = -1, priorFlow = -1, priorBlend = -1, priorCooling = -1, priorIntake = -1;
             animation.Add(_=>
             {
                 if (priorHeat != seatWarmth || priorFlow != airflowStrength || priorBlend != ventBlend ||
+                    priorCooling != coolingBlend || priorIntake != intakeBlend ||
                     !Reduced && (seatWarmth > 0 || airflowStrength > 0))
                 {
                     effects.MarkDirtyRepaint();
                     priorHeat = seatWarmth;
                     priorFlow = airflowStrength;
                     priorBlend = ventBlend;
+                    priorCooling = coolingBlend;
+                    priorIntake = intakeBlend;
                 }
             });
+        }
+
+        void DrawAirIntake(Painter2D pen,float width,float height)
+        {
+            // Show incoming air at the cowl or the cabin return path, separately from the vents.
+            Vector2 At(float x,float y) => P(x * width,y * height);
+            float opacity = Mathf.Clamp01(airflowStrength * 2);
+            Color intakeColor = C("#a1c7bd");
+            if (intakeBlend < 1)
+                Stroke(pen,A(intakeColor,.8f * (1 - intakeBlend) * opacity),2,
+                    At(.04f,.40f),At(.16f,.40f),At(.23f,.51f),At(.20f,.49f),At(.23f,.51f),At(.23f,.47f));
+            if (intakeBlend > 0)
+                Stroke(pen,A(intakeColor,.8f * intakeBlend * opacity),2,
+                    At(.61f,.66f),At(.50f,.66f),At(.43f,.63f),At(.41f,.56f),At(.39f,.59f),At(.41f,.56f),At(.44f,.58f));
         }
 
         void DrawSeatHeat(Painter2D pen,float width,float height,float warmth)
@@ -285,7 +318,8 @@ namespace Apex.R1
                 Vector2 d = glass ? P(.435f,.20f) : feet ? P(.46f,.80f) : P(.69f,.46f);
                 Vector2 At(Vector2 point) => P(point.x * width,(point.y + offset) * height);
                 float opacity = Mathf.Clamp01(strength * 1.7f);
-                pen.strokeColor = A(Aqua,.52f * opacity);
+                Color flowColor = Color.Lerp(C("#afcfca"),Aqua,coolingBlend);
+                pen.strokeColor = A(flowColor,.52f * opacity);
                 pen.lineWidth = Mathf.Max(1,width * .008f);
                 pen.lineCap = LineCap.Round;
                 pen.BeginPath();
@@ -298,13 +332,13 @@ namespace Apex.R1
                     float j = 1 - t;
                     return At(j*j*j*a + 3*j*j*t*b + 3*j*t*t*c + t*t*t*d);
                 }
-                Stroke(pen,A(Aqua,.92f * opacity),Mathf.Max(1.5f,width * .011f),
+                Stroke(pen,A(flowColor,.92f * opacity),Mathf.Max(1.5f,width * .011f),
                     Along(Mathf.Max(0,position - .12f)),Along(position));
                 var end = At(d);
                 var direction = (end - Along(.96f)).normalized;
                 var side = P(-direction.y,direction.x);
                 float arrow = width * .022f;
-                Stroke(pen,A(Aqua,opacity),Mathf.Max(1,width * .006f),
+                Stroke(pen,A(flowColor,opacity),Mathf.Max(1,width * .006f),
                     end - direction * arrow + side * (arrow * .5f),end,end - direction * arrow - side * (arrow * .5f));
             }
         }
