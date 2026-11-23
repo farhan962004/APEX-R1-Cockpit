@@ -22,6 +22,8 @@ namespace Apex.R1
         void SimulationMenu(VisualElement p)
         {
             Text(p,197,82,880,74,"Simulation",57,Ink,true);
+            Key(p,1110,89,309,59,"Display fit","Display fit","expand",Control.Soft,
+                () => state.SetDisplayFit(true),state.CanCheckDisplayFit);
             Key(p,1443,89,417,59,"Open compact controls","Show drive controls","demo",Control.Soft,()=>SetSimOpen(true));
             var choices=new[]{
                 ("Vehicle inputs","Drive controls","Pedals, selector and transmission","driver"),
@@ -60,6 +62,7 @@ namespace Apex.R1
                 ButtonAt(0,"Left","Left indicator",true,F("left")&&!F("hazard"));ButtonAt(1,"Off","Indicators off");ButtonAt(2,"Right","Right indicator",true,F("right")&&!F("hazard"));
                 ButtonAt(3,"Hazards","Hazard flashers",true,F("hazard"));ButtonAt(4,"High beam","High beams",true,F("high"));ButtonAt(5,"Seat belt","Seat belt",true,F("belt"));
                 ButtonAt(6,"Parking brake","Parking brake",true,F("brake"));ButtonAt(7,"Lamp test","Open lamp check");
+                ButtonAt(8,"Toggle driver door",F("door")?"Close driver door":"Open driver door",state.VerifiedPark || F("door"),F("door"));
             }else if(id=="faults"){
                 ButtonAt(0,"Oil temp 132°C","Hot oil · 132°C");ButtonAt(1,"Oil pressure low","Low oil pressure");ButtonAt(2,"Oil sensor lost","Lose oil signal");
                 ButtonAt(3,"Oil temp 125°C","Oil at 125°C");ButtonAt(4,"Restore oil signals","Restore oil");ButtonAt(5,"Core data lost","Lose instrument feed");
@@ -74,7 +77,13 @@ namespace Apex.R1
                 ButtonAt(0,"Command test","Illuminate lamps",F("core")&&F("park")&&!F("lampTest"));ButtonAt(1,"Release lamps","Release lamps",F("lampTest"));ButtonAt(2,"Simulate startup failure","Simulate feed failure");
                 Text(panel,27,211,1087,59,"Releasing the lamp check restores the prior vehicle signals.",24,Muted);
             }else{
-                ButtonAt(0,"Load track setup","Load circuit setup");ButtonAt(1,"Open current session","View session");
+                bool stage = state.CanStageCircuitPosition;
+                ButtonAt(0,"Load track setup","Load APEX session",stage);
+                ButtonAt(1,"Open current session","View session");
+                ButtonAt(3,"Position on public road","Public road",stage,state.PositionAvailable && state.NearbyCircuit == null);
+                ButtonAt(4,"Position at APEX","APEX paddock",stage,state.NearbyCircuit == CircuitDirectory.Apex);
+                ButtonAt(5,"Position at Quarry","Quarry paddock",stage,state.NearbyCircuit == CircuitDirectory.Quarry);
+                Text(panel,26,259,1100,44,"The position fixture moves the parked car. Choose the survey separately in Track.",22,Muted);
             }
         }
         void OperatingNotice(VisualElement p,string id)

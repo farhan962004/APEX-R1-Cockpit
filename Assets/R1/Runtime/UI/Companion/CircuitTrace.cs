@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -8,7 +9,6 @@ namespace Apex.R1
     internal sealed class CircuitSurvey
     {
         public Vector2[] points;
-        public float sector2, sector3;
         [NonSerialized] internal Vector2 min, max;
         [NonSerialized] float[] distances;
 
@@ -39,15 +39,16 @@ namespace Apex.R1
 
     internal sealed partial class StudioSurface
     {
-        static CircuitSurvey survey;
+        static readonly Dictionary<CircuitDefinition, CircuitSurvey> surveys = new Dictionary<CircuitDefinition, CircuitSurvey>();
 
-        // The original circuit survey is shared by the track timer, mode picker and app tile.
-        void CircuitTrace(VisualElement host, float x, float y, float width, float height, bool detail)
+        void CircuitTrace(VisualElement host, float x, float y, float width, float height, bool detail, CircuitDefinition circuit = null)
         {
-            if (survey == null)
+            circuit ??= state.SelectedCircuit;
+            if (!surveys.TryGetValue(circuit, out var survey))
             {
-                survey = JsonUtility.FromJson<CircuitSurvey>(Resources.Load<TextAsset>("R1/Studio/circuit-line").text);
+                survey = JsonUtility.FromJson<CircuitSurvey>(Resources.Load<TextAsset>("R1/Studio/" + circuit.SurveyResource).text);
                 survey.Measure();
+                surveys.Add(circuit, survey);
             }
             var map = Box(host, x, y, width, height);
             map.style.overflow = Overflow.Hidden;
@@ -57,9 +58,10 @@ namespace Apex.R1
             var origin = new Vector2((width - size.x * scale) / 2, (height - size.y * scale) / 2);
             Vector2 OnMap(Vector2 point) => (point - survey.min) * scale + origin;
             var start = OnMap(survey.points[0]);
-            var second = OnMap(survey.At(survey.sector2));
-            var third = OnMap(survey.At(survey.sector3));
-            Drawing(map, 0, 0, width, height, pen => {
+            var second = OnMap(survey.At(circuit.SectorTwo));
+            var third = OnMap(survey.At(circuit.SectorThree));
+            bool live = detail && F("runningLap") && state.LiveDrive && state.SelectedCircuit == circuit;
+            var courseLine = Drawing(map, 0, 0, width, height, pen => {
                 if (detail)
                 {
                     for (int col = 0; col < width / 52; col++)
@@ -91,7 +93,17 @@ namespace Apex.R1
                         Stroke(pen, C("#11191b"), 8, a - across, a + across);
                         Stroke(pen, tint, 4, a - across, a + across);
                     }
-                    Gate(0, Ink, 14); Gate(survey.sector2, Aqua, 9); Gate(survey.sector3, Aqua, 9);
+                    if (live)
+                    {
+                        int sector = state.CurrentSector;
+                        float from = sector == 0 ? 0 : sector == 1 ? circuit.SectorTwo : circuit.SectorThree;
+                        float to = sector == 0 ? circuit.SectorTwo : sector == 1 ? circuit.SectorThree : 1;
+                        pen.strokeColor = Ink; pen.lineWidth = 4;
+                        pen.BeginPath(); pen.MoveTo(OnMap(survey.At(from)));
+                        for (int sample = 1; sample <= 96; sample++) pen.LineTo(OnMap(survey.At(Mathf.Lerp(from, to, sample / 96f))));
+                        pen.Stroke();
+                    }
+                    Gate(0, Ink, 14); Gate(circuit.SectorTwo, Aqua, 9); Gate(circuit.SectorThree, Aqua, 9);
                 }
             });
             if (!detail) return;
@@ -100,7 +112,11 @@ namespace Apex.R1
             Text(map, second.x + 15, second.y - 32, 48, 28, "S2", 16, Muted, true);
             Text(map, third.x + 13, third.y + 6, 48, 28, "S3", 16, Muted, true);
 
-            if (!F("runningLap") || !state.LiveDrive) return;
+            if (!live) return;
+            int lastSector = state.CurrentSector;
+            readings.Add(() => {
+                if (lastSector != state.CurrentSector) { lastSector = state.CurrentSector; courseLine.MarkDirtyRepaint(); }
+            });
             var marker = Drawing(map, 0, 0, 28, 28, pen => {
                 pen.fillColor = C("#142126");pen.BeginPath();pen.Arc(P(14,14),11,0,360);pen.Fill();
                 Arc(pen,14,14,11,0,360,Ink,2);

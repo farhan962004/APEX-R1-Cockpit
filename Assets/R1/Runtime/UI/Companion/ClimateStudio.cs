@@ -16,6 +16,7 @@ namespace Apex.R1
         internal void SetClimateTab(bool airflow)
         {
             if (climateAirflow == airflow) return;
+            if (previous == "climate") SetPageDirection(airflow ? 1 : -1, true);
             climateAirflow = airflow;
             RequestLayout();
         }
@@ -80,7 +81,7 @@ namespace Apex.R1
             var tabs=SurfaceCard(p,1240,84,621,65);
             Key(tabs,4,4,300,55,"Climate overview","Comfort","climate",!climateAirflow?Control.Selected:Control.Ghost,()=>SetClimateTab(false));
             Key(tabs,309,4,305,55,"Air settings","Airflow","fan",climateAirflow?Control.Selected:Control.Ghost,()=>SetClimateTab(true));
-            if(climateAirflow)AirflowSettings(p);else CabinComfort(p);
+            ClimatePages(p);
         }
 
         void CabinComfort(VisualElement p)
@@ -88,11 +89,10 @@ namespace Apex.R1
             var temp=SurfaceCard(p,194,168,638,368,true);
             Kicker(temp,29,20,568,"SET TEMPERATURE");
             Round(temp,29,87,84,"Cooler","minus",null,Reading(V("cabin"))>16);
-            var temperature = Live(temp,119,48,388,150,()=>V("tempDisplay"),108,Ink,true,TextAnchor.MiddleCenter,true);
+            int? preview = null;
+            var temperature = Live(temp,119,45,388,135,()=>preview.HasValue ? ClimateSetpointText(preview.Value) : V("tempDisplay"),108,Ink,true,TextAnchor.MiddleCenter,true);
             ClimateTemperatureFeedback(temperature);
-            var range = Panel(temp,131,190,376,3,Line,2);
-            float position = Mathf.InverseLerp(16,28,Reading(V("cabin"),21));
-            Panel(range,Mathf.Lerp(0,358,position),-3,18,9,Ink,3);
+            TemperatureWheel(temp, value => { preview = value; temperature.text = value.HasValue ? ClimateSetpointText(value.Value) : V("tempDisplay"); });
             Text(temp,48,166,78,40,F("cabinF") ? "61°F" : "16°C",19,Muted);
             Text(temp,514,166,78,40,F("cabinF") ? "82°F" : "28°C",19,Muted,false,TextAnchor.MiddleRight);
             Round(temp,518,87,84,"Warmer","plus",null,Reading(V("cabin"))<28);
@@ -112,7 +112,8 @@ namespace Apex.R1
             Text(airflow,55,0,340,57,ClimateSummary(),23,Ink,true);
             Glyph(airflow,413,19,19,"right",Muted);
             Panel(cabin,516,23,1,322,Line);
-            Kicker(cabin,543,20,432,"DRIVER SEAT");
+            Picture(cabin,539,17,46,37,"Studio/hvac-seat-heat",V("seatHeat")=="Off" ? Muted : Amber).sourceRect=new Rect(25,25,105,99);
+            Kicker(cabin,595,20,373,"DRIVER SEAT");
             Text(cabin,541,66,436,53,"Seat heating",34,Ink,true);
             var heat=V("seatHeat");
             string[] levels={"Off","Low","High"};
@@ -150,6 +151,8 @@ namespace Apex.R1
             b.tooltip = enabled ? label + " · " + value : label + " is controlled by MAX defrost";
             if (cmd == "Rear glass")
                 RearGlassFeedback(b,on);
+            else if (cmd == "Intake")
+                Picture(b,2,24,49,41,on ? "Studio/hvac-circulate" : "Studio/hvac-fresh",on ? Aqua : Muted).sourceRect=new Rect(49,38,116,65);
             else
                 Glyph(b,4,25,34,icon,on?Aqua:Muted);
             Text(b,56,4,width-153,44,label,28,Ink,true);

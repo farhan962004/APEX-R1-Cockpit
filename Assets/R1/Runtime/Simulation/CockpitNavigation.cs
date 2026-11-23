@@ -16,7 +16,7 @@ namespace Apex.R1
             taskBeforeReverse = page switch {
                 "nav" or "navActive" or "follow" or "arrived" or "gps" or
                 "track" or "trackArmed" or "trackLive" or "results" or
-                "climate" or "weather" or "media" or "collection" or "radio" or "phone" or "call" or
+                "climate" or "cabinLighting" or "weather" or "media" or "collection" or "radio" or "phone" or "call" or
                 "apps" or "settings" or "vehicle" or "alerts" => page,
                 _ => "home"
             };

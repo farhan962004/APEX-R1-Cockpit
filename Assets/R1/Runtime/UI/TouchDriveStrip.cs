@@ -11,11 +11,18 @@ namespace Apex.R1
         Label autoReadout, parkingStripMessage;
         Button simSignals, parkingFeed, parkingReset, parkingCourse;
         Button simDrive, simParking, simThrottle, simBrake, simGearbox, simDown, simUp, simLess, simMore, simHold;
-        bool simOpen, faultDrawer, stripThrottle, stripBrake;
+        bool simOpen, faultDrawer;
+        Button throttleOwner, brakeOwner;
+        VisualElement stripThrottleMeter, stripBrakeMeter;
+        internal float AcceleratorDemand { get; private set; }
+        internal float ServiceBrakeDemand { get; private set; }
         internal bool OperatorVisible => simOpen;
-        internal bool AcceleratorHeld => ThrottleTouch || stripThrottle;
-        internal bool ServiceBrakeHeld => BrakeTouch || stripBrake;
-        internal void ReleaseOperatorPedals() { stripThrottle=false; stripBrake=false; ReleasePedals(); }
+        internal void ReleaseOperatorPedals()
+        {
+            throttleOwner = brakeOwner = null;
+            AcceleratorDemand = ServiceBrakeDemand = 0;
+            state.SetPedals(false, false);
+        }
 
         Button StripButton(VisualElement host, float x, float y, float w, string name, string label, Action action)
         {
@@ -48,6 +55,8 @@ namespace Apex.R1
             simDrive=StripButton(bar,20,9,168,"Drive","Start engine",()=>Send(!F("engine")?"Start":F("park")?"Drive":"Park"));
             simThrottle=StripButton(bar,198,9,162,"Throttle","Accelerate",null);
             simBrake=StripButton(bar,370,9,124,"Brake","Brake",null);
+            stripThrottleMeter = Panel(simThrottle, 8, 40, 0, 3, Road, 1);
+            stripBrakeMeter = Panel(simBrake, 8, 40, 0, 3, Danger, 1);
             WirePedal(simThrottle,true);WirePedal(simBrake,false);
             simLess=StripButton(bar,510,9,86,"Slower","−10",()=>Send("Slower"));
             simHold=StripButton(bar,605,9,194,"Hold","Hold speed",()=>Send("Hold"));
@@ -79,7 +88,7 @@ namespace Apex.R1
             Group(0,"POWERTRAIN",new[]{("Oil temp 132°C","Hot oil"),("Oil pressure low","Low oil pressure"),("Restore oil signals","Restore oil"),("Reverse","Select reverse")});
             Group(1,"SIGNALS & LAMPS",new[]{("Left","Left"),("Right","Right"),("Off","Signals off"),("High beam","High beams"),("Command test","Lamp check"),("Release lamps","Release lamps")});
             Group(2,"GUIDANCE",new[]{("GPS unavailable","Lose GPS"),("Restore GPS","Restore GPS"),("Approach","Approach stop"),("Timing pulse","Timing line")});
-            Group(3,"ENVIRONMENT",new[]{("Clear · 18°C","Clear 18°C"),("Rain · 12°C","Rain 12°C"),("Full simulator","All test controls")});
+            Group(3,"ENVIRONMENT",new[]{("Clear · 18°C","Clear 18°C"),("Rain · 12°C","Rain 12°C"),("Toggle driver door","Open driver door"),("Full simulator","All test controls")});
             parkingDrawer=SurfaceCard(simLayer,0,69,1774,133,true);
             parkingDrawer.pickingMode=PickingMode.Position;
             Kicker(parkingDrawer,22,8,730,"PARKING TEST CONTROLS");
@@ -94,37 +103,49 @@ namespace Apex.R1
         {
             int active=-1;
             bool keyboardHeld=false;
+            float pressY=0;
+            Button Owner() => gas ? throttleOwner : brakeOwner;
             bool CanHold() => b.enabledInHierarchy && (state.LiveDrive || state.ParkingActive) &&
-                (state.ParkingActive ? !gas || state.CanCreepInReverse : true);
-            void Hold(bool down)
+                Owner()==null && (state.ParkingActive ? !gas || state.CanCreepInReverse : true);
+            void Apply(float pressure)
             {
-                if(gas)stripThrottle=down;else stripBrake=down;
-                state.SetPedals(AcceleratorHeld,ServiceBrakeHeld);
+                if (pressure == 0 && Owner() != b) return;
+                if (gas) { throttleOwner=pressure>0 ? b : null; AcceleratorDemand=pressure; }
+                else { brakeOwner=pressure>0 ? b : null; ServiceBrakeDemand=pressure; }
+                state.SetPedalDemand(AcceleratorDemand,ServiceBrakeDemand);
             }
             b.RegisterCallback<PointerDownEvent>(e=>{
                 if(e.button!=0 || active!=-1 || keyboardHeld || !CanHold())return;
-                active=e.pointerId;b.CapturePointer(active);Hold(true);
+                active=e.pointerId;pressY=b.WorldToLocal(e.position).y;
+                b.CapturePointer(active);Apply(1);
             },TrickleDown.TrickleDown);
-            b.RegisterCallback<PointerUpEvent>(e=>{if(e.pointerId==active){active=-1;Hold(false);if(b.HasPointerCapture(e.pointerId))b.ReleasePointer(e.pointerId);}},TrickleDown.TrickleDown);
-            b.RegisterCallback<PointerCancelEvent>(e=>{if(e.pointerId==active){active=-1;Hold(false);}});
-            b.RegisterCallback<PointerCaptureOutEvent>(e=>{if(e.pointerId==active){active=-1;Hold(false);}});
+            b.RegisterCallback<PointerMoveEvent>(e=>
+            {
+                if (e.pointerId!=active || Owner()!=b || !state.LiveDrive) return;
+                // A straight hold uses the full pedal. Travel down from the original contact eases it.
+                float travel=Mathf.Max(0,b.WorldToLocal(e.position).y-pressY-5);
+                Apply(Mathf.Clamp(1-travel/110f,.08f,1));
+            },TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerUpEvent>(e=>{if(e.pointerId==active){active=-1;Apply(0);if(b.HasPointerCapture(e.pointerId))b.ReleasePointer(e.pointerId);}},TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerCancelEvent>(e=>{if(e.pointerId==active){active=-1;Apply(0);}});
+            b.RegisterCallback<PointerCaptureOutEvent>(e=>{if(e.pointerId==active){active=-1;Apply(0);}});
             void CancelKeyboard()
             {
                 if (!keyboardHeld) return;
                 keyboardHeld = false;
-                Hold(false);
+                Apply(0);
             }
             b.RegisterCallback<KeyDownEvent>(e=>
             {
-                if (e.keyCode!=KeyCode.Space || active!=-1 || !CanHold()) return;
-                keyboardHeld = true;Hold(true);e.StopPropagation();
+                if ((e.keyCode!=KeyCode.Space && e.keyCode!=KeyCode.Return) || active!=-1 || !CanHold()) return;
+                keyboardHeld = true;Apply(1);e.StopPropagation();
             },TrickleDown.TrickleDown);
-            b.RegisterCallback<KeyUpEvent>(e=>{if(e.keyCode==KeyCode.Space)CancelKeyboard();},TrickleDown.TrickleDown);
+            b.RegisterCallback<KeyUpEvent>(e=>{if(e.keyCode==KeyCode.Space || e.keyCode==KeyCode.Return)CancelKeyboard();},TrickleDown.TrickleDown);
             b.RegisterCallback<FocusOutEvent>(_=>CancelKeyboard());
             b.RegisterCallback<DetachFromPanelEvent>(_=>
             {
                 CancelKeyboard();
-                if(active!=-1){active=-1;Hold(false);}
+                if(active!=-1){active=-1;Apply(0);}
             });
         }
         static void Available(Button b,bool enabled)
@@ -158,6 +179,8 @@ namespace Apex.R1
             Available(simDrive,F("core")&&!state.Starting&&(F("park")?!F("redFault"):state.CanPark));
             Available(simThrottle,(live||state.ParkingActive)&&!F("redFault")&&F("core"));Available(simBrake,live||state.ParkingActive);
             simThrottle.text=state.ParkingActive?"Reverse creep":"Accelerate";
+            stripThrottleMeter.style.width=(float)state.AppliedThrottle*142;
+            stripBrakeMeter.style.width=(float)state.AppliedBrake*104;
             Available(simLess,live&&!F("redFault"));Available(simMore,live&&!F("redFault"));Available(simHold,live&&!F("redFault"));
             simHold.text=state.SpeedTarget.HasValue?Math.Round(state.SpeedTarget.Value)+" km/h · Release":"Hold speed";
             Available(simGearbox,live);simGearbox.text=live?V("transmission"):"Gearbox";
@@ -166,7 +189,7 @@ namespace Apex.R1
             simUp.style.display=paddles?DisplayStyle.Flex:DisplayStyle.None;
             Available(simDown,state.CanShiftDown);Available(simUp,state.CanShiftUp);
             simDown.tooltip=state.DownshiftHint;
-            simUp.tooltip=state.CanShiftUp?"Select the next higher gear":"Highest gear";
+            simUp.tooltip=state.UpshiftHint;
             bool parkingShortcut=F("park")&&F("engine")&&F("core")&&!F("redFault")&&!state.Starting;
             simParking.style.display=parkingShortcut?DisplayStyle.Flex:DisplayStyle.None;
             autoReadout.style.display=reversing||paddles||parkingShortcut?DisplayStyle.None:DisplayStyle.Flex;
@@ -177,6 +200,9 @@ namespace Apex.R1
                 Available(simDrawer.Q<Button>("Sim Command test"),F("park")&&F("core")&&!F("lampTest"));
                 Available(simDrawer.Q<Button>("Sim Release lamps"),F("lampTest"));
                 Available(simDrawer.Q<Button>("Sim Timing pulse"),state.TimingPulseAvailable);
+                var doorSignal=simDrawer.Q<Button>("Sim Toggle driver door");
+                doorSignal.text=F("door")?"Close driver door":"Open driver door";
+                Available(doorSignal,state.VerifiedPark||F("door"));
                 Available(simDrawer.Q<Button>("Sim Approach"),live&&F("guide")&&F("nav")&&!F("redFault")&&!F("pause"));
                 Available(simDrawer.Q<Button>("Sim GPS unavailable"),F("nav")&&!F("gpsLost"));
                 Available(simDrawer.Q<Button>("Sim Restore GPS"),!F("nav")||F("gpsLost"));

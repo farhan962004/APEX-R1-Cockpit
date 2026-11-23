@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -9,7 +10,8 @@ namespace Apex.R1
     {
         readonly List<StudioSurface> surfaces = new List<StudioSurface>();
         readonly List<PanelSettings> panels = new List<PanelSettings>();
-        static readonly string[] Preferences = { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble", "volume", "homeStartup" };
+        static readonly string[] Preferences = new[] { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble", "volume", "homeStartup" }
+            .Concat(CockpitState.LightingPreferences).ToArray();
         CockpitState state;
         AudioSource media;
         CabinEqualizer tone;
@@ -20,6 +22,7 @@ namespace Apex.R1
         string preferencePrefix;
         internal bool FilmClock;
         Action<int> previewLayout;
+        InteriorPreview desktopInterior;
         public CockpitState State => state;
         internal IReadOnlyList<PanelSettings> Panels => panels;
         internal StudioSurface Cabin => surfaces.Find(s => !s.Instrument);
@@ -43,7 +46,8 @@ namespace Apex.R1
             media=musicBus.AddComponent<AudioSource>();media.playOnAwake=false;media.loop=true;media.spatialBlend=0;
             tone=musicBus.AddComponent<CabinEqualizer>();tone.Apply(state);
             tracks=new[]{Clip("Session1"),Clip("Session2"),Clip("Session3")};
-            if(Argument("-r1-gallery") || (!Application.isEditor && Display.displays.Length>1 && !Argument("-r1-window")))
+            if(Argument("-r1-gallery") || (!Application.isEditor && Display.displays.Length>1 &&
+                !Argument("-r1-window") && !Argument("-r1-verify-output")))
             {
                 if(Display.displays.Length>1 && !Argument("-r1-gallery"))Display.displays[1].Activate();
                 MakePanel(0,true,false);MakePanel(1,false,true);
@@ -64,6 +68,8 @@ namespace Apex.R1
             var root=doc.rootVisualElement;root.style.flexGrow=1;root.style.backgroundColor=Color.black;
             var wall=StudioSurface.Box(root,0,0,1920,720);
             wall.style.transformOrigin=new TransformOrigin(Length.Percent(0),Length.Percent(0));
+            bool paired=driver&&cabin;
+            if (paired) desktopInterior = new InteriorPreview(wall, state);
             VisualElement instruments=null,companion=null;
             if(driver){instruments=StudioSurface.Box(wall,0,0,1920,720);surfaces.Add(new StudioSurface(instruments,state,true,Dispatch,SetVolume));}
             if(cabin){
@@ -72,17 +78,31 @@ namespace Apex.R1
                 screen.SeekRecording=SeekLocalRecording;
                 surfaces.Add(screen);
             }
-            bool paired=driver&&cabin;int mode=0;const int gap=20;
+            int mode=paired && Argument("-r1-interior") ? 3 : 0;
+            const int gap=20, controlsHeight=54;
+            Label previewTitle=null;
             var buttons=new List<Button>();
             void Arrange(float w,float h){
                 if(w<=1||h<=1||float.IsNaN(w)||float.IsNaN(h))return;
-                float usable=Mathf.Max(1,h-(paired?56:0));
+                float usable=Mathf.Max(1,h-(paired?controlsHeight:0));
+                bool inCar=paired&&mode==3;
+                if (paired) desktopInterior.Show(inCar);
                 bool both=paired&&mode==0;
                 bool stacked=both&&Mathf.Min(w/1920f,usable/(1440+gap))>Mathf.Min(w/(3840+gap),usable/720f);
-                float wide=both&&!stacked?3840+gap:1920,high=stacked?1440+gap:720;
+                float wide=inCar ? InteriorPreview.Width : both&&!stacked ? 3840+gap : 1920;
+                float high=inCar ? InteriorPreview.Height : stacked ? 1440+gap : 720;
                 wall.style.width=wide;wall.style.height=high;
-                if(instruments!=null)instruments.style.display=paired&&mode==2?DisplayStyle.None:DisplayStyle.Flex;
-                if(companion!=null){companion.style.display=paired&&mode==1?DisplayStyle.None:DisplayStyle.Flex;companion.style.left=both&&!stacked?1920+gap:0;companion.style.top=stacked?720+gap:0;}
+                if(instruments!=null){
+                    instruments.style.display=paired&&mode==2?DisplayStyle.None:DisplayStyle.Flex;
+                    if(inCar)InteriorPreview.FitGlass(instruments,true);
+                    else InteriorPreview.PlaceSurface(instruments,0,0);
+                }
+                if(companion!=null){
+                    companion.style.display=paired&&mode==1?DisplayStyle.None:DisplayStyle.Flex;
+                    if(inCar)InteriorPreview.FitGlass(companion,false);
+                    else InteriorPreview.PlaceSurface(companion,both&&!stacked?1920+gap:0,stacked?720+gap:0);
+                }
+                if(previewTitle!=null)previewTitle.style.display=w<710?DisplayStyle.None:DisplayStyle.Flex;
                 float scale=Mathf.Min(w/wide,usable/high);
                 wall.style.scale=new Scale(new Vector3(scale,scale,1));wall.style.left=(w-wide*scale)/2;wall.style.top=(usable-high*scale)/2;
                 for(int i=0;i<buttons.Count;i++){buttons[i].style.backgroundColor=i==mode?new Color(.21f,.27f,.21f):Color.clear;buttons[i].style.color=i==mode?new Color(.84f,.93f,.57f):Color.white;}
@@ -90,10 +110,10 @@ namespace Apex.R1
             root.RegisterCallback<GeometryChangedEvent>(e=>Arrange(e.newRect.width,e.newRect.height));
             if(paired){
                 previewLayout=pick=>{mode=pick;Arrange(root.contentRect.width,root.contentRect.height);};
-                var bar=new VisualElement();bar.name="Desktop preview controls";bar.style.position=Position.Absolute;bar.style.bottom=0;bar.style.left=0;bar.style.right=0;bar.style.height=54;
+                var bar=new VisualElement();bar.name="Desktop preview controls";bar.style.position=Position.Absolute;bar.style.bottom=0;bar.style.left=0;bar.style.right=0;bar.style.height=controlsHeight;
                 bar.style.flexDirection=FlexDirection.Row;bar.style.justifyContent=Justify.Center;bar.style.alignItems=Align.Center;bar.style.backgroundColor=new Color(.055f,.074f,.078f);root.Add(bar);
-                var title=new Label("Desktop preview");title.style.fontSize=14;title.style.color=new Color(.66f,.72f,.72f);title.style.marginRight=18;bar.Add(title);
-                string[] labels={"Both displays  ·  F3","Instruments  ·  F1","Companion  ·  F2"};
+                previewTitle=new Label("Desktop preview");previewTitle.style.fontSize=14;previewTitle.style.color=new Color(.66f,.72f,.72f);previewTitle.style.marginRight=18;bar.Add(previewTitle);
+                string[] labels={"Both displays  ·  F3","Instruments  ·  F1","Companion  ·  F2","In car  ·  F4"};
                 for(int i=0;i<labels.Length;i++){
                     int pick=i;var b=new Button(()=>previewLayout(pick)){text=labels[i],name="Preview "+pick};b.style.height=36;b.style.paddingLeft=14;b.style.paddingRight=14;b.style.fontSize=15;
                     b.style.backgroundImage=new StyleBackground(StyleKeyword.None);b.style.borderBottomWidth=b.style.borderTopWidth=b.style.borderLeftWidth=b.style.borderRightWidth=0;
@@ -115,6 +135,8 @@ namespace Apex.R1
             if(previousHome!=state.HomeStartupPage)Cabin?.UseStartupHomePage(state.HomeStartupPage);
             if(!wasStarting&&state.Starting)PlayIgnitionCue();
 
+            if (state.Scene != before)
+                Cabin?.SetPageDirection(action is "Cockpit back" or "Keep route" or "Keep engine running" or "Cancel" ? -1 : 1);
             SyncOutput(action,before);
         }
         void SyncOutput(string action,string before,bool rebuildCabin=true)
@@ -136,7 +158,7 @@ namespace Apex.R1
             if (changedClip || !play) recordingStarted = false;
             playbackRequested = play;
             if(action=="Replay startup"&&state.Scene=="startup")reveal=1.35f;
-            if(preferencePrefix!=null&&!state.Flag("guest")&&!state.Flag("valet")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||action.StartsWith("Dock ·")||action=="Reset"))
+            if(preferencePrefix!=null&&!state.Flag("guest")&&!state.Flag("valet")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||before=="cabinLighting"||action.StartsWith("Dock ·")||action=="Reset"))
             {
                 foreach(var key in Preferences)PlayerPrefs.SetString(preferencePrefix+key,state.Get(key));
                 PlayerPrefs.Save();
@@ -174,10 +196,12 @@ namespace Apex.R1
                 SyncOutput("Recording finished", null, state.Scene is "home" or "media" or "collection");
             }
             float dt=FilmClock?1f/24:Time.unscaledDeltaTime;
+            desktopInterior?.Animate(dt);
             if(previewLayout!=null&&!proofRun){
                 if(Input.GetKeyDown(KeyCode.F1))previewLayout(1);
                 if(Input.GetKeyDown(KeyCode.F2))previewLayout(2);
                 if(Input.GetKeyDown(KeyCode.F3))previewLayout(0);
+                if(Input.GetKeyDown(KeyCode.F4))previewLayout(3);
             }
             if(!proofRun&&(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift))){
                 if(Input.GetKeyDown(KeyCode.Alpha1))Presenter(CockpitState.PresentationStep.Drive);
@@ -187,12 +211,13 @@ namespace Apex.R1
             }
             if((state.LiveDrive||state.ParkingActive)&&!proofRun){
                 bool w=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow),b=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
-                state.SetPedals(w||Cabin.AcceleratorHeld,b||Cabin.ServiceBrakeHeld);
+                state.SetPedalDemand(w ? 1 : Cabin.AcceleratorDemand,b ? 1 : Cabin.ServiceBrakeDemand);
                 if(Input.GetKeyDown(KeyCode.E))Dispatch("Sim/Shift up");
                 if(Input.GetKeyDown(KeyCode.Q))Dispatch("Sim/Shift down");
             }
             state.StepDrive(dt);
             UpdateParkingChime(dt);
+            UpdateDriveSound(dt);
             if(state.Scene=="startup"&&(reveal-=dt)<=0)state.Ready();
             elapsed+=dt;
             if(elapsed>=(state.LiveDrive?.032f:.1f)){state.Advance(elapsed);elapsed=0;Refresh();}
@@ -208,7 +233,7 @@ namespace Apex.R1
             SyncOutput("Presenter","demo");
             Refresh();
         }
-        void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);if(starterClip)Destroy(starterClip);if(parkingClip)Destroy(parkingClip);}
+        void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);if(starterClip)Destroy(starterClip);if(parkingClip)Destroy(parkingClip);if(driveClip)Destroy(driveClip);}
         void OnApplicationFocus(bool focused){if(!focused){Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);}}
     }
 }

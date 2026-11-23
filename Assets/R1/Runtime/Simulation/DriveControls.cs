@@ -27,6 +27,7 @@ namespace Apex.R1
         bool approaching;
         GroundsStop lastCompletedStop;
         public bool CanPark => Flag("core") && !Flag("park") && Number("speed") == 0 && !Flag("moving");
+        internal bool OnMappedRoadNetwork => positionCircuit == null || positionCircuit.RoadDestination != null;
         public bool SelectDestination(GroundsStop stop)
         {
             if (!VerifiedPark || Flag("guide") || stop == null || Array.IndexOf(GroundsStop.Places, stop) < 0) return false;
@@ -84,9 +85,12 @@ namespace Apex.R1
                     if (!LiveDrive || Flag("redFault") || Flag("pause")) return false;
                     double current = SpeedTarget ?? roadSpeed;
                     SpeedTarget = command == "Hold" ? (SpeedTarget.HasValue ? (double?)null : roadSpeed)
-                        : Math.Clamp(current + (command == "Faster" ? 10 : -10), 0, GearLimitKph[8]);
+                        : Math.Clamp(current + (command == "Faster" ? 10 : -10), 0, V8Longitudinal.TopSpeedKph);
                     approaching = false; return true;
                 case "Timing pulse": return EmitTimingPulse();
+                case "Toggle driver door":
+                    if (!VerifiedPark && !Flag("door")) return false;
+                    return ApplySignal("lighting", command);
                 case "Approach":
                     if (!LiveDrive || !Flag("guide") || !PositionAvailable || Flag("redFault") || Flag("pause")) return false;
                     if (approaching) return true;
@@ -117,6 +121,7 @@ namespace Apex.R1
             if (target <= RouteMetres) return;
             AddTripDistance(target - RouteMetres);
             RouteMetres = target;
+            LocateOnRoadRoute();
             SamplePosition();
         }
 
@@ -124,6 +129,7 @@ namespace Apex.R1
         {
             lastCompletedStop = Destination;
             StageRouteAt(Destination.Metres);
+            LocateOnRoadRoute();
             MapMetres = RouteMetres;
             approaching = false;
             if (SpeedTarget.HasValue) SpeedTarget = null;

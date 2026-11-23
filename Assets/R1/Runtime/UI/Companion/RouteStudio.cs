@@ -12,12 +12,13 @@ namespace Apex.R1
     {
         static GroundsRoute grounds;
         float zoom=1;
+        float pendingMapZoom = 1;
         Vector2 mapPan;
         string placeQuery = "";
         bool returnToResults;
         internal void ResetPresentationView()
         {
-            zoom=1;mapPan=Vector2.zero;detail="";placeQuery="";returnToResults=false;
+            zoom=1;pendingMapZoom=1;mapPan=Vector2.zero;detail="";placeQuery="";returnToResults=false;
             ResetHomePages();
             SetClimateTab(false);
             if(simLayer!=null)SetSimOpen(false);
@@ -43,7 +44,7 @@ namespace Apex.R1
             if(grounds==null)grounds=JsonUtility.FromJson<GroundsRoute>(Resources.Load<TextAsset>("R1/Studio/grounds-route").text);
             bool overview = miniature && !follow && (F("park") || F("arrived")) && !F("gpsLost");
             bool trackVehicle = follow || (miniature && !overview);
-            var clip = Panel(p, x, y, w, h, C("#172122"), 14);
+            var clip = Panel(p, x, y, w, h, C("#172122"), miniature ? 14 : 0);
             clip.name = overview ? "Route overview viewport" : trackVehicle ? "Route follow viewport" : "Route map viewport";
             clip.style.overflow = Overflow.Hidden;
             float z = Mathf.Max(w / 1120, h / 510) * (follow ? 1.52f : miniature ? 1 : zoom);
@@ -76,20 +77,34 @@ namespace Apex.R1
             }
             Vector2 Project(Vector2 point) => new Vector2(point.x * z, point.y * scaleY);
             Vector2 MapPoint(RoutePoint point) => Project(XY(point));
-            var plane = Box(clip, 0, 0, 1120 * z, 510 * scaleY);
-            if (!miniature) Border(clip, Line);
+            var canvas = Box(clip, 0, 0, w, h);
+            var plane = Box(canvas, 0, 0, 1120 * z, 510 * scaleY);
+            if (!miniature && !Mathf.Approximately(pendingMapZoom, 1))
+            {
+                float initialScale = pendingMapZoom, elapsed = 0;
+                pendingMapZoom = 1;
+                canvas.style.scale = new Scale(Vector3.one * initialScale);
+                animation.Add(dt => {
+                    if (elapsed >= .21f) return;
+                    elapsed = Reduced ? .21f : Mathf.Min(.21f, elapsed + dt);
+                    float remaining = 1 - elapsed / .21f;
+                    canvas.style.scale = new Scale(Vector3.one * (1 + (initialScale - 1) * remaining * remaining * remaining));
+                });
+            }
             if (overview)
             {
                 Picture(plane, 0, -30 * scaleY, 1120 * z, 570 * scaleY, "Studio/grounds-overview", Color.white, ScaleMode.StretchToFill);
                 if (w > 600)
                 {
-                    var water = Project(P(374, 384));
-                    Text(plane, water.x, water.y, 190, 19, "WILLOW CREEK", h > 180 ? 15 : 12, C("#94aaa9"), true);
-                    if (h > 180)
+                    void MapName(Vector2 surveyPoint, float width, string text, float size, Color ink)
                     {
-                        var bank = Project(P(902, 403));
-                        Text(plane, bank.x, bank.y, 135, 18, "EAST BANK", 13, C("#9faea4"), true);
+                        var position = Project(surveyPoint);
+                        var local = position + overviewOffset;
+                        if (local.x > 3 && local.x + width < w - 3 && local.y > 3 && local.y + 19 < h - 3)
+                            Text(plane, position.x, position.y, width, 19, text, size, ink, true);
                     }
+                    MapName(P(374, 384), 156, "WILLOW CREEK", h > 180 ? 15 : 12, C("#94aaa9"));
+                    if (h > 180) MapName(P(902, 403), 100, "EAST BANK", 13, C("#9faea4"));
                 }
             }
             else Picture(plane, 0, 0, 1120*z, 510*z, "Studio/grounds", Color.white, ScaleMode.StretchToFill);
@@ -129,6 +144,14 @@ namespace Apex.R1
                 Shape(pen, Road, P(3, 2), P(flagSize + 2, 2), P(flagSize * .71f + 2, flagSize * .39f + 2), P(3, flagSize * .39f + 2));
             });
             flag.name = "Destination map flag";
+            bool canPick = interactive && !miniature && state.Scene == "nav" && state.VerifiedPark &&
+                state.PositionAvailable && !F("guide");
+            if (canPick) flag.style.display = DisplayStyle.None;
+            if (!miniature && active && !canPick)
+            {
+                var caption = Panel(plane, end.x - 206, end.y - flagSize - 31, 196, 34, A(Base, .88f), 6);
+                Text(caption, 5, 0, 186, 32, state.Destination.Name, 19, Ink, true, TextAnchor.MiddleCenter);
+            }
             if(active&&!miniature && F("guide")){
                 var covered=Drawing(plane,0,0,1120*z,510*z,pen=>{
                     double remaining=state.RouteMetres;
@@ -162,6 +185,10 @@ namespace Apex.R1
                 Shape(pen, F("gpsLost") ? Muted : Ink, P(23,9)*k, P(32,32)*k, P(23,28)*k, P(14,32)*k);
             });
             marker.name = "Vehicle map marker";
+            bool hasMapFix = state.OnMappedRoadNetwork && (state.PositionAvailable || state.LastValidFixUtc.HasValue);
+            if (!hasMapFix) marker.style.display = DisplayStyle.None;
+            var fixLabel = !miniature && hasMapFix ? Text(plane, 0, 0, 97, 31,
+                state.PositionAvailable ? "R1" : "Last fix", 18, state.PositionAvailable ? Ink : Amber, true) : null;
             // Every map keeps its own interpolation. Only the full map owns manual pan.
             Vector2 cameraOffset = Vector2.zero;
             bool snap = true;
@@ -180,20 +207,78 @@ namespace Apex.R1
                 snap = false;
                 plane.style.left = cameraOffset.x; plane.style.top = cameraOffset.y;
                 marker.style.left = point.x - carSize*.5f; marker.style.top = point.y - carSize*.5f;
+                if (fixLabel != null)
+                {
+                    fixLabel.style.left = point.x + carSize * .57f;
+                    fixLabel.style.top = point.y - 16;
+                }
                 marker.style.rotate = new Rotate(new Angle(Mathf.Atan2(dir.y * scaleY, dir.x * z) * Mathf.Rad2Deg + 90, AngleUnit.Degree));
             }
             Position(0);animation.Add(dt=>Position(1-Mathf.Exp(-dt*10)));
-            if(interactive&&state.VerifiedPark&&!follow){
-                var pad=Box(clip,0,0,w,h);pad.name="Map surface";pad.pickingMode=PickingMode.Position;
-                int pointer=-1;Vector2 start=Vector2.zero,origin=Vector2.zero;
-                pad.RegisterCallback<PointerDownEvent>(ev=>{if(pointer!=-1||ev.button!=0)return;pointer=ev.pointerId;start=pad.WorldToLocal(ev.position);origin=mapPan;pad.CapturePointer(pointer);});
-                pad.RegisterCallback<PointerMoveEvent>(ev=>{if(ev.pointerId!=pointer)return;mapPan=origin+(pad.WorldToLocal(ev.position)-start);Position(1);});
-                pad.RegisterCallback<PointerUpEvent>(ev=>{if(ev.pointerId==pointer){pad.ReleasePointer(pointer);pointer=-1;}});
-                pad.RegisterCallback<PointerCaptureOutEvent>(_=>pointer=-1);
-                Round(clip,w-76,14,58,"Zoom in","plus",()=>{zoom=Mathf.Min(2.5f,zoom+.5f);RequestLayout();},zoom<2.5f);
-                Round(clip,w-76,81,58,"Zoom out","minus",()=>{zoom=Mathf.Max(1,zoom-.5f);RequestLayout();},zoom>1);
-                var centre=Round(clip,w-76,148,58,"Recenter map","locate",()=>{zoom=1;mapPan=Vector2.zero;RequestLayout();});
-                Show(centre,()=>zoom>1||mapPan.sqrMagnitude>4);
+            if (interactive && state.VerifiedPark && !follow)
+            {
+                var pad = Box(canvas, 0, 0, w, h);
+                pad.name = "Map surface";
+                pad.pickingMode = PickingMode.Position;
+                if (canPick)
+                {
+                    var places = Box(pad, 0, 0, 1120 * z, 510 * scaleY);
+                    void PositionPlaces() { places.style.left = cameraOffset.x; places.style.top = cameraOffset.y; }
+                    PositionPlaces();
+                    animation.Add(_ => PositionPlaces());
+                    foreach (var stop in GroundsStop.Places)
+                    {
+                        var targetStop = stop;
+                        var points = grounds.legs[stop.Legs - 1].points;
+                        Vector2 point = MapPoint(points[points.Length - 1]);
+                        bool selected = stop == state.Destination;
+                        float badgeW = stop == GroundsStop.Places[0] ? 202 : 191;
+                        var hit = Touch(places, point.x - badgeW + 23, point.y - 62, badgeW, 65, "Map pin " + stop.Name,
+                            () => SelectMapPlace(targetStop), Control.Overlay, true, 9);
+                        hit.userData = stop;
+                        var plaque = Panel(hit, 0, 0, badgeW, 44, selected ? C("#334144") : C("#162427"), 8);
+                        Border(plaque, selected ? Road : C("#60797c"));
+                        Glyph(plaque, 10, 11, 23, stop == GroundsStop.Places[0] ? "flag" : "pin", selected ? Road : Aqua);
+                        Text(plaque, 41, 0, badgeW - 45, 43, stop.Name, 21, Ink, true, TextAnchor.MiddleLeft, true);
+                        Drawing(hit, badgeW - 32, 41, 18, 23, pen => {
+                            Stroke(pen, selected ? Road : Aqua, 2, P(9, 0), P(9, 16));
+                            Arc(pen, 9, 18, 3, 0, 360, selected ? Road : Aqua, 4);
+                        });
+                    }
+                }
+                int pointer = -1;
+                bool dragging = false;
+                Vector2 start = Vector2.zero, origin = Vector2.zero;
+                Button pressedPin = null;
+                pad.RegisterCallback<PointerDownEvent>(ev => {
+                    if (pointer != -1 || ev.button != 0) return;
+                    pointer = ev.pointerId; start = pad.WorldToLocal(ev.position); origin = mapPan; dragging = false;
+                    var target = ev.target as VisualElement;
+                    while (target != null && target != pad && !(target is Button)) target = target.parent;
+                    pressedPin = target as Button;
+                    pad.CapturePointer(pointer); ev.StopImmediatePropagation();
+                }, TrickleDown.TrickleDown);
+                pad.RegisterCallback<PointerMoveEvent>(ev => {
+                    if (ev.pointerId != pointer) return;
+                    Vector2 distance = pad.WorldToLocal(ev.position) - start;
+                    dragging |= distance.sqrMagnitude >= 144;
+                    if (dragging) { mapPan = origin + distance; Position(1); }
+                    ev.StopImmediatePropagation();
+                }, TrickleDown.TrickleDown);
+                pad.RegisterCallback<PointerUpEvent>(ev => {
+                    if (ev.pointerId != pointer) return;
+                    var chosen = !dragging && pressedPin != null && pressedPin.worldBound.Contains(ev.position)
+                        ? pressedPin.userData as GroundsStop : null;
+                    pointer = -1; pressedPin = null;
+                    if (pad.HasPointerCapture(ev.pointerId)) pad.ReleasePointer(ev.pointerId);
+                    if (chosen != null) SelectMapPlace(chosen);
+                    ev.StopImmediatePropagation();
+                }, TrickleDown.TrickleDown);
+                pad.RegisterCallback<PointerCaptureOutEvent>(_ => { pointer = -1; pressedPin = null; });
+                Round(clip, w - 81, 19, 60, "Zoom in", "plus", () => ChangeMapZoom(Mathf.Min(2.5f, zoom + .5f)), zoom < 2.5f);
+                Round(clip, w - 81, 89, 60, "Zoom out", "minus", () => ChangeMapZoom(Mathf.Max(1, zoom - .5f)), zoom > 1);
+                var centre = Round(clip, w - 81, 159, 60, "Recenter map", "locate", () => { mapPan = Vector2.zero; ChangeMapZoom(1); });
+                Show(centre, () => zoom > 1 || mapPan.sqrMagnitude > 4);
             }
             if(miniature)return;
             var north=Panel(clip,18,16,66,49,C("#202c2e"),10);Glyph(north,8,14,21,"compass",Ink);Text(north,35,2,28,43,"N",17,Ink,true);
@@ -203,8 +288,27 @@ namespace Apex.R1
             Panel(scale,12,19,bar,2,Muted);
             Text(scale,24+bar,0,78,34,state.NavigationDistance(metres),15,Muted,true).name="Map distance scale";
         }
+        void ChangeMapZoom(float value)
+        {
+            pendingMapZoom = Reduced ? 1 : zoom / value;
+            zoom = value;
+            RequestLayout();
+        }
+
+        void SelectMapPlace(GroundsStop stop)
+        {
+            if (!state.PositionAvailable || !state.SelectDestination(stop)) return;
+            returnToResults = detail == "search";
+            OpenDetail("");
+        }
+
         bool TryMediaMapBack()
         {
+            if (state.Scene == "nav" && detail == "typing")
+            {
+                OpenDetail("search");
+                return true;
+            }
             if (state.Scene == "nav" && detail == "search")
             {
                 OpenDetail("");
@@ -236,27 +340,32 @@ namespace Apex.R1
             bool follow = id == "follow" || (confirm && F("mapFollow"));
             if (!state.VerifiedPark)
             {
-                if (detail is "search" or "itinerary") detail = "";
+                if (detail is "search" or "typing" or "itinerary") detail = "";
                 placeQuery = "";
                 returnToResults = false;
                 zoom = 1;
                 mapPan = Vector2.zero;
             }
-            if (preview && detail == "search" && state.VerifiedPark) { DestinationSearch(p); return; }
-            const float mapX = 178, top = 89, mapW = 1028, height = 448;
+            if (preview && (detail == "search" || detail == "typing") && state.VerifiedPark) { DestinationSearch(p); return; }
+            const float mapX = 146, top = 69, mapW = 1135, cardW = 639;
+            float height = F("alerts") ? 483 : 539;
             GroundMap(p, mapX, top, mapW, height, preview || F("guide") || arrived, follow, !confirm);
-            var card = SurfaceCard(p, 1224, top, 637, height, true);
+            var atlas = Panel(p, mapX + 94, top + 16, 293, 49, A(Base, .91f), 8);
+            Glyph(atlas, 12, 14, 22, "layers", Aqua);
+            Text(atlas, 47, 0, 232, 48, "APEX Test Grounds", 20, Ink, true);
+            var card = Panel(p, mapX + mapW, top, cardW, height, C("#142027"));
+            Panel(card, 0, 0, 1, height, C("#637477"));
+            float buttonY = height - 91;
 
             if (confirm)
             {
-                Glyph(card, 30, 27, 40, "nav", Aqua);
                 bool armTiming = state.RouteToTimingConfirmation;
-                Kicker(card, 88, 30, 480, armTiming ? "CLOSED COURSE" : "ROUTE GUIDANCE");
-                Text(card, 27, 99, 579, 88, armTiming ? "Arm lap timing?" : "End guidance?", 59, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(card, 32, 197, 571, 51, state.Destination.Name, 32, Ink, true);
-                Text(card, 32, 249, 571, 57, armTiming ? "Arming ends guidance to this destination." : "Turn prompts will clear on both displays.", 24, Muted);
-                Key(card, 30, 343, 282, 73, "Keep route", "Keep route", "nav", Control.Primary);
-                Key(card, 324, 343, 281, 73, "End route", armTiming ? "End route & arm" : "End route", armTiming ? "timer" : null);
+                TileLabel(card, 33, 33, 575, armTiming ? "Track preparation" : "Navigation", armTiming ? "flag" : "nav", armTiming ? Track : Aqua);
+                Text(card, 31, 107, 576, 94, armTiming ? "Arm lap timing?" : "End guidance?", 64, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(card, 35, 220, 565, 51, state.Destination.Name, 31, Ink, true);
+                Text(card, 35, 275, 567, 60, armTiming ? "Arming ends this road route." : "Directions will close on both displays.", 25, Muted);
+                Key(card, 31, buttonY, 276, 67, "Keep route", "Keep route", "nav", Control.Primary);
+                Key(card, 320, buttonY, 285, 67, "End route", armTiming ? "End route & arm" : "End route", armTiming ? "timer" : null);
                 return;
             }
             if (detail == "itinerary" && !lost && state.VerifiedPark)
@@ -264,10 +373,14 @@ namespace Apex.R1
                 RouteItinerary(card);
                 return;
             }
+
             string glyph = lost ? "signal" : arrived ? "flag" : preview ? "pin" : ManoeuvreGlyph(V("nextTurn"));
             Color tint = lost ? Amber : arrived ? Road : Aqua;
-            var indicator = Panel(card, 28, 23, 55, 55, A(tint, .12f), 10);
-            var symbol = Glyph(indicator, 12, 12, 31, glyph, tint);
+            string role = lost ? "GPS SIGNAL" : arrived ? "ARRIVAL" : preview ? "ROUTE PREVIEW" : "NEXT MANOEUVRE";
+            var mast = Panel(card, 1, 0, cardW - 1, 217, lost ? C("#2d2820") : preview ? C("#1b2d34") : C("#1d343d"));
+            Kicker(mast, 32, 24, 565, role);
+            var icon = Panel(mast, 32, 87, 78, 78, A(tint, .10f), 13);
+            var symbol = Glyph(icon, 16, 16, 46, glyph, tint);
             if (!lost && !arrived && !preview)
             {
                 readings.Add(() => {
@@ -275,59 +388,71 @@ namespace Apex.R1
                     if (next != glyph) { glyph = next; symbol.image = Load("Studio/" + glyph); }
                 });
             }
-            Kicker(card, 98, 34, 500, lost ? "GPS SIGNAL LOST" : arrived ? "DESTINATION REACHED" : preview ? "ROUTE PREVIEW" : "NEXT MANOEUVRE");
-            string destination = state.Destination.Name;
-            Live(card, 26, 95, 586, 96, () => lost ? (F("guide") ? "Guidance paused" : "Position unavailable") : arrived || preview ? destination : V("nextTurn"),
-                63, Ink, true, TextAnchor.MiddleLeft, true);
-            var location = Live(card, 30, 194, 580, 43, () => lost ?
-                (state.LastValidFixUtc.HasValue ? "Last known position · " + state.LastFixTime : "Waiting for the first position fix") :
-                arrived || preview ? state.Destination.Area : V("leg"), 27, Muted);
+            Live(mast, 129, 65, 485, 87, () => lost ? (F("guide") ? "Guidance paused" : "GPS unavailable") :
+                arrived || preview ? state.Destination.Name : V("nextTurn"), 55, Ink, true, TextAnchor.MiddleLeft, true).name = "Roadbook instruction";
+            var location = Live(mast, 132, 149, 475, 42, () => lost ?
+                (state.LastValidFixUtc.HasValue ? "Last fix  " + state.LastFixTime : "Waiting for a position fix") :
+                arrived || preview ? state.Destination.Area : V("leg"), 25, Muted);
             if (lost) location.name = "Last GPS fix";
-            Panel(card, 30, 254, 575, 1, Line);
+            Panel(card, 1, 217, cardW - 1, 2, A(tint, .60f));
             if (lost)
             {
-                Text(card, 31, 272, 574, 44, "Waiting for a location fix", 28, Ink, true);
-                if (F("guide")) Key(card, 31, 344, 282, 73, "End route", "End route", null);
+                Text(card, 35, 254, 560, 55, F("guide") ? state.Destination.Name : "No current position", 33, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(card, 36, 315, 568, 50, F("guide") ? "Guidance resumes with a fresh fix." : "Waiting for a new GPS fix.", 24, Muted);
+                if (F("guide")) Key(card, 31, buttonY, 275, 67, "End route", "End route", null);
                 return;
             }
             if (arrived)
             {
-                Text(card, 31, 268, 574, 53, state.VerifiedPark ? "Route complete" : "Park to review the trip", 29, Ink, true);
+                Text(card, 33, 255, 570, 60, state.VerifiedPark ? "Route complete" : "Park to review", 42, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(card, 35, 321, 566, 43, V("tripDistance") + " driven", 25, Muted);
                 bool circuit = state.Destination == GroundsStop.Places[0];
-                Key(card, 30, 343, 279, 73, circuit ? "Open track preparation" : "View completed trip", circuit ? "Track prep" : "View trip",
-                    circuit ? "track" : "trip", Control.Primary, null, state.VerifiedPark);
-                Key(card, 322, 343, 283, 73, "New destination", "New route", "map", Control.Soft, () => {
+                Key(card, 31, buttonY, 277, 67, circuit ? "Open track preparation" : "View completed trip", circuit ? "Track prep" : "View trip",
+                    circuit ? "flag" : "trip", Control.Primary, null, state.VerifiedPark);
+                Key(card, 322, buttonY, 283, 67, "New destination", "New route", "map", Control.Soft, () => {
                     dispatch("New destination"); Refresh(); placeQuery = ""; returnToResults = false; OpenDetail("search");
                 }, state.VerifiedPark);
                 return;
             }
             if (preview)
             {
-                Text(card, 31, 262, 269, 66, V("routeDistance"), 39, Ink, true, TextAnchor.MiddleLeft, true);
-                Key(card, 300, 266, 306, 61, "Route details", "Itinerary", "list", Control.Ghost, () => OpenDetail("itinerary"), state.VerifiedPark);
-                bool canStart = state.VerifiedPark && V("session") != "Armed" && V("session") != "Timing";
+                Text(card, 35, 242, 300, 39, "Route distance", 23, Muted);
+                Text(card, 32, 275, 303, 75, state.RouteDistance(state.Destination.Metres), 57, Ink, true, TextAnchor.MiddleLeft, true);
+                Key(card, 356, 264, 251, 64, "Route details", "Itinerary", "list", Control.Ghost, () => OpenDetail("itinerary"), state.VerifiedPark);
+                bool canSearch = state.VerifiedPark && V("session") != "Armed" && V("session") != "Timing";
+                bool canStart = canSearch && state.OnMappedRoadNetwork;
                 if (!canStart)
                 {
-                    string reason = !F("core") ? "Vehicle data unavailable" : !state.VerifiedPark ? "Select Park to plan a route" : "End lap timing to start guidance";
-                    Text(card, 31, 345, 574, 71, reason, 27, Muted);
-                    return;
+                    string reason = !F("core") ? "Vehicle data unavailable" : !state.VerifiedPark ? "Select Park to plan a route" :
+                        !state.OnMappedRoadNetwork ? "Outside the APEX road survey" : "End lap timing to start guidance";
+                    Text(card, 35, buttonY - 62, 567, 50, reason, 24, Amber);
                 }
-                Key(card, 30, 343, 283, 73, "Start route", "Start guidance", "nav", Control.Primary, () => {
+                Key(card, 31, buttonY, 280, 67, "Start route", "Start guidance", "nav", Control.Primary, () => {
                     returnToResults = false; dispatch("Start route");
-                });
-                string idSearch = returnToResults ? "Route back to results" : "Search places";
-                Key(card, 325, 343, 280, 73, idSearch, returnToResults ? "Results" : "Search places",
+                }, canStart);
+                string searchId = returnToResults ? "Route back to results" : "Search places";
+                Key(card, 322, buttonY, 283, 67, searchId, returnToResults ? "Results" : "Find a place",
                     returnToResults ? "back" : "map", Control.Soft, () => {
                         if (!returnToResults) placeQuery = "";
                         returnToResults = false; OpenDetail("search");
-                    });
+                    }, canSearch);
                 return;
             }
-            Live(card, 30, 260, 573, 49, () => destination, 29, Ink, true);
-            Live(card, 31, 307, 571, 35, () => V("dRoute") + " remaining", 23, Muted);
-            Key(card, 30, 351, 283, 68, follow ? "Overview" : "Follow", follow ? "Overview" : "Follow car",
+            Text(card, 34, 240, 568, 50, state.Destination.Name, 31, Ink, true);
+            const float progressWidth = cardW - 72;
+            var rail = Panel(card, 35, 308, progressWidth, 5, C("#40565a"), 2);
+            var travelled = Panel(rail, 0, 0, 0, 5, Aqua, 2);
+            readings.Add(() => travelled.style.width = progressWidth * Mathf.Clamp01((float)(state.RouteMetres / state.Destination.Metres)));
+            double distance = 0;
+            for (int i = 0; i < state.Destination.Legs - 1; i++)
+            {
+                distance += grounds.legs[i].metres;
+                Panel(rail, progressWidth * (float)(distance / state.Destination.Metres), -2, 3, 9, C("#e0ebdf"), 1);
+            }
+            Live(card, 34, 328, 567, 45, () => V("dRoute") + " remaining", 26, Muted);
+            Key(card, 31, buttonY, 280, 67, follow ? "Overview" : "Follow", follow ? "Overview" : "Follow car",
                 follow ? "map" : "locate", follow ? Control.Selected : Control.Soft);
-            Key(card, 325, 351, 280, 68, "End route", "End route", null, Control.Ghost);
+            Key(card, 322, buttonY, 283, 67, "End route", "End route", null, Control.Ghost);
         }
 
         static string ManoeuvreGlyph(string nextTurn) =>

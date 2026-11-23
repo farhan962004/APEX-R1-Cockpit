@@ -143,15 +143,24 @@ namespace Apex.R1
             PathThrough("Simulation strip","Sim Drive","Sim Gearbox");
             Check(!model.Operate("Shift down") && !player.Cabin.Root.Q<Button>("Sim Shift down").enabledInHierarchy,
                 "First gear rejects a downshift in the model and the touchscreen");
-            for (int gear=2;gear<=8;gear++) Tap("Sim Shift up");
-            Check(!model.Operate("Shift up") && !player.Cabin.Root.Q<Button>("Sim Shift up").enabledInHierarchy,
-                "Top gear rejects an upshift in the model and the touchscreen");
+            Tap("Sim Shift up");
+            Check(model.Get("gear")=="2" && !model.Operate("Shift up") &&
+                !player.Cabin.Root.Q<Button>("Sim Shift up").enabledInHierarchy,
+                "A second-gear start is available; higher ratios require road speed");
             model.SetPedals(true,false);
-            for (int step=0;step<11000 && model.Get("rpm")!="8,000";step++) model.StepDrive(.02);
+            for (int step=0;step<11000;step++)
+            {
+                model.StepDrive(.02);
+                if (model.Get("rpm")!="8,000") continue;
+                if (model.Get("gear")=="8") break;
+                player.Cabin.Refresh();
+                Tap("Sim Shift up");
+            }
             player.Instruments.Refresh();player.Cabin.Refresh();
             Check(model.Get("gear")=="8" && model.Get("rpm")=="8,000" &&
                 player.Instruments.Root.Q<Label>("Driver engine status").text=="RPM LIMIT" &&
-                !model.CanShiftDown && !model.Operate("Shift down"),
+                !model.CanShiftDown && !model.Operate("Shift down") && !model.Operate("Shift up") &&
+                !player.Cabin.Root.Q<Button>("Sim Shift up").enabledInHierarchy,
                 "At the limiter in eighth the cluster shows the limit and rejects an over-rev downshift");
             model.SetPedals(false,true);
             for (int step=0;step<600 && !model.CanPark;step++) model.StepDrive(.02);

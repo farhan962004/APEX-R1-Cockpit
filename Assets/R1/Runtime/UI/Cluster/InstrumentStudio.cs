@@ -196,7 +196,7 @@ namespace Apex.R1
                 const float radius=125;
                 Text(p,836+radius*Mathf.Cos(a)-24,432+radius*Mathf.Sin(a)-11,48,22,(k*80).ToString(),17,Muted,false,TextAnchor.MiddleCenter,true);
             }
-            Live(p,647,306,376,204,()=>F("core")?V("speed"):"—",178,Ink,true,TextAnchor.MiddleCenter,true);
+            Live(p,647,306,376,204,()=>F("core")?V("speed"):"—",178,Ink,true,TextAnchor.MiddleCenter,true).name="Cluster road speed";
             Text(p,686,503,296,53,"km/h",36,Muted,true,TextAnchor.MiddleCenter,true);
             var secondary=Live(p,680,546,308,42,()=>V("secondarySpeed"),23,Muted,false,TextAnchor.MiddleCenter);
             Show(secondary,()=>F("core")&&!string.IsNullOrWhiteSpace(V("secondarySpeed")));
@@ -216,7 +216,7 @@ namespace Apex.R1
                 int level=canShift?Mathf.Clamp(Mathf.FloorToInt((Reading(V("rpm"))-CockpitState.RedlineRpm+800)/200)+1,0,5):-1;
                 if(level!=lastShiftLevel){lastShiftLevel=level;shiftLights.MarkDirtyRepaint();}
             });
-            Live(p,1095,328,163,146,()=>F("core")?V("gear"):"—",113,Ink,true,TextAnchor.MiddleCenter,true);
+            Live(p,1095,328,163,146,()=>F("core")?V("gear"):"—",113,Ink,true,TextAnchor.MiddleCenter,true).name="Cluster selected gear";
             Live(p,1059,467,254,40,()=>!F("core")?"GEAR":V("gearLabel")=="DRIVE"?(V("transmission")=="Manual"?"MANUAL   ·   D":"AUTO   ·   D"):V("gearLabel"),22,Muted,true,TextAnchor.MiddleCenter);
             var context=Box(p,68,313,490,227);
             var icon=Glyph(context,0,0,49,"trip",Aqua);
@@ -288,7 +288,7 @@ namespace Apex.R1
             Text(pedals,0,52,155,34,"Throttle",23,Muted);Text(pedals,0,101,155,34,"Brake",23,Muted);
             var th=Panel(pedals,163,66,263,9,Line,3);var br=Panel(pedals,163,114,263,9,Line,3);
             var thFill=Panel(th,0,0,0,9,Track,3);var brFill=Panel(br,0,0,0,9,Aqua,3);
-            readings.Add(()=>{thFill.style.width=state.ThrottleHeld?263:0;brFill.style.width=state.BrakeHeld?263:0;});
+            readings.Add(()=>{thFill.style.width=263*(float)state.AppliedThrottle;brFill.style.width=263*(float)state.AppliedBrake;});
             string[] lamps={"belt","brake","parkLamp","abs","esc","airbag","passenger","tpms","battery","oil","mil","door","hot","lowFuel","caution"};
             for(int i=0;i<lamps.Length;i++)OriginalLamp(p,lamps[i],1390+i%8*55,490+i/8*51,42,false);
             Panel(p,66,594,1788,1,Line);
@@ -319,6 +319,7 @@ namespace Apex.R1
             var art=Array.Find(state.View("driver").nodes,n=>n.t=="art"&&n.show==key);
             if(art==null)return;
             var image=Original(p,x,y,size,size,art.texture);
+            image.name="Cluster telltale "+key;
             Show(image,()=>state.IsTelltaleLit(key));if(blinks)animation.Add(_=>image.style.opacity=Time.unscaledTime%1f<.5f?1:0);
         }
         void Ribbon(VisualElement p)

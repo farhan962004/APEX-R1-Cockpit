@@ -13,6 +13,7 @@ namespace Apex.R1
                 case "home": case "stop": Home(p);break;
                 case "weather": Weather(p);break;
                 case "climate": Climate(p);break;
+                case "cabinLighting": CabinLightingPage(p);break;
                 case "apps": Apps(p);break;
                 case "settings": SettingsOverview(p);break;
                 case "nav":case "navActive":case "follow":case "gps":case "arrived": Navigation(p,id);break;
@@ -74,7 +75,10 @@ namespace Apex.R1
                 var occupant=Touch(p,1245,3,349,61,"Passenger airbag status",()=>dispatch("Passenger airbag status"),Control.Ghost,!reversing);
                 Original(occupant,3,10,43,40,"a183");Text(occupant,55,0,291,59,"Passenger airbag OFF",21,Amber,true);
             }else{
-                var outside=Touch(p,1358,5,250,55,"Outside conditions",()=>dispatch("Outside conditions"),Control.Ghost,!reversing);
+                var outside=Touch(p,1358,5,250,55,"Outside conditions",()=>{
+                    if (id=="weather") OpenDetail("");
+                    else dispatch("Outside conditions");
+                },Control.Ghost,!reversing);
                 Glyph(outside,7,15,26,state.WeatherFresh ? (state.Raining ? "rain" : "light") : "signal",Muted);
                 Live(outside,49,0,185,53,()=>state.AmbientText,21,Muted);
             }
@@ -109,8 +113,8 @@ namespace Apex.R1
                 Text(cc,53,10,171,35,"Climate",25,Ink,true);
                 Text(cc,53,47,170,27,ClimateSummary(),18,F("defrost") ? Aqua : Muted);
                 Round(p,934,631,64,"Dock · −","minus",null,Reading(V("cabin"))>16);
-                var temp=Touch(p,1000,625,123,74,"Cabin temperature",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);
-                ClimateTemperatureFeedback(Text(temp,0,2,122,68,V("tempDisplay"),37,Ink,true,TextAnchor.MiddleCenter,true));
+                var temp=Touch(p,1008,622,109,80,"Cabin temperature",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);
+                ClimateTemperatureFeedback(Text(temp,0,4,109,72,V("tempDisplay"),37,Ink,true,TextAnchor.MiddleCenter,true));
                 Round(p,1130,631,64,"Dock · +","plus",null,Reading(V("cabin"))<28);
             }
             Panel(p,1232,641,1,44,Line);

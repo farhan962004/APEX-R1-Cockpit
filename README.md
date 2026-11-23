@@ -6,28 +6,30 @@ An editable Unity project for the Ottawa Infotainment challenge. One vehicle sta
 
 1. Clone the team repository or extract the project archive. In Unity Hub choose **Projects → Add → Add project from disk**. Select the folder that directly contains **Assets**, **Packages** and **ProjectSettings**.
 2. Use **Unity 6000.6.8f1**. Hub can install that Editor if needed. Let Unity finish its first import and package restore.
-3. Select **APEX R1 → Open cockpit scene**, then **Play ▶** and click the **Game** tab. The scene is `Assets/R1/Scenes/Cockpit.unity`. The bottom preview controls switch between both displays, instruments and companion. Stop Play before editing.
+3. Select **APEX R1 → Open cockpit scene**, then **Play ▶** and click the **Game** tab. The scene is `Assets/R1/Scenes/Cockpit.unity`. The bottom preview controls switch between both displays, instruments, companion and the in-car installation. Stop Play before editing.
 
 Unity Hub may show a deprecation notice for the built-in render pipeline used by this UI Toolkit project. The pinned Editor version is in `ProjectSettings/ProjectVersion.txt`.
 
-For a Windows demonstration, extract the entire Windows player folder and double-click **APEX R1.exe**. Keep the adjacent files together. The player runs locally without signing in.
+For a Windows demonstration, extract the whole ZIP and double-click **Open in-car preview.cmd** to start inside the cabin. **APEX R1.exe** opens the standard display layout and can drive two monitors. Keep the adjacent files together. The player runs locally without signing in.
 
 ## A first drive
 
-[Driver and passenger journey map](Docs/Driver%20journeys.md) · [See the cockpit in six frames](Docs/Drive%20in%20six%20frames.jpg)
+[Driver and passenger journey map](Docs/Driver%20journeys.md) · [The mounted cockpit in Unity](Docs/Installed%20cockpit.jpg) · [One drive in six frames](Docs/Drive%20in%20six%20frames.jpg)
 
 | Driver's intention | What to touch | What to look for |
 | --- | --- | --- |
-| Get ready | On Home, tap **Start engine**. | The starter catches, RPM flares and settles. The ignition stays in the same place. |
-| Set a destination | On **Home → Journey**, tap the map and **Search places**, enter **RI**, choose **Ridge Overlook**, then **Start guidance**. | The next manoeuvre appears on the driver display. Home now leads with the route. |
-| Drive with the dashboard in view | Tap **Sim → Drive**. Hold **Accelerate**. Release to coast or tap **+10** to set a speed target. | Road speed and RPM rise together. Automatic shifting drops the RPM. **Automatic** switches to manual, exposing **Gear − / Gear +**. |
+| Get ready | On Home, hold the round **Engine start** switch until the starter engages. A short touch or dragging away cancels. | The starter catches, RPM flares and settles. The ignition stays in the same place. |
+| Set a destination | On **Home → Journey**, tap the map, open **Find a place**, choose **Ridge Overlook**, then **Start guidance**. | The next manoeuvre appears on the driver display. Home now leads with the route. |
+| Drive with the dashboard in view | Tap **Sim → Drive**. Hold **Accelerate**. Drag down the held pedal to feather it. Release to coast or tap **+10** to set a speed target. | Road speed and RPM rise together. Automatic shifting drops the RPM. **Automatic** switches to manual, exposing **Gear − / Gear +**. |
 | Use everyday controls | Tap **Audio → APEX Sessions → Coastline** and drag **Volume**. On Home, swipe between **Overview**, **Journey** and **Cabin**, or tap a page name. | Music continues through app changes. An active route keeps priority on Home. |
 | Show the warning hierarchy | Open **Climate**. In **Sim → Test signals**, inject **Hot oil**, then **Low oil pressure**. Reopen the drawer for **Restore oil**. | Read the critical warning first. The rail’s **Back** returns to the same Climate tab. |
 | Arrive and shut down | During guidance tap **Sim → Test signals → Approach stop**. Wait for zero, tap **Park**, then **Home → Stop engine → Confirm stop**. | Guided approach slows the car to a stop. Park and ignition are interlocked with vehicle state. |
 
-**Hold speed** sets a target. Tap its **Release** state to coast. Touching either pedal takes over. **Sim → Close** returns the top bar to its usual status display. The full test menu is under **Settings → System information → Demo controls**, including the parked lamp test and simulation reset.
+**Hold speed** sets a target. Tap **Release** to coast. Holding a pedal applies it progressively. Drag your finger down while holding to ease the pressure, or lift to release. The short bars show the pressure reaching the car. Touching either pedal takes over from speed hold. **Sim → Close** returns the top bar to its usual status display. Under **Settings → System information → Demo controls**, **Vehicle inputs → Engine sound** mutes the simulated V8 independently of music. The same menu includes the parked lamp test and simulation reset.
 
-On a keyboard, click the Game view, start the engine and select **Sim → Drive** first. Hold **W / S** for accelerator and brake. In manual, **E / Q** shift up and down. In the desktop preview **F1 / F2 / F3** select instruments, companion or both. With a started engine and active route in Park, **Shift+1** selects Drive and accelerates towards 60 km/h, **Shift+2** stages a final approach, and **Shift+3** parks after the car stops.
+Road shifts earlier under a light pedal. Track holds a lower gear and changes ratios faster. The fictional R1 uses a 1,560 kg vehicle mass, a V8 torque curve, eight forward ratios, tyre grip, rolling resistance and aerodynamic drag. The **Verify simulation** benchmark measures Road at **2.94 s from 0–100 km/h** and **33.3 m from 100 km/h to rest** on level ground. McLaren publishes 2.8 s and 30 m for the 750S, which provided a performance reference for the team. [McLaren 750S specifications](https://cars.mclaren.com/us_en/750s)
+
+On a keyboard, click the Game view, start the engine and select **Sim → Drive** first. Hold **W / S** for accelerator and brake. In manual, **E / Q** shift up and down. The desktop preview offers **F1** for instruments, **F2** for the companion, **F3** for both and **F4** for the live displays inside the APEX cabin. You can switch views mid-drive and touch the displays in any view. On a two-monitor desktop, start with `-r1-window -r1-interior` to open the in-car preview in one window. With a started engine and active route in Park, **Shift+1** selects Drive and accelerates towards 60 km/h, **Shift+2** stages a final approach, and **Shift+3** parks after the car stops.
 
 ## Try parking assist
 
@@ -35,11 +37,15 @@ Start the engine in Park. Open **Sim → Select Reverse**, then close the strip 
 
 Open **Sim → Parking tests** to cut or restore the camera feed. A camera outage leaves valid proximity readings available. When stationary you can reset the position or load offset cones. **Select Park** restores the last driving app. A setup dialog or simulator menu returns to Home.
 
-## Try the new drive rules
+## Try the cabin and circuit
 
-- In Park, start a route. Select the Track preset and watch the next turn stay on the cluster. **Arm timing** offers **Keep route** or **End route & arm**. A lost GPS fix pauses guidance. Use **Restore GPS** in the simulator to recover.
-- On Home, **Overview** leads with departure, the current turn or the completed drive. **Journey** opens destination search in Park. **Cabin** holds music, climate and phone. Open **Apps → Conditions** to see the station observation and the independent track surface report. Try fresh, expired and offline observations under **Settings → System information → Demo controls → Road conditions**.
-- Stop after an unguided drive and select Park. **View trip** keeps the distance you drove. The next successful engine start begins a new drive. To run the native walkthrough or a focused exercise, launch the Windows player with `-r1-gallery "C:\Temp\R1-full"`. Add `-r1-flow=audio`, `calls`, `conditions`, `parking`, `services` or `track` using the same `-r1-flow=` prefix to exercise one path.
+- **In car · F4** shows both live displays standing on the R1 dash. Use **Companion · F2** for closer touch work. On the bench, the driver and companion each use their own native 1920 × 720 output.
+- **Home → Cabin → Lighting** opens the cabin configurator. In Park, select Apex, Glacier, Ember or Ultraviolet, drag the dimmer and choose Dashboard, Doors or Footwells. In **Reading lights**, try the passenger lamp independently. Under **Sim → Test signals**, open the driver door to demonstrate courtesy lighting. Drive offers simplified controls.
+- **Apps → Track → Saved circuits** lets you browse APEX Test Circuit and Quarry. A circuit you browse can be miles from the car. At the garage, choose APEX and follow its surveyed route to the paddock. For a short rehearsal, use **Settings → System information → Demo controls → Track timing → Load APEX session**. Arm timing, select Drive and cross the line. The first completed lap is the reference. The next lap shows measured sector and lap differences. Quarry has its own surveyed lap and a simulator location.
+- **Apps → Weather** shows observations and the hourly outlook for each saved location, with the marshal's separate surface report. The weather data are local scenarios. **Map → Find a place** opens the surveyed destinations. In Park you can also tap a place directly on the map.
+- Swipe horizontally between **Comfort** and **Airflow** or use the named tabs. Drag the notched temperature scale, then release to set it. The minus and plus controls offer single-degree steps.
+
+Run the Windows player with `-r1-gallery "C:\Temp\R1-full"` for the native walkthrough. For one journey add `-r1-flow=lighting`, `-r1-flow=track`, `-r1-flow=navigation`, `-r1-flow=interaction` or `-r1-flow=fit`.
 
 ## Where to edit
 
@@ -72,5 +78,7 @@ Commit each asset with its adjacent **.meta** file. Move assets in Unity’s Pro
 Before merging, run **APEX R1 → Verify simulation**, then play through the matching story in the journey map. **APEX R1 → Build Windows demonstration** creates `Builds/Windows/APEX R1.exe` and copies the asset notices. The same build can be run headless with the installed Editor executable followed by `-batchmode -nographics -quit -buildTarget Win64 -projectPath "<project folder>" -executeMethod R1Build.BuildDesktop -logFile "<build log>"`.
 
 ## Device scope
+
+The team can compare display size and the vehicle reference under **APEX R1 → Installation dimensions**. The physical assumptions and on-device checks are in the [installation notes](Docs/Display%20installation.md).
 
 The Windows player uses separate driver and companion outputs when Unity detects two displays. One display offers the combined desktop preview. GPS, weather, Bluetooth, FM presets and vehicle signals are local scenarios. The recorded music actually plays. The engine and eight-speed calibration describe the fictional R1. The Ottawa target still needs a device run to check deployment, frame rate, physical touch targets, display order and telltale visibility. See `Licences/Asset credits.txt` for the symbol and artwork references.

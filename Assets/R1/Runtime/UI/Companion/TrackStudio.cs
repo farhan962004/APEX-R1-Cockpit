@@ -11,12 +11,19 @@ namespace Apex.R1
         {
             bool armed = id == "trackArmed", timing = id == "trackLive", result = id == "results";
             bool confirmFinish = id == "finish", confirmNew = id == "newSession";
+            var selected = state.SelectedCircuit;
+            bool setup = !armed && !timing && !result && !confirmFinish && !confirmNew;
+            if (detail == "circuits" && setup && state.VerifiedPark) { CircuitAtlas(p); return; }
             var circuit = SurfaceCard(p, 178, 88, 750, 450);
-            Kicker(circuit, 31, 23, 530, "CLOSED COURSE");
-            Text(circuit, 26, 62, 702, 69, "APEX Test Circuit", 51, Ink, true, TextAnchor.MiddleLeft, true);
-            CircuitTrace(circuit, 22, 119, 707, 267, true);
-            if (!result || F("park"))
-                Text(circuit, 31, 391, 684, 42, state.RouteDistance(CockpitState.CircuitLengthMetres) + "   ·   Start / finish transponder", 22, Muted);
+            Kicker(circuit, 31, 20, 425, setup ? "CIRCUIT SURVEY" : "COURSE TELEMETRY");
+            if (setup)
+                Key(circuit, 474, 13, 248, 56, "Browse circuits", "Saved circuits", "map", Control.Ghost,
+                    () => OpenDetail("circuits"), state.VerifiedPark);
+            Text(circuit, 26, 65, 702, 67, selected.Name, 51, Ink, true, TextAnchor.MiddleLeft, true);
+            CircuitTrace(circuit, 22, 137, 707, 234, true, selected);
+            Panel(circuit, 31, 382, 689, 1, Line);
+            Text(circuit, 30, 391, 266, 41, state.RouteDistance(selected.LengthMetres) + "  ·  3 sectors", 23, Ink, true);
+            Text(circuit, 301, 391, 415, 41, selected.Locality, 22, Muted, false, TextAnchor.MiddleRight);
             var timingCard = SurfaceCard(p, 947, 88, 911, 450, true);
             if (confirmFinish || confirmNew)
             {
@@ -33,65 +40,103 @@ namespace Apex.R1
             {
                 int count = state.TimedLaps.Count;
                 readings.Add(() => { if (state.TimedLaps.Count != count) RequestLayout(); });
-                if (detail == "laps") { TrackHistory(timingCard); return; }
-                bool completed = Reading(V("laps"), 0) > 0;
-                Kicker(timingCard, 32, 24, 826, result ? "SESSION RESULTS" : "CURRENT LAP");
-                Live(timingCard, 26, 68, 844, 102, () => result ? completed ? V("best") : "No completed laps" : V("lap"),
-                    result && !completed ? 58 : 89, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(timingCard, 33, 175, 840, 39, result ? completed ? "Best lap" : "Cross the timing line to record a lap." : "Lap " + (count + 1).ToString("00"), 24, Muted);
-                Panel(timingCard, 32, 234, 839, 1, Line);
-                void ReadingPair(int x, string label, System.Func<string> value)
+                if (detail == "laps" && state.VerifiedPark) { TrackHistory(timingCard); return; }
+                bool completed = count > 0;
+                Kicker(timingCard, 32, 21, 494, result ? "SESSION RESULTS" : "LIVE TIMING");
+                Live(timingCard, 25, 64, 652, 92, () => result ? completed ? V("best") : "No complete lap" : V("lap"),
+                    result && !completed ? 54 : 86, Ink, true, TextAnchor.MiddleLeft, true);
+                string status = result ? completed ? "Best completed lap" : "Waiting for a complete lap" : "Lap " + (count + 1).ToString("00");
+                Text(timingCard, 33, 157, 800, 36, status, 25, Muted);
+                if (result && state.TimingStopReason.Length > 0)
+                    Text(timingCard, 32, 200, 835, 43, state.TimingStopReason + "  ·  Incomplete lap discarded", 25, Amber);
+                else
+                    Live(timingCard, 32, 198, 836, 44, () => result && !completed ? "No reference recorded" : state.TimingReferenceText, 28, Track, true);
+                Panel(timingCard, 32, 251, 840, 1, Line);
+                for (int i = 0; i < 3; i++)
                 {
-                    Text(timingCard, x, 241, 237, 35, label, 20, Muted);
-                    Live(timingCard, x, 277, 254, 47, value, 32, Ink, true, TextAnchor.MiddleLeft, true);
+                    int sector = i;
+                    float left = 33 + i * 284;
+                    Live(timingCard, left, 256, 261, 31, () => state.SectorCaption(sector), 18, Muted, true);
+                    Live(timingCard, left, 281, 265, 48, () => state.SectorResult(sector), 31, Ink, true, TextAnchor.MiddleLeft, true);
                 }
-                ReadingPair(33, "Completed", () => V("laps"));
-                ReadingPair(318, "Last lap", () => V("last"));
-                ReadingPair(602, result ? "Last vs. prior best" : "Best lap", () => result ? V("delta") : V("best"));
                 if (timing)
                 {
-                    Key(timingCard, 31, 346, 401, 73, "Track lap times", "Lap times", "list", Control.Soft, OpenLapHistory, count > 0);
-                    Key(timingCard, 449, 346, 427, 73, "Finish session", "Finish session", null, Control.Soft);
+                    Key(timingCard, 31, 346, 401, 73, "Track lap times", "Lap history in Park", "list", Control.Soft, OpenLapHistory,
+                        count > 0 && state.VerifiedPark);
+                    Key(timingCard, 449, 346, 427, 73, "Finish session", "Finish session", "flag", Control.Soft);
                 }
                 else
                 {
-                    if (count > 0)
-                        Key(timingCard, 614, 11, 260, 61, "Track lap times", "Lap times", "list", Control.Ghost, OpenLapHistory);
-                    Key(timingCard, 31, 346, 401, 73, "New session", "New session", "timer", Control.Soft, null, F("park") && F("core"));
-                    Key(timingCard, 449, 346, 427, 73, "Return to Road", "Return to Road", "vehicle", Control.Primary, null, F("park") && F("core"));
-                    if (!F("park")) Text(circuit, 29, 403, 689, 35, "Park to change session or drive mode.", 21, Muted);
+                    Key(timingCard, 627, 19, 249, 62, "Track lap times", "Lap history", "list", Control.Ghost, OpenLapHistory,
+                        count > 0 && state.VerifiedPark);
+                    Key(timingCard, 31, 346, 401, 73, "New session", "New session", "timer", Control.Soft, null, state.VerifiedPark);
+                    Key(timingCard, 449, 346, 427, 73, "Return to Road", "Return to Road", "vehicle", Control.Primary, null, state.VerifiedPark);
                 }
                 return;
             }
             bool track = F("trackMode"), ready = state.CanPrepareTiming;
-            Kicker(timingCard, 32, 26, 825, armed ? "TIMING ARMED" : "SESSION SETUP");
-            Text(timingCard, 26, 78, 843, 85, armed ? "Ready at the line" : "Lap timing", 63, Ink, true, TextAnchor.MiddleLeft, true);
             if (armed)
             {
-                Live(timingCard, 32, 177, 834, 62, () => (state.LiveDrive ?
-                    System.Math.Max(0, System.Math.Ceiling(CockpitState.StartLineMetres - state.RunMetres)) : CockpitState.StartLineMetres)
-                    + " m to the start line", 36, Ink, true);
-                Text(timingCard, 32, 244, 835, 56, "Timing starts automatically at the gate.", 26, Muted);
+                Kicker(timingCard, 32, 26, 825, "TIMING ARMED");
+                Text(timingCard, 26, 78, 843, 85, "Ready at the line", 63, Ink, true, TextAnchor.MiddleLeft, true);
+                Live(timingCard, 32, 177, 834, 62, () => state.NavigationDistance(state.LiveDrive ?
+                    System.Math.Max(0, CockpitState.StartLineMetres - state.RunMetres) : CockpitState.StartLineMetres)
+                    + " to the start line", 36, Ink, true);
+                Text(timingCard, 32, 244, 835, 56, "Cross the line to start your first timed lap.", 26, Muted);
                 Key(timingCard, 31, 346, 413, 73, "Disarm", "Disarm timing", "timer", Control.Soft);
                 return;
             }
-            string condition = F("redFault") ? "Resolve the engine warning before timing" : !F("core") ? "Waiting for vehicle data" : !state.VerifiedPark ? "Park to set up lap timing"
-                : !F("engine") ? "Start the engine to arm timing" : !state.PositionAvailable ? "Waiting for a GPS position fix" : track && F("guide") ? "Road guidance stays active until you arm timing"
-                : !track ? "Select Track mode to arm timing" : "Ready to arm the timing line";
-            Text(timingCard, 32, 179, 834, 65, condition, 32, ready ? Ink : Muted, ready);
-            Panel(timingCard, 32, 268, 839, 1, Line);
-            Text(timingCard, 33, 279, 804, 41, track ? "Track mode" : "Road mode", 23, track ? Track : Road, true);
-            if (!track)
+            Kicker(timingCard, 32, 26, 825, "TRACK SETUP");
+            var nearby = state.NearbyCircuit;
+            string title = !state.PositionAvailable ? "Waiting for GPS" : nearby == null ? "No circuit nearby" :
+                state.AtSelectedCircuit ? "At the circuit" : "Another circuit nearby";
+            Text(timingCard, 26, 74, 855, 88, title, 60, Ink, true, TextAnchor.MiddleLeft, true);
+            string condition = !state.PositionAvailable ? "Waiting for a GPS position fix" : !F("core") ? "Waiting for vehicle data" :
+                F("redFault") ? "Resolve the engine warning before timing" : !state.VerifiedPark ? "Park to set up lap timing" :
+                nearby != null && !state.AtSelectedCircuit ? "Vehicle at " + nearby.Name :
+                !state.AtSelectedCircuit ? "Timing unlocks inside the selected circuit." :
+                !F("engine") ? "Start the engine to arm timing" : !track ? "Select Track mode to arm timing" :
+                F("guide") ? "Road guidance stays active until you arm timing" : "Ready to arm the start / finish line";
+            Text(timingCard, 32, 166, 837, 62, condition, 30, ready ? Ink : Muted);
+            Panel(timingCard, 32, 249, 839, 1, Line);
+            string positionDetail = state.AtSelectedCircuit ? selected.Locality + "  ·  GPS fix" :
+                selected.RoadDestination == null ? "Road map unavailable for this circuit" :
+                F("guide") ? "Road guidance active" : "Paddock approach available on the offline map";
+            Text(timingCard, 33, 264, 835, 52, positionDetail, 24, Muted);
+            Key(timingCard, 31, 346, 405, 73, "Arm timing", "Arm timing", "timer", ready ? Control.Primary : Control.Soft, null, ready);
+            if (state.AtSelectedCircuit && (!track || !F("engine")))
+                Key(timingCard, 449, 346, 427, 73, !F("engine") ? "Home" : "Drive preset", !F("engine") ? "Engine controls" : "Choose drive mode",
+                    !F("engine") ? "power" : "settings", Control.Soft, null, state.VerifiedPark);
+            else if (F("guide"))
+                Key(timingCard, 449, 346, 427, 73, "Navigation", "View active route", "nav", Control.Soft);
+            else if (!state.AtSelectedCircuit && selected.RoadDestination != null)
+                Key(timingCard, 449, 346, 427, 73, "Route to circuit", "Plan route to circuit", "nav", Control.Primary, null, state.VerifiedPark && state.PositionAvailable);
+            else if (nearby != null && !state.AtSelectedCircuit)
+                Key(timingCard, 449, 346, 427, 73, "Use nearby circuit", "Use nearby circuit", "locate", Control.Soft,
+                    () => { dispatch("Select circuit " + nearby.Id); RequestLayout(); }, state.VerifiedPark);
+
+        }
+
+        void CircuitAtlas(VisualElement p)
+        {
+            Text(p, 185, 83, 1080, 74, "Saved circuits", 57, Ink, true, TextAnchor.MiddleLeft, true);
+            Key(p, 1574, 87, 281, 65, "Close circuits", "Session setup", "back", Control.Ghost, () => OpenDetail(""));
+            for (int i = 0; i < CircuitDirectory.Saved.Count; i++)
             {
-                Key(timingCard, 31, 346, 403, 73, "Drive preset", "Choose drive mode", "settings", Control.Primary, null, state.VerifiedPark);
-                Key(timingCard, 449, 346, 423, 73, "Arm timing", "Arm timing", "timer", Control.Soft, null, false);
-            }
-            else
-            {
-                Key(timingCard, 31, 346, 403, 73, "Arm timing", "Arm timing", "timer", Control.Primary, null, ready);
-                string action = F("guide") ? "Navigation" : !F("engine") ? "Home" : "Drive preset";
-                string label = F("guide") ? "Open route" : !F("engine") ? "Engine controls" : "Drive mode";
-                Key(timingCard, 449, 346, 423, 73, action, label, F("guide") ? "nav" : !F("engine") ? "power" : "settings", Control.Soft);
+                var item = CircuitDirectory.Saved[i];
+                var card = SurfaceCard(p, 178 + i * 850, 173, 828, 358, item == state.SelectedCircuit);
+                Kicker(card, 27, 23, 505, item.Locality.ToUpperInvariant());
+                Text(card, 24, 67, 772, 68, item.Name, 46, Ink, true, TextAnchor.MiddleLeft, true);
+                CircuitTrace(card, 317, 153, 456, 119, false, item);
+                Text(card, 30, 158, 281, 48, state.RouteDistance(item.LengthMetres), 37, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(card, 30, 213, 273, 43, item == state.NearbyCircuit ? "At this circuit" :
+                    item.RoadDestination == null ? "Road map unavailable" : "Paddock route available", 22, Muted);
+                Panel(card, 28, 277, 770, 1, Line);
+                Key(card, 20, 284, 770, 60, "Select circuit " + item.Id,
+                    item == state.SelectedCircuit ? "Return to selected circuit" : "Select circuit", "right", Control.Ghost, () => {
+                        dispatch("Select circuit " + item.Id);
+                        OpenDetail("");
+                    });
             }
         }
 
@@ -118,7 +163,7 @@ namespace Apex.R1
                 bool best = time == V("best");
                 Text(card, 32, top, 233, 58, "Lap " + (index + 1).ToString("00"), 27, Muted);
                 Text(card, 302, top, 277, 58, time, 35, Ink, true, TextAnchor.MiddleLeft, true);
-                if (best) Text(card, 632, top, 226, 58, "Best lap", 23, Track, true, TextAnchor.MiddleRight);
+                Text(card, 578, top, 273, 58, state.LapComparison(index), 23, best ? Track : Muted, true, TextAnchor.MiddleRight);
                 Panel(card, 32, top + 63, 838, 1, Line);
             }
             if (pages > 1)

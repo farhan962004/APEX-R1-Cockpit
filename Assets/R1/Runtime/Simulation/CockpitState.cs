@@ -46,13 +46,19 @@ namespace Apex.R1
         internal bool PositionAvailable => Flag("nav") && !Flag("gpsLost");
         public bool VerifiedPark => Flag("core") && Flag("park") && Get("gear") == "P" &&
             Get("speed") == "0" && !Flag("moving");
+        bool fitRequested;
+        internal bool CanCheckDisplayFit => Scene == "demo" && VerifiedPark && !Starting &&
+            !Flag("redFault") && !Flag("caution") && !Flag("alerts");
+        internal bool DisplayFitOpen => fitRequested && CanCheckDisplayFit;
+        internal void SetDisplayFit(bool open) => fitRequested = open && CanCheckDisplayFit;
         public bool ShowRoadGuidance => Flag("guide") && Flag("driverNav");
-        internal bool CanPrepareTiming => VerifiedPark && PositionAvailable && Flag("engine") && !Flag("redFault") &&
+        internal bool CanPrepareTiming => VerifiedPark && AtSelectedCircuit && Flag("engine") && !Flag("redFault") &&
             Flag("trackMode") && Get("session") == "Idle";
         internal bool RouteToTimingConfirmation => Scene == "endRoute" && guidanceBeforeConfirmation == "track";
         internal float PlaybackPosition { get; set; }
         internal float PlaybackSeconds, ClipSeconds;
-        public CockpitView View(string key) => views[key];
+        // Native-only cabin pages share the utility screen's global rail and dock actions.
+        public CockpitView View(string key) => views[key == "cabinLighting" ? "weather" : key];
         public string Get(string key) => key != null && fields.TryGetValue(key, out var value) ? value : "";
         public bool Flag(string key) => Get(key) == "true";
         public void Set(string key, string value)
@@ -84,7 +90,10 @@ namespace Apex.R1
             if (metres <= 0) return;
             AddTripDistance(metres);
             if (Flag("guide") && PositionAvailable && Get("gearLabel") == "DRIVE")
+            {
                 RouteMetres = Math.Min(Destination.Metres, RouteMetres + metres);
+                LocateOnRoadRoute();
+            }
         }
 
         void AddTripDistance(double metres)
@@ -115,11 +124,15 @@ namespace Apex.R1
             fields.Clear();
             foreach (var field in document.defaults) Set(field.key, field.value);
             ResetConditions();
+            ResetCabinLighting();
             Set("homeStartup","Overview");
             Scene = "startup";
             driverViewBeforeHandoff = null;
             guidanceBeforeConfirmation = null;
             odometer = 12480; TripMetres = MapMetres = RouteMetres = lapSeconds = 0; completedLaps.Clear();ResetTimingLine();
+            positionCircuit = null;
+            SelectedCircuit = CircuitDirectory.Apex;
+            ClearTimingMeasurements();
             LastValidFixUtc = null;
             SamplePosition();
             Refresh();
@@ -134,7 +147,7 @@ namespace Apex.R1
             }
             if (Scene == "track" && name == "Arm timing")
             {
-                if (!CanPrepareTiming) { Scene = Flag("redFault") ? "alerts" : !PositionAvailable ? "track" : "trackGate"; return; }
+                if (!CanPrepareTiming) { Scene = Flag("redFault") ? "alerts" : !AtSelectedCircuit ? "track" : "trackGate"; return; }
                 if (Flag("guide")) { guidanceBeforeConfirmation = "track"; Scene = "endRoute"; return; }
             }
             if (Scene == "endRoute" && RouteToTimingConfirmation && name == "End route" && !CanPrepareTiming)
@@ -143,7 +156,9 @@ namespace Apex.R1
                 Scene = Flag("redFault") ? "alerts" : "track";
                 return;
             }
+            if (CabinLightCommand(name)) return;
             if (Scene == "roadBench" && TryConditionsFixture(name)) return;
+            if (Scene == "apps" && name == "Warnings") { Scene = "alerts"; return; }
             if (Scene == "home" && name == "Home trip summary")
             {
                 Scene = VerifiedPark ? "tripReport" : "parkOnly";
@@ -158,6 +173,11 @@ namespace Apex.R1
             }
             if(name=="Choose drive preset"){Scene="preset";Refresh();return;}
             if(name=="Open driver profile"){Scene=VerifiedPark?"profile":"parkOnly";Refresh();return;}
+            if (Scene=="climate" && name.StartsWith("Cabin target ",StringComparison.Ordinal) &&
+                int.TryParse(name.Substring(12),out int targetCelsius) && targetCelsius>=16 && targetCelsius<=28)
+            {
+                Set("cabin",targetCelsius.ToString(Invariant)); Refresh(); return;
+            }
             if(Scene=="climate" && (name=="Seat Off"||name=="Seat Low"||name=="Seat High")){
                 Set("seatHeat",name.Substring(5));Refresh();return;
             }
@@ -183,6 +203,7 @@ namespace Apex.R1
             { Scene = "parkOnly"; return; }
             if ((name is "Start route" or "Drive · 60 km/h") && !PositionAvailable)
             { Scene = "gps"; return; }
+            if (name == "Start route" && !OnMappedRoadNetwork) return;
             if(name=="Engine control" && !Flag("engine") && VerifiedPark){
                 if(!Starting&&!Flag("redFault")){ ignitionRemaining=.6; ignitionCommand=hit.command; }
                 return;
@@ -311,12 +332,15 @@ namespace Apex.R1
         public static string TimeText(double t) => ((int)(t/60)).ToString("00")+":"+((int)t%60).ToString("00")+"."+((int)(t*100)%100).ToString("00");
         public void Refresh()
         {
+            if (!CanCheckDisplayFit) fitRequested = false;
             if (!VerifiedPark)
             {
                 Flag("lampTest",false);
                 if (Scene == "stop") Scene = "home";
                 else if (ParkedSetup(Scene)) Scene = "parkOnly";
             }
+            SyncLightingProfile();
+            RefreshTimingValidity();
             if (RouteToTimingConfirmation && !CanPrepareTiming)
             {
                 guidanceBeforeConfirmation = null;
@@ -359,7 +383,8 @@ namespace Apex.R1
             Flag("trackInstrument",Flag("trackMode")&&(session=="Timing"||session=="Finished"||session=="Armed"));
             Set("trackLabel",session=="Timing"?"CURRENT LAP":session=="Finished"?"BEST COMPLETED LAP":"START / FINISH");
             Set("trackReading",session=="Timing"?Get("lap"):session=="Finished"?Get("best"):"Armed");
-            Set("trackSub",session=="Timing"?"Lap "+(Number("laps")+1).ToString("00"):session=="Finished"?Get("sessionReport"):"Waiting for the line");
+            Set("trackSub",session=="Timing"?"Lap "+(Number("laps")+1).ToString("00")+"  ·  S"+(CurrentSector+1):
+                session=="Finished"?Get("sessionReport"):"Waiting for the line");
             Set("tempDisplay",Flag("cabinF")?Math.Round(Number("cabin")*9.0/5+32).ToString(Invariant)+"°F":Get("cabin")+"°C");
             Set("routeDistance",RouteDistance(Destination.Metres));
         }
