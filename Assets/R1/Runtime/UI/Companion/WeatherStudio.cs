@@ -5,38 +5,39 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
-        bool IsRain => V("weather").IndexOf("rain", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        bool IsRain => state.WeatherFresh && state.Raining;
 
-        void WeatherSky(VisualElement host, float x, float y, float width, float height, bool rain)
+        void Weather(VisualElement parent)
         {
-            string artwork = rain ? "Studio/grounds-rain" : "Studio/grounds-clear";
-            Picture(host, x, y, width, height, artwork, Color.white, ScaleMode.ScaleAndCrop);
-        }
+            ServiceHeading(parent, "Local conditions");
+            var station = SurfaceCard(parent, ServiceX, ServiceTop, 973, ServiceHeight, true);
+            bool fresh = state.WeatherFresh;
+            Color accent = fresh ? (state.Raining ? Aqua : Road) : Amber;
+            TileLabel(station, 30, 23, 880, "Test grounds weather station", "locate", accent);
+            var badge = Panel(station, 32, 99, 92, 92, A(accent, .09f), 14);
+            Glyph(badge, 19, 19, 54, fresh ? (state.Raining ? "rain" : "light") : "signal", accent);
+            Text(station, 148, 83, 518, 108, state.SkyText, fresh ? 71 : 50, Ink, true, TextAnchor.MiddleLeft, true);
+            Text(station, 658, 81, 271, 110, state.AmbientText, 80, Ink, true, TextAnchor.MiddleRight, true);
+            Text(station, 666, 185, 257, 35, "Outside air", 23, Muted, false, TextAnchor.MiddleRight);
+            Panel(station, 30, 250, 908, 1, Line);
+            string observation = !state.HasWeatherObservation ? "No observation received" :
+                fresh ? "Observed at " + state.WeatherTime :
+                "Last reading  " + state.LastAmbientText + "  ·  " + state.WeatherTime;
+            Text(station, 31, 268, 901, 47, observation, 27, fresh ? Muted : Amber, true);
+            Text(station, 32, 319, 900, 30, "Local station simulation", 20, Muted);
 
-        void Weather(VisualElement p)
-        {
-            bool rain = IsRain;
-            var landscape = SurfaceCard(p, 178, 89, 1050, 448);
-            landscape.style.overflow = Overflow.Hidden;
-            WeatherSky(landscape, 2, 2, 1046, 300, rain);
-            var caption = Panel(landscape, 2, 298, 1046, 147, C("#162123"));
-            Panel(caption, 0, 0, 1046, 2, rain ? Aqua : Road);
-            Glyph(caption, 29, 34, 51, rain ? "rain" : "light", rain ? Aqua : Road);
-            Text(caption, 103, 10, 563, 52, "APEX test grounds", 28, Muted);
-            Text(caption, 99, 55, 590, 75, rain ? "Rain" : "Clear skies", 63, Ink, true, TextAnchor.MiddleLeft, true);
-            Text(caption, 740, 16, 268, 108, rain ? "12°C" : "18°C", 85, Ink, true, TextAnchor.MiddleRight, true);
-
-            var cabin = SurfaceCard(p, 1246, 89, 612, 448, true);
-            Kicker(cabin, 31, 25, 550, "LOCAL CONDITIONS");
-            Text(cabin, 27, 78, 553, 73, rain ? "Wet pavement" : "Dry pavement", 53, Ink, true, TextAnchor.MiddleLeft, true);
-            Text(cabin, 32, 161, 547, 46, "Simulated circuit conditions", 26, Muted);
-            Panel(cabin, 30, 233, 549, 1, Line);
-            Text(cabin, 32, 251, 289, 47, "Cabin temperature", 24, Muted);
-            Live(cabin, 327, 242, 251, 63, () => V("tempDisplay"), 38, Ink, true, TextAnchor.MiddleRight, true);
-            Key(cabin, 30, 335, 275, 75, "Open climate", "Open climate", "climate", Control.Soft);
-            Key(cabin, 317, 335, 264, 75, "Weather defrost", F("defrost") ? "Turn off MAX" : "Front MAX defrost",
-                F("defrost") ? "check" : null, F("defrost") ? Control.Selected : Control.Ghost,
-                () => dispatch("Dock · Toggle front max defrost"));
+            var surface = SurfaceCard(parent, 1209, ServiceTop, 644, ServiceHeight);
+            TileLabel(surface, 29, 23, 585, "Circuit surface", "track", Track);
+            string report = state.SurfaceReportFresh ? "Wet on Ridge Road" :
+                state.HasSurfaceReport ? "Report out of date" : "No surface report";
+            Text(surface, 26, 85, 593, 90, report, 49, Ink, true, TextAnchor.MiddleLeft, true);
+            string location = state.SurfaceReportFresh ? "Reported by the simulated track marshal." :
+                state.HasSurfaceReport ? "Last reported wet on Ridge Road." :
+                "The marshal has not reported a surface condition.";
+            ServiceNote(surface, 30, 181, 576, 70, location);
+            Panel(surface, 30, 274, 583, 1, Line);
+            Text(surface, 30, 289, 580, 47, state.HasSurfaceReport ? "Reported at " + state.SurfaceTime : "APEX Test Circuit",
+                25, Muted, true);
         }
     }
 }

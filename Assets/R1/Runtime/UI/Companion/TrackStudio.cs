@@ -63,7 +63,7 @@ namespace Apex.R1
                 }
                 return;
             }
-            bool track = F("trackMode"), ready = track && F("engine") && F("park") && F("core") && !F("guide") && !F("redFault");
+            bool track = F("trackMode"), ready = state.CanPrepareTiming;
             Kicker(timingCard, 32, 26, 825, armed ? "TIMING ARMED" : "SESSION SETUP");
             Text(timingCard, 26, 78, 843, 85, armed ? "Ready at the line" : "Lap timing", 63, Ink, true, TextAnchor.MiddleLeft, true);
             if (armed)
@@ -75,15 +75,15 @@ namespace Apex.R1
                 Key(timingCard, 31, 346, 413, 73, "Disarm", "Disarm timing", "timer", Control.Soft);
                 return;
             }
-            string condition = F("redFault") ? "Resolve the engine warning before timing" : !F("core") ? "Waiting for vehicle data" : !F("park") ? "Park to set up lap timing"
-                : !F("engine") ? "Start the engine to arm timing" : F("guide") ? "End route guidance to arm timing"
+            string condition = F("redFault") ? "Resolve the engine warning before timing" : !F("core") ? "Waiting for vehicle data" : !state.VerifiedPark ? "Park to set up lap timing"
+                : !F("engine") ? "Start the engine to arm timing" : !state.PositionAvailable ? "Waiting for a GPS position fix" : track && F("guide") ? "Road guidance stays active until you arm timing"
                 : !track ? "Select Track mode to arm timing" : "Ready to arm the timing line";
             Text(timingCard, 32, 179, 834, 65, condition, 32, ready ? Ink : Muted, ready);
             Panel(timingCard, 32, 268, 839, 1, Line);
             Text(timingCard, 33, 279, 804, 41, track ? "Track mode" : "Road mode", 23, track ? Track : Road, true);
             if (!track)
             {
-                Key(timingCard, 31, 346, 403, 73, "Drive preset", "Choose drive mode", "settings", Control.Primary, null, F("park") && F("core"));
+                Key(timingCard, 31, 346, 403, 73, "Drive preset", "Choose drive mode", "settings", Control.Primary, null, state.VerifiedPark);
                 Key(timingCard, 449, 346, 423, 73, "Arm timing", "Arm timing", "timer", Control.Soft, null, false);
             }
             else
@@ -136,7 +136,7 @@ namespace Apex.R1
             void Mode(float x, bool track)
             {
                 bool current = F("trackMode") == track;
-                bool available = F("park") && F("core");
+                bool available = state.VerifiedPark;
                 bool timerActive = !track && In(V("session"),"Armed","Timing");
                 var panel = SurfaceCard(p, x, 171, 833, 364, current);
                 panel.style.overflow = Overflow.Hidden;

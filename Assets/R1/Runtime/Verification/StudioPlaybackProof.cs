@@ -143,7 +143,12 @@ namespace Apex.R1
             Tap("Cockpit back");
             Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,
                 "One Back returns from the music shortcut to its widget page");
-            Tap("Widget Climate");Check(model.Scene=="climate","Home cabin tile opens full Climate");
+            Tap("Widget Climate");Check(model.Scene=="climate" && player.Cabin.Root.Q<Button>("Warmer")!=null,"Home cabin tile opens Climate comfort");
+            PathThrough("Air settings","Open apps","Climate");
+            Check(player.Cabin.Root.Q<Button>("Warmer")!=null,"An explicit app visit reopens Comfort after a prior Airflow visit");
+            Tap("Cockpit back");Check(model.Scene=="apps","Back returns to the launcher that opened Climate");
+            PathThrough("Climate","Air settings","Home","Home page Cabin","Widget Climate");
+            Check(player.Cabin.Root.Q<Button>("Warmer")!=null,"An explicit Home visit reopens Comfort");
             Tap("Cockpit back");Check(model.Scene=="home","Climate returns to the cabin tile");
             Tap("Home page Overview");Tap("Dock · Open media");
             PathThrough("APEX Sessions","Night Vector","Next");
@@ -275,6 +280,46 @@ namespace Apex.R1
             Check(Visible("Driver now playing"), "Clearing the fault restores the playing session");
         }
 
+        IEnumerator CallPlaybackJourney()
+        {
+            var model=player.State;
+            PathThrough("Settings","System information","Demo controls","Reset simulation","Reset",
+                "Open apps","Phone","Manage devices","Pair new device","R1 demo phone","Codes match");
+            PathThrough("Dock · Open media","APEX Sessions","Coastline","Repeat recording");
+            player.SeekLocalRecording(.25f);
+            yield return new WaitForSecondsRealtime(.2f);
+            PathThrough("APEX Sessions","Open apps","Phone","Call circuit desk");
+            yield return new WaitForSecondsRealtime(.18f);
+            float pausedAt=model.PlaybackSeconds;
+            Check(model.Flag("wasPlaying")&&!model.Flag("playing")&&pausedAt>0,"Call holds the interrupted recording's playhead");
+
+            PathThrough("Open apps","Media");
+            Check(model.Scene=="call","Audio in Apps returns to the active call");
+            Tap("Cockpit back");
+            Check(model.Scene=="apps","Back returns to Apps after opening the call from its Audio tile");
+            Tap("Cockpit back");
+            Check(model.Scene!="collection" && model.Scene!="media","History keeps interrupted audio behind the call");
+            PathThrough("Home","Dock · Open media");
+            Check(model.Scene=="call" && player.Cabin.Root.Q<Button>("Dock · ›")==null,"The audio rail opens the active call without skip transport");
+            PathThrough("Settings","Wireless devices","Manage phone");
+            Check(!player.Cabin.Root.Q<Button>("Use for audio").enabledInHierarchy,"An active hands-free call owns the Bluetooth audio route");
+            Tap("Dock · Play or pause");
+            Check(model.Scene=="call","The dock returns to Call from device settings");
+            foreach(string action in new[]{"Next","Dock · ›","Repeat recording","Play next recording","Afterglow","104.3 FM"})model.Press(action);
+            yield return new WaitForSecondsRealtime(.25f);
+            Check(model.Get("source")=="Library" && model.Get("song")=="Coastline" && model.Flag("repeatOne") &&
+                !model.Flag("playing") && Mathf.Abs(model.PlaybackSeconds-pausedAt)<.1f,"Call keeps source, queue policy and real playback position");
+            Tap("End call");
+            yield return new WaitForSecondsRealtime(.35f);
+            Check(model.Flag("playing") && model.Get("song")=="Coastline" && model.PlaybackSeconds>pausedAt,
+                "Hanging up resumes the original clip from its interrupted position");
+            PathThrough("Dock · Play or pause","Call circuit desk","End call");
+            Check(!model.Flag("playing"),"Ending a call preserves music that was already paused");
+            PathThrough("Call circuit desk","Settings","Wireless devices","Manage phone","Connect / disconnect");
+            Check(!model.Flag("phone") && !model.Flag("callActive") && !model.Flag("playing"),
+                "Disconnecting the phone ends the call and leaves the cabin quiet");
+        }
+
         IEnumerator SavedProfile(bool save)
         {
             if(save){
@@ -295,7 +340,7 @@ namespace Apex.R1
             if(flow!=null){
                 player.FilmClock=true;
                 IEnumerator selected=flow.Substring(9) switch {
-                    "audio"=>AudioJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
+                    "audio"=>AudioJourney(),"calls"=>CallPlaybackJourney(),"conditions"=>ConditionsJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
                     "profile-save"=>SavedProfile(true),"profile-load"=>SavedProfile(false),
                     _=>throw new ArgumentException("Unknown cockpit flow "+flow)
                 };
@@ -375,7 +420,7 @@ namespace Apex.R1
             yield return new WaitForEndOfFrame();Shot(1,"17 Stopped");
             var touch=TouchJourney();
             while(touch.MoveNext())yield return touch.Current;
-            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),ParkingJourney()})
+            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),ParkingJourney(),CallPlaybackJourney(),ConditionsJourney()})
                 while(journey.MoveNext())yield return journey.Current;
             player.FilmClock=false;small.Release();Destroy(small);
         }

@@ -21,11 +21,32 @@ namespace Apex.R1
             float deadline = Time.realtimeSinceStartup + 5;
             while (model.Starting && Time.realtimeSinceStartup < deadline) yield return null;
             Check(model.Flag("engine"), "Track rehearsal starts the engine");
-            PathThrough("Drive modes", "Apply Track");
+            PathThrough("Navigation", "Start route", "Drive modes", "Apply Track");
             yield return new WaitForEndOfFrame();
             Check(model.Scene == "track" && model.Flag("trackMode"), "Closed-course setup");
+            Check(model.ShowRoadGuidance && model.Get("session") == "Idle", "The Track preset keeps the road maneuver until timing is armed");
             Shot(1, "40 Track paddock");
+            Tap("Arm timing");
+            model.Operate("GPS unavailable"); model.Press("End route"); model.Press("Arm timing");
+            player.Cabin.Refresh();
+            Check(model.Scene == "track" && model.Flag("guide") && model.Get("session") == "Idle" &&
+                !player.Cabin.Root.Q<Button>("Arm timing").enabledInHierarchy &&
+                player.Cabin.Root.Query<Label>().ToList().Exists(label => label.text == "Waiting for a GPS position fix"),
+                "GPS loss revokes the pending handoff and blocks direct arming with a recovery reason");
+            model.Operate("Restore GPS"); player.Cabin.Refresh();
+            PathThrough("Arm timing", "Keep route");
+            Check(model.Scene == "track" && model.ShowRoadGuidance, "Cancelling the timing handoff preserves navigation");
+            Tap("Arm timing");
+            Check(model.RouteToTimingConfirmation && model.Operate("Drive"), "The handoff is pending in Park");
+            Check(!model.RouteToTimingConfirmation && model.Flag("guide") && model.Get("session") == "Idle",
+                "Selecting Drive cancels the pending handoff without ending the route");
+            Check(model.Operate("Park"), "Return to verified Park at zero");
+            player.Cabin.Refresh();
+            yield return new WaitForEndOfFrame();
             ActivateAtCentre("Arm timing");
+            Tap("End route");
+            Check(model.Scene == "trackArmed" && !model.Flag("guide") && !model.ShowRoadGuidance,
+                "One confirmation ends road guidance and arms the timing line");
             Tap("Simulation strip");
             yield return new WaitForEndOfFrame();
             ActivateAtCentre("Sim Drive");

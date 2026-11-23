@@ -34,15 +34,71 @@ namespace Apex.R1
         public float IgnitionProgress => (float)(1 - ignitionRemaining / .6);
         private string driverViewBeforeHandoff;
         private string guidanceBeforeConfirmation;
+        private string taskBeforeReverse;
+        private bool startNewTripOnIgnition;
         public string Scene { get; private set; }
         public double RouteMetres { get; private set; }
+        public double TripMetres { get; private set; }
+        internal double? PreviousDriveMetres { get; private set; }
+        public double MapMetres { get; private set; }
+        internal DateTime? LastValidFixUtc { get; private set; }
+        internal string LastFixTime => ObservationTime(LastValidFixUtc);
+        internal bool PositionAvailable => Flag("nav") && !Flag("gpsLost");
+        public bool VerifiedPark => Flag("core") && Flag("park") && Get("gear") == "P" &&
+            Get("speed") == "0" && !Flag("moving");
+        public bool ShowRoadGuidance => Flag("guide") && Flag("driverNav");
+        internal bool CanPrepareTiming => VerifiedPark && PositionAvailable && Flag("engine") && !Flag("redFault") &&
+            Flag("trackMode") && Get("session") == "Idle";
+        internal bool RouteToTimingConfirmation => Scene == "endRoute" && guidanceBeforeConfirmation == "track";
         internal float PlaybackPosition { get; set; }
         internal float PlaybackSeconds, ClipSeconds;
         public CockpitView View(string key) => views[key];
         public string Get(string key) => key != null && fields.TryGetValue(key, out var value) ? value : "";
         public bool Flag(string key) => Get(key) == "true";
-        public void Set(string key, string value) => fields[key] = value;
+        public void Set(string key, string value)
+        {
+            if (key == "engine" && value == "true" && !Flag("engine") && startNewTripOnIgnition)
+            {
+                TripMetres = 0;
+                startNewTripOnIgnition = false;
+            }
+            fields[key] = value;
+            if (key == "weather") RecordWeatherSample(value);
+        }
         private void Flag(string key, bool value) => Set(key, value ? "true" : "false");
+        public bool IsTelltaleLit(string key)
+        {
+            if (Flag(key)) return true;
+            bool check = Flag("lampTest");
+            return key switch {
+                // This V8 simulator proves these five warning lamps during ignition.
+                "abs" or "airbag" or "battery" or "oil" or "mil" => check || Starting,
+                "left" or "right" or "high" or "parkLamp" or "belt" or "brake" or "esc" or
+                "passenger" or "tpms" or "door" or "hot" or "lowFuel" => check,
+                _ => false
+            };
+        }
+
+        void RecordTravel(double metres)
+        {
+            if (metres <= 0) return;
+            AddTripDistance(metres);
+            if (Flag("guide") && PositionAvailable && Get("gearLabel") == "DRIVE")
+                RouteMetres = Math.Min(Destination.Metres, RouteMetres + metres);
+        }
+
+        void AddTripDistance(double metres)
+        {
+            TripMetres += metres;
+            odometer += metres / 1000;
+        }
+
+        void SamplePosition()
+        {
+            if (!PositionAvailable) return;
+            if (Flag("guide") || Flag("arrived")) MapMetres = RouteMetres;
+            LastValidFixUtc = DateTime.UtcNow;
+        }
         private int Number(string key) => int.TryParse(Get(key), out var n) ? n : 0;
         public CockpitState(CockpitDocument doc)
         {
@@ -53,15 +109,19 @@ namespace Apex.R1
         public void Reset()
         {
             ExitDrive();ResetParking(true);returnPages.Clear();ResetServiceIntent();
+            PreviousDriveMetres = null; startNewTripOnIgnition = false; taskBeforeReverse = null;
             ignitionRemaining=ignitionCatch=0;
             FuelPercent=65;RunMetres=0;Destination=GroundsStop.Places[0];lastCompletedStop=null;
             fields.Clear();
             foreach (var field in document.defaults) Set(field.key, field.value);
+            ResetConditions();
             Set("homeStartup","Overview");
             Scene = "startup";
             driverViewBeforeHandoff = null;
             guidanceBeforeConfirmation = null;
-            odometer = 12480; RouteMetres = lapSeconds = 0; completedLaps.Clear();ResetTimingLine();
+            odometer = 12480; TripMetres = MapMetres = RouteMetres = lapSeconds = 0; completedLaps.Clear();ResetTimingLine();
+            LastValidFixUtc = null;
+            SamplePosition();
             Refresh();
         }
         public void Ready() { if (Scene=="startup") Scene="home"; }
@@ -72,6 +132,24 @@ namespace Apex.R1
                 SelectHomeStartupPage(name.Substring(homeChoice.Length));
                 return;
             }
+            if (Scene == "track" && name == "Arm timing")
+            {
+                if (!CanPrepareTiming) { Scene = Flag("redFault") ? "alerts" : !PositionAvailable ? "track" : "trackGate"; return; }
+                if (Flag("guide")) { guidanceBeforeConfirmation = "track"; Scene = "endRoute"; return; }
+            }
+            if (Scene == "endRoute" && RouteToTimingConfirmation && name == "End route" && !CanPrepareTiming)
+            {
+                guidanceBeforeConfirmation = null;
+                Scene = Flag("redFault") ? "alerts" : "track";
+                return;
+            }
+            if (Scene == "roadBench" && TryConditionsFixture(name)) return;
+            if (Scene == "home" && name == "Home trip summary")
+            {
+                Scene = VerifiedPark ? "tripReport" : "parkOnly";
+                Refresh();
+                return;
+            }
             if(ParkingAction(name) || TryBrowseAudio(name) || TryCrossTimingLine(name))return;
             if(Scene=="home" && (name=="Home music library" || name=="Home FM presets" || name=="Home phone")){
                 if(name=="Home phone"){ApplyInteraction("Open apps");if(Scene=="apps")ApplyInteraction("Phone");}
@@ -79,7 +157,7 @@ namespace Apex.R1
                 return;
             }
             if(name=="Choose drive preset"){Scene="preset";Refresh();return;}
-            if(name=="Open driver profile"){Scene=Flag("park")&&Flag("core")?"profile":"parkOnly";Refresh();return;}
+            if(name=="Open driver profile"){Scene=VerifiedPark?"profile":"parkOnly";Refresh();return;}
             if(Scene=="climate" && (name=="Seat Off"||name=="Seat Low"||name=="Seat High")){
                 Set("seatHeat",name.Substring(5));Refresh();return;
             }
@@ -87,10 +165,10 @@ namespace Apex.R1
                 int.TryParse(name.Substring(10),out int level) && level>=0 && level<=5){
                 Set("fan",level.ToString(Invariant));Set("automatic","Manual");Refresh();return;
             }
-            if(name=="New destination" && Flag("arrived") && Flag("park")){
+            if(name=="New destination" && Flag("arrived") && VerifiedPark){
                 Flag("arrived",false); RouteMetres=0; Set("routeState","No route"); Scene="nav"; Refresh(); return;
             }
-            if((name=="Plan route" || name=="View completed trip") && Flag("arrived") && Flag("park") &&
+            if((name=="Plan route" || name=="View completed trip") && Flag("arrived") && VerifiedPark &&
                 (name=="View completed trip" || Get("homeAction")=="View trip")){
                 Scene="tripReport"; Refresh(); return;
             }
@@ -101,7 +179,11 @@ namespace Apex.R1
                 guidanceBeforeConfirmation=Scene; Scene="endRoute"; return;
             }
             if (hit==null) return;
-            if(name=="Engine control" && !Flag("engine") && Flag("core") && Flag("park")){
+            if ((name is "Engine control" or "Stop engine" or "Start route" or "Apply Road" or "Apply Track" or "Command test") && !VerifiedPark)
+            { Scene = "parkOnly"; return; }
+            if ((name is "Start route" or "Drive · 60 km/h") && !PositionAvailable)
+            { Scene = "gps"; return; }
+            if(name=="Engine control" && !Flag("engine") && VerifiedPark){
                 if(!Starting&&!Flag("redFault")){ ignitionRemaining=.6; ignitionCommand=hit.command; }
                 return;
             }
@@ -114,10 +196,15 @@ namespace Apex.R1
             if ((name=="R"||name=="D") && !Flag("engine")) { Scene="selectorGate"; return; }
             if (name=="Reset" && Scene=="reset") { Reset(); Ready(); return; }
             if ((name=="Use for audio"||name=="Bluetooth audio"||name=="Wireless devices") && Flag("valet")) { Scene="valetBlock"; return; }
-            if (Flag("callActive") && (name=="Phone"||name=="Dock · Open media"||name=="Dock · Play or pause"||name=="Play or pause")) { Scene="call"; return; }
             var previousDriverView = Get("driverView");
-            if (Flag("callActive") && (name=="Previous" || name=="Next" || name=="Dock · ›")) return;
             ApplyCommand(hit.command);
+            if (name == "R" && Scene == "reverse") RememberReverseTask(previousScene);
+            if (previousScene == "reverse" && name == "Select Park" && VerifiedPark) ReturnFromReverse();
+            if (previousScene == "stop" && name == "Stop engine" && !Flag("engine"))
+            {
+                if (TripMetres > 0) PreviousDriveMetres = TripMetres;
+                startNewTripOnIgnition = true;
+            }
             if (Get("source") == "Bluetooth" && (name=="Previous" || name=="Next" || name=="Dock · ›"))
                 Set("artist","R1 demo phone");
             if (previousScene != "reverse" && ParkingActive) ResetParking();
@@ -130,23 +217,31 @@ namespace Apex.R1
                 guidanceBeforeConfirmation = previousScene;
             if (previousScene == "endRoute")
             {
-                if (name == "Keep route" && (guidanceBeforeConfirmation=="follow" || guidanceBeforeConfirmation=="gps"))
-                    Scene = guidanceBeforeConfirmation;
+                bool armTiming = guidanceBeforeConfirmation == "track";
+                guidanceBeforeConfirmation = null;
+                if (name == "Keep route") Scene = armTiming ? "track" : CurrentVersionOf("nav");
                 if (name == "End route" && Scene == "nav")
                 {
                     if (driverViewBeforeHandoff != null && Get("driverView") == "Navigate")
                         Set("driverView", driverViewBeforeHandoff);
                     driverViewBeforeHandoff = null;
+                    RouteMetres = 0;
+                    if (armTiming)
+                    {
+                        Scene = "track";
+                        ApplyInteraction("Arm timing");
+                        return;
+                    }
+                    Scene = CurrentVersionOf("nav");
                 }
-                guidanceBeforeConfirmation = null;
             }
             if(name=="Navigation"&&Scene=="navActive"&&Flag("mapFollow"))Scene="follow";
             if(previousScene=="vehicleBench"&&Scene!="vehicleBench")SetPedals(false,false);
             if (name=="Start route" && Scene=="navActive") { RouteMetres=0; Set("leg","Ridge Road");
                 if(previousDriverView!="Navigate"){ driverViewBeforeHandoff=previousDriverView; Set("driverView","Navigate"); } }
-            if (name=="Drive · 60 km/h") RouteMetres=Math.Min(600, Destination.Metres);
-            if (name=="Reach destination" && Scene=="arrived") { odometer+=Math.Max(0,Destination.Metres-RouteMetres)/1000; FinishRoute(); }
-            if (name=="End route" && Scene=="nav") { Flag("gpsLost",false); Flag("nav",true); RouteMetres=0; }
+            if (name=="Drive · 60 km/h") { Set("trip",Destination.Name); StageRouteAt(600); }
+            if (name=="Reach destination" && Scene=="arrived") FinishRoute();
+            if (name == "Restore GPS") SamplePosition();
             if ((name=="Park vehicle"||name=="Select Park") && previousSession=="Timing") { Set("session","Finished");Flag("runningLap",false); }
             if (name.StartsWith("Speed ",StringComparison.Ordinal) && Flag("moving") && Get("gearLabel")=="DRIVE" && Get("transmission")=="Automatic")
             {
@@ -169,15 +264,17 @@ namespace Apex.R1
                     SpeedTarget = 60; Scene = "follow"; Refresh(); return true;
                 case PresentationStep.Arrive: return Operate("Approach");
                 case PresentationStep.Park:
+                    bool returningFromReverse = ParkingActive;
                     if (!Operate("Park")) return false;
-                    Scene = "home"; Refresh(); return true;
+                    if (!returningFromReverse) Scene = "home";
+                    Refresh(); return true;
                 default: return false;
             }
         }
         public void Advance(double seconds)
         {
             if(ignitionCatch>0 && seconds>0){
-                if(!Flag("core")||!Flag("engine")||!Flag("park")||LiveDrive)ignitionCatch=0;
+                if(!Flag("core")||!Flag("engine")||Get("gearLabel")=="DRIVE"||LiveDrive)ignitionCatch=0;
                 else{
                     ignitionCatch=Math.Max(0,ignitionCatch-seconds);
                     double t=ignitionCatch/CatchDuration;
@@ -200,36 +297,47 @@ namespace Apex.R1
                     }
                 }
             }
-            if (seconds <= 0 || Flag("pause") || !Flag("core") || !Flag("engine")) return;
+            if (seconds <= 0 || Flag("pause")) return;
+            if (!Flag("core") || !Flag("engine")) { SamplePosition(); return; }
             double distance = Flag("moving") ? Number("speed") * seconds / 3.6 : 0;
-            odometer += distance / 1000;
-            if (Flag("guide") && Flag("nav") && Get("gearLabel") == "DRIVE")
-            {
-                RouteMetres = Math.Min(Destination.Metres, RouteMetres + distance);
-                if (RouteMetres >= Destination.Metres - 3 && !Flag("moving")) FinishRoute();
-            }
+            // A static presenter sample has no powertrain ticks. Live gears record their actual displacement.
+            if (!LiveDrive && !ParkingActive) RecordTravel(distance);
+            if (Flag("guide") && PositionAvailable && Get("gearLabel") == "DRIVE" &&
+                RouteMetres >= Destination.Metres - 3 && !Flag("moving")) FinishRoute();
+            SamplePosition();
             AdvanceTimingLine(seconds);
             Refresh();
         }
         public static string TimeText(double t) => ((int)(t/60)).ToString("00")+":"+((int)t%60).ToString("00")+"."+((int)(t*100)%100).ToString("00");
         public void Refresh()
         {
-            if(ParkedSetup(Scene) && (!Flag("park") || !Flag("core")))Scene="parkOnly";
+            if (!VerifiedPark)
+            {
+                Flag("lampTest",false);
+                if (Scene == "stop") Scene = "home";
+                else if (ParkedSetup(Scene)) Scene = "parkOnly";
+            }
+            if (RouteToTimingConfirmation && !CanPrepareTiming)
+            {
+                guidanceBeforeConfirmation = null;
+                Scene = Flag("redFault") ? "alerts" : "track";
+            }
             bool critical=Flag("redFault"), guide=Flag("guide"), parked=Flag("park"), engine=Flag("engine");
             bool map=!critical && (guide || Flag("moving") || Flag("arrived"));
             Flag("homeCritical",critical);Flag("homeMap",map);Flag("homeParked",!critical&&!map);
             Flag("homeStartPriority",!engine&&Flag("core")&&!critical);Flag("homeRoutePriority",!Flag("homeStartPriority"));
-            if (guide && Flag("nav"))
+            if (guide && PositionAvailable)
             {
                 double end=RouteMetres<900?900:RouteMetres<1700?1700:2400;
                 end=Math.Min(end,Destination.Metres);
-                Set("nextTurn",(end==Destination.Metres?"Arrive in ":RouteMetres<900?"Right in ":RouteMetres<1700?"Left in ":"Arrive in ")+Math.Max(10,Math.Round((end-RouteMetres)/10)*10)+" m");
+                Set("nextTurn",(end==Destination.Metres?"Arrive in ":RouteMetres<900?"Right in ":RouteMetres<1700?"Left in ":"Arrive in ")+NavigationDistance(Math.Max(10,end-RouteMetres)));
                 Set("leg",RouteMetres<900?"Ridge Road":RouteMetres<1700?"Circuit Approach":"APEX Test Circuit");
                 Set("dRoute",RouteDistance(Math.Max(0,Destination.Metres-RouteMetres)));
             }
-            if (Flag("gpsLost")) { Set("nextTurn","Guidance paused");Set("leg","GPS unavailable");Set("dRoute","—"); }
-            Set("satelliteLocation",Math.Round(RouteMetres).ToString(Invariant));
-            Set("tripDistance",(RouteMetres/1000).ToString("0.0",Invariant)+" km");
+            if (Flag("gpsLost")) { Set("nextTurn",guide?"Guidance paused":"Position unavailable");Set("leg","GPS unavailable");Set("dRoute","—"); }
+            else if (!guide && !Flag("arrived")) { Set("nextTurn","Plan on companion");Set("leg","APEX Test Grounds");Set("dRoute","—"); }
+            Set("satelliteLocation",Math.Round(MapMetres).ToString(Invariant));
+            Set("tripDistance",RouteDistance(TripMetres));
             Set("odo",Math.Floor(odometer).ToString("N0",Invariant)+" km");
             Set("homeStage",critical?"DRIVER ACTION":Get("session")=="Timing"?"CLOSED COURSE":Flag("arrived")?"ARRIVAL":guide?"ROUTE GUIDANCE":"DEPARTURE");
             Set("homeHeadline",critical?"Stop safely":Get("session")=="Timing"?"Session in progress":Flag("arrived")?"Arrived at "+Destination.Name:guide?Destination.Name:parked?"Before you drive":"On the road");

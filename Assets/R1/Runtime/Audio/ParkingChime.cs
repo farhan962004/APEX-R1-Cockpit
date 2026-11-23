@@ -7,16 +7,27 @@ namespace Apex.R1
         AudioSource parkingChime;
         AudioClip parkingClip;
         float chimeCountdown;
+        bool previousCritical;
 
         void UpdateParkingChime(float deltaTime)
         {
-            float distance = state.ParkingActive ? state.ClosestParkingObstacle() : float.PositiveInfinity;
-            bool warning = distance <= 1.65f && state.ParkingActive && state.Flag("core") &&
-                !state.Flag("pause") && !state.Flag("redFault") && !state.ParkingChimesMuted;
+            float distance = state.ClosestParkingObstacle();
+            bool critical = state.Flag("redFault");
+            bool criticalOnset = critical && !previousCritical;
+            previousCritical = critical;
+            bool warning = state.ParkingActive && distance <= CockpitState.ParkingChimeRange &&
+                !state.Flag("pause") && !state.ParkingChimesMuted;
             if (!warning)
             {
                 if (parkingChime && parkingChime.isPlaying) parkingChime.Stop();
                 chimeCountdown = 0;
+                return;
+            }
+            // Leave room for the new critical alert, then keep reporting nearby obstacles while still in R.
+            if (criticalOnset)
+            {
+                if (parkingChime && parkingChime.isPlaying) parkingChime.Stop();
+                chimeCountdown = .65f;
                 return;
             }
 
@@ -42,10 +53,13 @@ namespace Apex.R1
 
             chimeCountdown -= deltaTime;
             if (chimeCountdown > 0) return;
+            var sides = state.NearestParkingDirections;
+            bool left = (sides & ParkingDirections.Left) != 0, right = (sides & ParkingDirections.Right) != 0;
+            parkingChime.panStereo = left == right ? 0 : left ? -.65f : .65f;
             parkingChime.volume = .42f;
-            parkingChime.pitch = distance < .42f ? 1.18f : 1;
+            parkingChime.pitch = distance < CockpitState.ParkingStopRange ? 1.18f : 1;
             parkingChime.Play();
-            chimeCountdown = Mathf.Lerp(.14f,.78f,Mathf.InverseLerp(.25f,1.65f,distance));
+            chimeCountdown = Mathf.Lerp(.14f,.78f,Mathf.InverseLerp(.25f,CockpitState.ParkingChimeRange,distance));
         }
     }
 }

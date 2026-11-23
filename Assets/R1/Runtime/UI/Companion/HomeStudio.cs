@@ -79,7 +79,7 @@ namespace Apex.R1
                 return;
             }
             bool running = F("engine"), parked = F("park");
-            bool available = !state.Starting && F("core") && parked && (running || !F("redFault"));
+            bool available = !state.Starting && state.VerifiedPark && (running || !F("redFault"));
             string label = state.Starting ? "Starting…" : !F("core") ? "Data unavailable" :
                 running ? (parked ? "Stop engine" : "Park to stop") : F("redFault") ? "Start inhibited" : "Start engine";
             var ignition = Key(parent, x, y, w, h, "Engine control", label, "power",
@@ -104,48 +104,62 @@ namespace Apex.R1
             float topHeight = Mathf.Round(h * .55f);
             float lowerY = topHeight + HomeColumnGap;
             float lowerHeight = h - lowerY;
-            bool route = F("guide") || F("gpsLost") || F("arrived");
+            bool arrived = F("arrived");
 
-            switch (index)
+            if (index == 2)
             {
-                case 0:
-                    if (F("redFault") || !F("core"))
-                    {
-                        HomeAttentionCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeWeatherCard(body, sideX, 0, sideWidth, topHeight);
-                        HomeCompactAudio(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    else if (route)
-                    {
-                        HomeMapCard(body, 0, 0, HomeLeadWidth, h, false);
-                        HomeCompactAudio(body, sideX, 0, sideWidth, topHeight);
-                        HomeComfortCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    else if (F("trackMode") && V("session") is "Armed" or "Timing" or "Finished")
-                    {
-                        HomeTrackCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeWeatherCard(body, sideX, 0, sideWidth, topHeight);
-                        HomeVehicleReadings(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    else
-                    {
-                        HomeDepartureCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeMapCard(body, sideX, 0, sideWidth, topHeight, true);
-                        HomeCompactAudio(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    break;
-                case 1:
-                    HomeMapCard(body, 0, 0, HomeLeadWidth, h, false);
-                    HomeWeatherCard(body, sideX, 0, sideWidth, topHeight);
-                    HomeVehicleReadings(body, sideX, lowerY, sideWidth, lowerHeight);
-                    break;
-                case 2:
-                    HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
-                    HomeComfortCard(body, sideX, 0, sideWidth, topHeight);
-                    if (route) HomeRouteGlance(body, sideX, lowerY, sideWidth, lowerHeight);
-                    else if (F("callActive")) HomeWeatherCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    else HomePhoneCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    break;
+                HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
+                HomeComfortCard(body, sideX, 0, sideWidth, F("callActive") ? h : topHeight);
+                if (!F("callActive")) HomePhoneCard(body, sideX, lowerY, sideWidth, lowerHeight);
+            }
+            else if (index == 1)
+            {
+                const float mapWidth = 1084, infoX = mapWidth + HomeColumnGap;
+                const float infoWidth = HomeWidth - infoX;
+                HomeMapCard(body, 0, 0, mapWidth, h, false, true);
+                if (state.ShowJourneyConditions)
+                {
+                    HomeRouteDetails(body, infoX, 0, infoWidth, topHeight);
+                    HomeWeatherCard(body, infoX, lowerY, infoWidth, lowerHeight);
+                }
+                else HomeRouteDetails(body, infoX, 0, infoWidth, h);
+            }
+            else if (F("redFault") || !F("core"))
+            {
+                HomeAttentionCard(body, 0, 0, HomeLeadWidth, h);
+                HomeMapCard(body, sideX, 0, sideWidth, h, false);
+            }
+            else if (F("callActive"))
+            {
+                if (arrived && state.VerifiedPark) HomeTripCard(body, 0, 0, HomeLeadWidth, h, true);
+                else if (F("guide") || arrived) HomeMapCard(body, 0, 0, HomeLeadWidth, h, false);
+                else if (F("engine") && !state.VerifiedPark) HomeTripCard(body, 0, 0, HomeLeadWidth, h, false);
+                else HomeDepartureCard(body, 0, 0, HomeLeadWidth, h);
+                HomeCallCard(body, sideX, 0, sideWidth, h);
+            }
+            else if (arrived && state.VerifiedPark)
+            {
+                HomeTripCard(body, 0, 0, HomeLeadWidth, h, true);
+                HomeRouteDetails(body, sideX, 0, sideWidth, h);
+            }
+            else if (F("guide") || arrived)
+            {
+                HomeMapCard(body, 0, 0, HomeLeadWidth, h, false);
+                HomeRouteDetails(body, sideX, 0, sideWidth, h, false);
+            }
+            else if (F("trackMode") && V("session") is "Armed" or "Timing" or "Finished")
+            {
+                HomeTrackCard(body, 0, 0, HomeLeadWidth, h);
+                HomeVehicleReadings(body, sideX, 0, sideWidth, state.ShowJourneyConditions ? topHeight : h);
+                if (state.ShowJourneyConditions) HomeWeatherCard(body, sideX, lowerY, sideWidth, lowerHeight);
+            }
+            else
+            {
+                if (F("engine") && (!state.VerifiedPark || state.TripMetres > 0))
+                    HomeTripCard(body, 0, 0, HomeLeadWidth, h, false);
+                else HomeDepartureCard(body, 0, 0, HomeLeadWidth, h);
+                HomeMapCard(body, sideX, 0, sideWidth, topHeight, true);
+                HomeVehicleReadings(body, sideX, lowerY, sideWidth, lowerHeight);
             }
             return body;
         }

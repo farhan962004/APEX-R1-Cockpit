@@ -75,7 +75,8 @@ namespace Apex.R1
                 Original(occupant,3,10,43,40,"a183");Text(occupant,55,0,291,59,"Passenger airbag OFF",21,Amber,true);
             }else{
                 var outside=Touch(p,1358,5,250,55,"Outside conditions",()=>dispatch("Outside conditions"),Control.Ghost,!reversing);
-                Glyph(outside,7,15,26,V("weather").StartsWith("Rain")?"rain":"light",Muted);Live(outside,49,0,185,53,()=>V("weather"),21,Muted);
+                Glyph(outside,7,15,26,state.WeatherFresh ? (state.Raining ? "rain" : "light") : "signal",Muted);
+                Live(outside,49,0,185,53,()=>state.AmbientText,21,Muted);
             }
             Live(p,1632,5,230,54,()=>V("time"),31,Ink,true,TextAnchor.MiddleRight,true);
             if(F("alerts")){

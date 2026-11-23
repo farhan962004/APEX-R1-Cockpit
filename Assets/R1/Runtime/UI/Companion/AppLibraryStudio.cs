@@ -67,8 +67,10 @@ namespace Apex.R1
             }
             Feature(0,"Navigation","Navigation",F("guide")?V("dRoute")+" remaining":"Test grounds","map",
                 host=>GroundMap(host,0,0,183,100,F("guide"),false,false,true));
-            Feature(1,"Media","Audio",V("song"),"audio",host=>{
-                AlbumCover(host,78,3,92,V("song"),V("source")=="FM radio");
+            bool onCall=F("callActive");
+            Feature(1,"Media","Audio",onCall?"Call in progress":V("song"),"audio",host=>{
+                if(onCall)Glyph(host,110,32,49,"phone",Aqua);
+                else AlbumCover(host,78,3,92,V("song"),V("source")=="FM radio");
             });
             Feature(2,"Climate","Climate",V("tempDisplay")+" · "+ClimateSummary(),"fan",
                 host=>Picture(host,0,0,181,99,"Studio/cabin",Color.white));
@@ -85,7 +87,7 @@ namespace Apex.R1
             }
             Service(0,"Phone","Phone","phone");Service(1,"Vehicle","Vehicle","vehicle");
             Service(2,"Driver view","Driver display","driver");Service(3,"Trip summary","Trip","trip");
-            Service(4,"Weather app","Weather",IsRain?"rain":"light",()=>dispatch("Outside conditions"));
+            Service(4,"Weather app","Conditions",state.WeatherFresh ? (state.Raining ? "rain" : "light") : "signal",()=>dispatch("Outside conditions"));
             Service(5,"Assistance","Roadside","help");Service(6,"Settings","Settings","settings");
         }
     }

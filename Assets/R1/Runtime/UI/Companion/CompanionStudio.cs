@@ -66,7 +66,7 @@ namespace Apex.R1
 
         void SetQuery(string text)
         {
-            if (text.Length > 26 || text == placeQuery) return;
+            if (!state.VerifiedPark || text.Length > 26 || text == placeQuery) return;
             placeQuery = text;
             RequestLayout();
         }

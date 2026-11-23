@@ -45,7 +45,7 @@ namespace Apex.R1
             Text(p,197,82,1180,74,title,57,Ink,true);
             var sample=SurfaceCard(p,194,171,487,356,true);
             Kicker(sample,24,21,437,"SIMULATED INPUT");
-            string reading=id switch {"lighting"=>V("signal"),"faults"=>F("redFault")?"Low oil pressure":F("caution")?"High oil temperature":!F("core")?"No instrument feed":F("gpsLost")?"GPS unavailable":"Nominal","lampTest"=>F("lampTest")?"Lamps on":"Ready","roadBench"=>V("weather"),_=>V("session")};
+            string reading=id switch {"lighting"=>V("signal"),"faults"=>F("redFault")?"Low oil pressure":F("caution")?"High oil temperature":!F("core")?"No instrument feed":F("gpsLost")?"GPS unavailable":"Nominal","lampTest"=>F("lampTest")?"Lamps on":"Ready","roadBench"=>state.SkyText,_=>V("session")};
             string sub=id switch {"lighting"=>F("high")?"High beams on":"High beams off","faults"=>"Oil temperature  "+V("oilTemp"),"lampTest"=>F("park")?"In Park":"Available in Park","roadBench"=>V("gearLabel")+"   ·   "+V("speed")+" km/h",_=>F("trackMode")?"Track preset":"Road preset"};
             Glyph(sample,25,89,55,id=="lighting"||id=="lampTest"?"light":id=="trackBench"?"track":id=="faults"?"driver":"map",id=="faults"&&F("redFault")?Danger:Aqua);
             Text(sample,23,162,438,73,reading,40,Ink,true,TextAnchor.MiddleLeft,true);
@@ -63,10 +63,13 @@ namespace Apex.R1
             }else if(id=="faults"){
                 ButtonAt(0,"Oil temp 132°C","Hot oil · 132°C");ButtonAt(1,"Oil pressure low","Low oil pressure");ButtonAt(2,"Oil sensor lost","Lose oil signal");
                 ButtonAt(3,"Oil temp 125°C","Oil at 125°C");ButtonAt(4,"Restore oil signals","Restore oil");ButtonAt(5,"Core data lost","Lose instrument feed");
-                ButtonAt(6,"Restore parked data","Restore instrument feed");ButtonAt(7,"GPS unavailable","Lose GPS");ButtonAt(8,"Restore GPS","Restore GPS");
+                ButtonAt(6,"Restore parked data","Restore parked data");ButtonAt(7,"GPS unavailable","Lose GPS");ButtonAt(8,"Restore GPS","Restore GPS");
             }else if(id=="roadBench"){
                 ButtonAt(0,"Drive · 60 km/h","Driving sample · 60");ButtonAt(1,"Reach destination","Approach destination",F("guide")&&F("nav"));ButtonAt(2,"Park vehicle","Select Park",!state.LiveDrive||state.CanPark);
-                ButtonAt(3,"Clear · 18°C","Clear · 18°C",true,!IsRain);ButtonAt(4,"Rain · 12°C","Rain · 12°C",true,IsRain);ButtonAt(5,"Pause / resume",F("pause")?"Resume simulation":"Pause simulation");
+                ButtonAt(3,"Clear · 18°C","Clear · 18°C",true,state.WeatherFresh&&!state.Raining);ButtonAt(4,"Rain · 12°C","Rain · 12°C",true,IsRain);ButtonAt(5,"Pause / resume",F("pause")?"Resume simulation":"Pause simulation");
+                ButtonAt(6,"Age weather report","Age station report",state.WeatherFresh);
+                ButtonAt(7,"Station offline","Station offline",state.WeatherOnline);
+                ButtonAt(8,"Marshal surface report",state.SurfaceReportFresh?"Clear surface report":"Report wet surface");
             }else if(id=="lampTest"){
                 ButtonAt(0,"Command test","Illuminate lamps",F("core")&&F("park")&&!F("lampTest"));ButtonAt(1,"Release lamps","Release lamps",F("lampTest"));ButtonAt(2,"Simulate startup failure","Simulate feed failure");
                 Text(panel,27,211,1087,59,"Releasing the lamp check restores the prior vehicle signals.",24,Muted);

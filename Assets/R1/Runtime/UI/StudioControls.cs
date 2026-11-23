@@ -37,8 +37,15 @@ namespace Apex.R1
             Key(p,230,466,382,66,"Stop driving simulator","End simulation","power",Control.Ghost);
             Panel(p,1134,176,1,355,Line);
             Kicker(p,1194,169,620,"GEARBOX");Live(p,1190,211,562,67,()=>V("transmission")+"   ·   Gear "+V("gear"),39,Ink,true,TextAnchor.MiddleLeft,true);
-            Key(p,1193,315,266,80,"Shift down","Shift −  /  Q",null,Control.Soft,null,V("transmission")=="Manual");
-            Key(p,1482,315,266,80,"Shift up","Shift +  /  E",null,Control.Soft,null,V("transmission")=="Manual");
+            var down=Key(p,1193,315,266,80,"Shift down","Shift −  /  Q",null,Control.Soft);
+            var up=Key(p,1482,315,266,80,"Shift up","Shift +  /  E",null,Control.Soft);
+            readings.Add(()=>{
+                Available(down,state.CanShiftDown);
+                Available(up,state.CanShiftUp);
+                down.tooltip=state.DownshiftHint;
+            });
+            Live(p,1194,397,615,33,()=>V("transmission")!="Manual" ? "" :
+                !state.CanShiftDown ? state.DownshiftHint : !state.CanShiftUp ? "Highest gear" : "",21,Muted);
             Key(p,1194,436,347,72,"Change gearbox","Change gearbox","settings",Control.Ghost);
             Key(p,1542,436,279,72,"Fuel sample","Fuel sample","fuel",Control.Ghost);
         }

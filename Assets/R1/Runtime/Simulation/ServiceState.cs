@@ -53,7 +53,8 @@ namespace Apex.R1
 
             if(name=="Call circuit desk" && Scene=="call")callClock.Restart();
             if(name=="End call")callClock.Reset();
-            if(name=="Enable valet" && Flag("valet"))
+            bool disconnectedCall=Flag("callActive") && !Flag("phone");
+            if(disconnectedCall || (name=="Enable valet" && Flag("valet")))
             {
                 if(Flag("callActive") || Get("source")=="Bluetooth")
                 {

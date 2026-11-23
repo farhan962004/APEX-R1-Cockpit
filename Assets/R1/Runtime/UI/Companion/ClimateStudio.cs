@@ -13,7 +13,7 @@ namespace Apex.R1
         Color temperatureAccent;
         readonly Dictionary<string, float> climateSwitchPositions = new();
 
-        void SetClimateTab(bool airflow)
+        internal void SetClimateTab(bool airflow)
         {
             if (climateAirflow == airflow) return;
             climateAirflow = airflow;

@@ -1282,8 +1282,6 @@ namespace Apex.R1
                 {
                     Set("guide", "true");
                     Set("arrived", "false");
-                    Set("nav", "true");
-                    Set("gpsLost", "false");
                     Set("routeState", "Guidance active");
                     Set("trip", "APEX Test Circuit");
                     Set("leg", "Harbor Road");
@@ -3450,44 +3448,7 @@ namespace Apex.R1
         {
             if ((Get("park") == "true" && Get("core") == "true"))
             {
-                if (Get("lampTest") == "false")
-                {
-                    Set("prior_belt", Get("belt"));
-                    Set("prior_brake", Get("brake"));
-                    Set("prior_abs", Get("abs"));
-                    Set("prior_esc", Get("esc"));
-                    Set("prior_airbag", Get("airbag"));
-                    Set("prior_passenger", Get("passenger"));
-                    Set("prior_tpms", Get("tpms"));
-                    Set("prior_battery", Get("battery"));
-                    Set("prior_oil", Get("oil"));
-                    Set("prior_mil", Get("mil"));
-                    Set("prior_door", Get("door"));
-                    Set("prior_hot", Get("hot"));
-                    Set("prior_lowFuel", Get("lowFuel"));
-                    Set("prior_parkLamp", Get("parkLamp"));
-                    Set("prior_high", Get("high"));
-                    Set("prior_left", Get("left"));
-                    Set("prior_right", Get("right"));
-                    Set("belt", "true");
-                    Set("brake", "true");
-                    Set("abs", "true");
-                    Set("esc", "true");
-                    Set("airbag", "true");
-                    Set("passenger", "true");
-                    Set("tpms", "true");
-                    Set("battery", "true");
-                    Set("oil", "true");
-                    Set("mil", "true");
-                    Set("door", "true");
-                    Set("hot", "true");
-                    Set("lowFuel", "true");
-                    Set("parkLamp", "true");
-                    Set("high", "true");
-                    Set("left", "true");
-                    Set("right", "true");
-                    Set("lampTest", "true");
-                }
+                Set("lampTest", "true");
             }
             else
             {
@@ -3497,27 +3458,7 @@ namespace Apex.R1
 
         private void Command124()
         {
-            if (Get("lampTest") == "true")
-            {
-                Set("belt", Get("prior_belt"));
-                Set("brake", Get("prior_brake"));
-                Set("abs", Get("prior_abs"));
-                Set("esc", Get("prior_esc"));
-                Set("airbag", Get("prior_airbag"));
-                Set("passenger", Get("prior_passenger"));
-                Set("tpms", Get("prior_tpms"));
-                Set("battery", Get("prior_battery"));
-                Set("oil", Get("prior_oil"));
-                Set("mil", Get("prior_mil"));
-                Set("door", Get("prior_door"));
-                Set("hot", Get("prior_hot"));
-                Set("lowFuel", Get("prior_lowFuel"));
-                Set("parkLamp", Get("prior_parkLamp"));
-                Set("high", Get("prior_high"));
-                Set("left", Get("prior_left"));
-                Set("right", Get("prior_right"));
-                Set("lampTest", "false");
-            }
+            Set("lampTest", "false");
         }
 
         private void Command125()
@@ -3671,29 +3612,19 @@ namespace Apex.R1
         {
             Set("nav", "true");
             Set("gpsLost", "false");
-            Set("leg", Get("gpsLeg"));
-            Set("nextTurn", Get("gpsTurn"));
-            Set("dRoute", Get("gpsDist"));
-            if (Get("gpsLost") == "true")
+            if (Get("guide") == "true")
             {
-                Scene = "gps";
+                Scene = "navActive";
             }
             else
             {
-                if (Get("guide") == "true")
+                if (Get("arrived") == "true")
                 {
-                    Scene = "navActive";
+                    Scene = "arrived";
                 }
                 else
                 {
-                    if (Get("arrived") == "true")
-                    {
-                        Scene = "arrived";
-                    }
-                    else
-                    {
-                        Scene = "nav";
-                    }
+                    Scene = "nav";
                 }
             }
         }
@@ -3722,8 +3653,6 @@ namespace Apex.R1
             Set("nextTurn", "Right in 300 m");
             Set("dRoute", "1.8 km");
             Set("mapFollow", "true");
-            Set("nav", "true");
-            Set("gpsLost", "false");
             Set("driverNav", "true");
             Set("driverView", "Navigate");
             Set("powerView", "false");
@@ -3748,6 +3677,14 @@ namespace Apex.R1
                     Set("leg", "APEX Test Circuit");
                     Set("nextTurn", "Arrived");
                     Set("dRoute", "0 km");
+                    Set("moving", "false");
+                    Set("speed", "0");
+                    Set("gear", "1");
+                    Set("rpm", "900");
+                    Set("rpmIdle", "true");
+                    Set("rpmRoad", "false");
+                    Set("rpmTrack", "false");
+                    Set("secondarySpeed", "");
                     Scene = "arrived";
                 }
                 else

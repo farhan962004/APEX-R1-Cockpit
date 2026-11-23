@@ -6,26 +6,6 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
-        static Texture2D photoScrim;
-
-        static Texture2D PhotoScrim()
-        {
-            if (photoScrim) return photoScrim;
-            const int samples = 256;
-            photoScrim = new Texture2D(samples, 1, TextureFormat.RGBA32, false)
-            {
-                name = "Home landscape scrim", hideFlags = HideFlags.HideAndDontSave,
-                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-            };
-            var pixels = new Color32[samples];
-            var ink = C("#10191c");
-            for (int i = 0; i < samples; i++)
-                pixels[i] = A(ink, Mathf.Lerp(.95f, .08f, Mathf.SmoothStep(0, 1, i / (samples - 1f))));
-            photoScrim.SetPixels32(pixels);
-            photoScrim.Apply(false, true);
-            return photoScrim;
-        }
-
         VisualElement HomeTile(VisualElement parent, float x, float y, float w, float h, bool lead = false)
         {
             var tile = SurfaceCard(parent, x, y, w, h, lead);
@@ -83,7 +63,7 @@ namespace Apex.R1
             });
             Live(tile, 203, h - 55, w - 442, 49,
                 () => state.Starting ? "Ignition" : !F("engine") ? "Engine off" : F("park") ?
-                    V("rpm") + " rpm" : state.RouteDistance(state.RunMetres) + " driven",
+                    V("rpm") + " rpm" : V("tripDistance") + " driven",
                 23, Muted);
             TileLink(tile, w - 32, h - 50, "Vehicle status");
             TileTarget(tile, w, h, "Home vehicle", "Open vehicle status", () => dispatch("Vehicle"));
@@ -125,7 +105,7 @@ namespace Apex.R1
                 () => dispatch(critical ? "Read warning details" : "Vehicle"));
         }
 
-        void HomeMapCard(VisualElement parent, float x, float y, float w, float h, bool compact)
+        void HomeMapCard(VisualElement parent, float x, float y, float w, float h, bool compact, bool journey = false)
         {
             var tile = HomeTile(parent, x, y, w, h, !compact);
             bool lost = F("gpsLost") || !F("nav"), active = F("guide"), arrived = F("arrived");
@@ -134,60 +114,101 @@ namespace Apex.R1
             GroundMap(tile, 2, 2, w - 4, mapHeight, active || arrived || F("park"), active && !lost, false, true);
             Panel(tile, 2, mapHeight + 1, w - 4, 2, lost ? Amber : active ? Aqua : Line);
             string label = lost ? "LAST KNOWN POSITION" : arrived ? "DESTINATION REACHED" :
-                active ? "NEXT MANOEUVRE" : "SAVED DESTINATION";
+                active ? "NEXT MANOEUVRE" : journey ? "GROUNDS MAP" : "DESTINATION";
             Text(tile, 26, mapHeight + 8, w - 259, 31, label, 18, lost ? Amber : active ? Aqua : Muted, true);
             Live(tile, 23, mapHeight + 34, w - 265, compact ? 48 : 57,
-                () => lost ? "Guidance paused" : active ? V("nextTurn") : state.Destination.Name,
+                () => lost ? (active ? "Guidance paused" : "GPS unavailable") :
+                    active ? V("nextTurn") : journey ? "APEX Test Grounds" : state.Destination.Name,
                 compact ? 38 : 49, Ink, true, TextAnchor.MiddleLeft, true);
             if (!compact)
                 Live(tile, 26, h - 30, w - 256, 26,
-                    () => lost ? "GPS unavailable" : active ? V("leg") + "   ·   " + V("dRoute") + " remaining" :
-                        state.Destination.Area + "   ·   " + V("routeDistance"), 20, Muted);
-            string action = parkedArrival ? V("homeAction") : active || lost || arrived ? "View route" : F("park") ? "Plan route" : "View map";
+                    () => lost ? (state.LastValidFixUtc.HasValue ? "Last GPS fix at " + state.LastFixTime : "Waiting for a location fix") : active ? V("leg") :
+                        journey ? GroundsStop.Places.Length + " mapped destinations" : state.Destination.Area, 20, Muted);
+            string action = journey ? "Open map" : parkedArrival ? V("homeAction") :
+                active || lost || arrived ? "View route" : state.VerifiedPark ? "Plan route" : "View map";
             TileLink(tile, w - 27, h - (compact ? 61 : 72), action);
-            TileTarget(tile, w, h, "Plan route", action, () => dispatch(parkedArrival ? "Plan route" : "Navigation"));
+            TileTarget(tile, w, h, "Plan route", action, () => dispatch(!journey && parkedArrival ? "Plan route" : "Navigation"));
         }
 
-        void HomeRouteGlance(VisualElement parent, float x, float y, float w, float h)
+        void OpenHomeRouteDetails(bool search)
         {
-            var tile = HomeTile(parent, x, y, w, h);
-            bool lost = F("gpsLost"), arrived = F("arrived");
-            TileLabel(tile, 28, 18, w - 80, lost ? "Guidance paused" : arrived ? "Arrival" : "Next manoeuvre", "nav", lost ? Amber : Aqua);
-            Live(tile, 26, h * .37f, w - 104, 56,
-                () => lost ? "GPS unavailable" : arrived ? state.Destination.Name : V("nextTurn"),
-                42, Ink, true, TextAnchor.MiddleLeft, true);
-            Live(tile, 28, h - 48, w - 98, 32,
-                () => lost ? "Last known position" : arrived ? state.Destination.Area : V("dRoute") + " remaining", 22, Muted);
-            Glyph(tile, w - 54, h * .48f, 23, "chevron", Muted);
-            TileTarget(tile, w, h, "Home route guidance", "Open navigation", () => dispatch("Navigation"));
-        }
-
-        void HomeCompactAudio(VisualElement parent, float x, float y, float w, float h)
-        {
-            if (F("callActive"))
+            dispatch("Navigation");
+            if (!state.VerifiedPark) return;
+            if (search && state.Scene == "arrived") dispatch("New destination");
+            // Apply the new app root before restoring a detail inside it.
+            Refresh();
+            if (search && state.Scene == "nav")
             {
-                HomeCallCard(parent, x, y, w, h, true);
-                return;
+                placeQuery = "";
+                returnToResults = false;
+                OpenDetail("search");
             }
+            else if (!search && !F("gpsLost") && (state.Scene == "nav" || state.Scene == "navActive" || state.Scene == "follow"))
+                OpenDetail("itinerary");
+        }
+
+        void HomeRouteDetails(VisualElement parent, float x, float y, float w, float h, bool allowAction = true)
+        {
             var tile = HomeTile(parent, x, y, w, h);
-            float size = Mathf.Min(h - 42, 143);
-            AlbumCover(tile, 22, (h - size) / 2, size, V("song"), V("source") == "FM radio");
-            float left = size + 50;
-            float labelY = (h - 115) / 2;
-            Glyph(tile,left,labelY + 5,24,"audio",Aqua);
-            Live(tile,left + 36,labelY,w - left - 74,33,AudioSummary,20,Muted,true);
-            Live(tile, left - 2, h / 2 - 30, w - left - 66, 60, () => V("song"), 45, Ink, true, TextAnchor.MiddleLeft, true);
-            Live(tile, left, h / 2 + 30, w - left - 70, 37, () => V("artist"), 23, Muted);
-            AudioPlaybackProgress(tile,left,h - 14,w - left - 69);
-            Glyph(tile,w - 47,(h - 22) / 2,22,"chevron",Muted);
-            TileTarget(tile, w, h, "Widget Now playing", "Open audio player", () => dispatch("Dock · Open media"));
+            bool guiding = F("guide"), lost = !F("nav") || F("gpsLost"), arrived = F("arrived");
+            bool compact = h < 270;
+            allowAction &= state.VerifiedPark;
+            bool next = arrived && state.VerifiedPark;
+            string heading = next ? "Next journey" : guiding ? "Destination" : "Route plan";
+            TileLabel(tile, 28, 18, w - 60, heading, next ? "pin" : "nav", lost ? Amber : Aqua);
+            string title = next ? "Choose a destination" : state.Destination.Name;
+            Text(tile, 24, compact ? 51 : 67, w - 50, compact ? 62 : 85, title, compact ? 39 : 51, Ink, true, TextAnchor.MiddleLeft, true);
+            string note = next ? "Search the test grounds" : state.Destination.Area;
+            if (!compact) Text(tile, 29, 154, w - 60, 40, note, 25, Muted);
+
+            if (!next && guiding && !lost)
+            {
+                float trackWidth = w - 63, railY = compact ? 110 : h - (allowAction ? 168 : 104);
+                var rail = Panel(tile, 30, railY, trackWidth, 5, Line, 2);
+                var progress = Panel(rail, 0, 0, 0, 5, Aqua, 2);
+                readings.Add(() => progress.style.width = trackWidth * Mathf.Clamp01((float)(state.RouteMetres / state.Destination.Metres)));
+                Live(tile, 29, railY + 13, w - 58, 41, () => V("dRoute") + " remaining", 29, Ink, true);
+            }
+            else if (!compact && !next)
+            {
+                string detail = lost ? (guiding ? "Destination retained" : "Waiting for GPS") :
+                    arrived ? "Select Park to review the drive" : state.RouteDistance(state.Destination.Metres) + " planned";
+                Text(tile, 29, h - 156, w - 59, 52, detail, 31, lost ? Amber : Ink, true);
+            }
+            if (!allowAction) return;
+            bool plan = !guiding && (!arrived || next);
+            bool canPlan = plan && state.VerifiedPark && V("session") != "Armed" && V("session") != "Timing";
+            string action = canPlan ? "Find destination" : state.VerifiedPark && !lost && !arrived ? "Itinerary" : "Open map";
+            Panel(tile, 28, h - 63, w - 56, 1, Line);
+            TileLink(tile, w - 28, h - 55, action);
+            TileTarget(tile, w, h, "Home journey details", action, () => OpenHomeRouteDetails(canPlan));
+        }
+
+        void HomeTripCard(VisualElement parent, float x, float y, float w, float h, bool arrival)
+        {
+            var tile = HomeTile(parent, x, y, w, h, true);
+            TileLabel(tile, 32, 24, w - 60, arrival ? "Destination reached" : "This drive", arrival ? "flag" : "trip", arrival ? Road : Aqua);
+            if (arrival)
+                Text(tile, 28, 78, w - 59, 112, state.Destination.Name, 72, Ink, true, TextAnchor.MiddleLeft, true);
+            else
+                Live(tile, 28, 78, w - 59, 112, () => V("tripDistance"), 86, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(tile, 33, 199, w - 68, 52, () => arrival ? V("tripDistance") + " driven" :
+                state.VerifiedPark ? "Parked" : "Driving without guidance", 31, Muted);
+            Panel(tile, 31, h - 73, w - 62, 1, Line);
+            if (state.VerifiedPark)
+            {
+                string action = arrival ? V("homeAction") : "View trip";
+                TileLink(tile, w - 32, h - 60, action);
+                TileTarget(tile, w, h, arrival ? "Plan route" : "Home trip", action, () => dispatch(arrival ? "Plan route" : "Home trip summary"));
+            }
+            else Text(tile, 32, h - 60, w - 64, 41, "Park to review this drive", 23, Muted);
         }
 
         void HomeAudioCard(VisualElement parent, float x, float y, float w, float h)
         {
             if (F("callActive"))
             {
-                HomeCallCard(parent, x, y, w, h, false);
+                HomeCallCard(parent, x, y, w, h);
                 return;
             }
             var tile = HomeTile(parent, x, y, w, h, true);
@@ -232,18 +253,14 @@ namespace Apex.R1
         void HomeWeatherCard(VisualElement parent, float x, float y, float w, float h)
         {
             var tile = HomeTile(parent, x, y, w, h);
-            bool rain = IsRain;
-            WeatherSky(tile, 1, 1, w - 2, h - 2, rain);
-            // Darken the text side of the photograph while keeping the track surface visible on the right.
-            var shade = Box(tile, 1, 1, w - 2, h - 2);
-            shade.style.backgroundImage = PhotoScrim();
-            shade.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-            TileLabel(tile, 27, 15, w - 60, "At the test grounds", rain ? "rain" : "light", Ink);
-            Text(tile, 24, h * .29f, w * .65f, h * .42f, rain ? "12°C" : "18°C", Mathf.Min(76, h * .41f), Ink, true, TextAnchor.MiddleLeft, true);
-            Text(tile, 29, h - 47, w * .79f, 35, rain ? "Rain   ·   Wet track" : "Clear   ·   Dry track", 23, Ink);
-            var arrow = Panel(tile, w - 64, 17, 43, 42, C("#162225"), 8);
-            Glyph(arrow, 11, 10, 21, "chevron", Ink);
-            TileTarget(tile, w, h, "Widget Weather", "Open local weather", () => dispatch("Outside conditions"));
+            bool surface = state.SurfaceReportFresh;
+            TileLabel(tile, 28, 15, w - 70, surface ? "Track marshal" : "Route conditions", surface ? "track" : "rain", surface ? Track : Aqua);
+            Text(tile, 25, h * .28f, w - 72, 62, surface ? "Wet on Ridge Road" : "Rain at test grounds",
+                40, Ink, true, TextAnchor.MiddleLeft, true);
+            string detail = surface ? "Surface report  ·  " + state.SurfaceTime : "Station report  ·  " + state.WeatherTime;
+            Text(tile, 28, h - 48, w - 75, 34, detail, 23, Muted);
+            Glyph(tile, w - 44, h * .45f, 21, "chevron", Muted);
+            TileTarget(tile, w, h, "Widget Weather", "Open local conditions", () => dispatch("Outside conditions"));
         }
 
         void HomeVehicleReadings(VisualElement parent, float x, float y, float w, float h)
@@ -263,20 +280,14 @@ namespace Apex.R1
             TileTarget(tile, w, h, "Home vehicle readings", "Open vehicle status", () => dispatch("Vehicle"));
         }
 
-        void HomeCallCard(VisualElement parent, float x, float y, float w, float h, bool compact)
+        void HomeCallCard(VisualElement parent, float x, float y, float w, float h)
         {
-            var tile = HomeTile(parent, x, y, w, h, !compact);
-            TileLabel(tile, 29, compact ? 17 : 29, w - 64, "Hands-free call", "phone", Aqua);
-            Text(tile, 26, compact ? h * .32f : h * .24f, w - 76, compact ? 61 : 94,
-                "Circuit desk", compact ? 44 : 73, Ink, true, TextAnchor.MiddleLeft, true);
-            Live(tile, 29, compact ? h - 49 : h * .54f, w - 93, 40,
-                () => state.CallDuration.ToString(@"mm\:ss") + "   ·   R1 demo phone", 25, Muted);
-            if (compact) Glyph(tile, w - 48, h * .45f, 22, "chevron", Muted);
-            else
-            {
-                Panel(tile, 28, h - 70, w - 56, 1, Line);
-                TileLink(tile, w - 34, h - 57, "Call controls");
-            }
+            var tile = HomeTile(parent, x, y, w, h, true);
+            TileLabel(tile, 29, 29, w - 64, "Hands-free call", "phone", Aqua);
+            Text(tile, 26, h * .24f, w - 76, 94, "Circuit desk", 73, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(tile, 29, h * .54f, w - 93, 40, () => state.CallDuration.ToString(@"mm\:ss") + "   ·   R1 demo phone", 25, Muted);
+            Panel(tile, 28, h - 70, w - 56, 1, Line);
+            TileLink(tile, w - 34, h - 57, "Call controls");
             TileTarget(tile, w, h, "Home current call", "Open call controls", () => dispatch("Home phone"));
         }
 

@@ -2632,14 +2632,6 @@
               "value": false
             },
             {
-              "key": "nav",
-              "value": true
-            },
-            {
-              "key": "gpsLost",
-              "value": false
-            },
-            {
               "key": "routeState",
               "value": "Guidance active"
             },
@@ -7904,190 +7896,8 @@
       },
       "yes": [
         {
-          "when": {
-            "op": "EQUALS",
-            "a": {
-              "v": "lampTest"
-            },
-            "b": false
-          },
-          "yes": [
-            {
-              "key": "prior_belt",
-              "value": {
-                "v": "belt"
-              }
-            },
-            {
-              "key": "prior_brake",
-              "value": {
-                "v": "brake"
-              }
-            },
-            {
-              "key": "prior_abs",
-              "value": {
-                "v": "abs"
-              }
-            },
-            {
-              "key": "prior_esc",
-              "value": {
-                "v": "esc"
-              }
-            },
-            {
-              "key": "prior_airbag",
-              "value": {
-                "v": "airbag"
-              }
-            },
-            {
-              "key": "prior_passenger",
-              "value": {
-                "v": "passenger"
-              }
-            },
-            {
-              "key": "prior_tpms",
-              "value": {
-                "v": "tpms"
-              }
-            },
-            {
-              "key": "prior_battery",
-              "value": {
-                "v": "battery"
-              }
-            },
-            {
-              "key": "prior_oil",
-              "value": {
-                "v": "oil"
-              }
-            },
-            {
-              "key": "prior_mil",
-              "value": {
-                "v": "mil"
-              }
-            },
-            {
-              "key": "prior_door",
-              "value": {
-                "v": "door"
-              }
-            },
-            {
-              "key": "prior_hot",
-              "value": {
-                "v": "hot"
-              }
-            },
-            {
-              "key": "prior_lowFuel",
-              "value": {
-                "v": "lowFuel"
-              }
-            },
-            {
-              "key": "prior_parkLamp",
-              "value": {
-                "v": "parkLamp"
-              }
-            },
-            {
-              "key": "prior_high",
-              "value": {
-                "v": "high"
-              }
-            },
-            {
-              "key": "prior_left",
-              "value": {
-                "v": "left"
-              }
-            },
-            {
-              "key": "prior_right",
-              "value": {
-                "v": "right"
-              }
-            },
-            {
-              "key": "belt",
-              "value": true
-            },
-            {
-              "key": "brake",
-              "value": true
-            },
-            {
-              "key": "abs",
-              "value": true
-            },
-            {
-              "key": "esc",
-              "value": true
-            },
-            {
-              "key": "airbag",
-              "value": true
-            },
-            {
-              "key": "passenger",
-              "value": true
-            },
-            {
-              "key": "tpms",
-              "value": true
-            },
-            {
-              "key": "battery",
-              "value": true
-            },
-            {
-              "key": "oil",
-              "value": true
-            },
-            {
-              "key": "mil",
-              "value": true
-            },
-            {
-              "key": "door",
-              "value": true
-            },
-            {
-              "key": "hot",
-              "value": true
-            },
-            {
-              "key": "lowFuel",
-              "value": true
-            },
-            {
-              "key": "parkLamp",
-              "value": true
-            },
-            {
-              "key": "high",
-              "value": true
-            },
-            {
-              "key": "left",
-              "value": true
-            },
-            {
-              "key": "right",
-              "value": true
-            },
-            {
-              "key": "lampTest",
-              "value": true
-            }
-          ],
-          "no": []
+          "key": "lampTest",
+          "value": true
         }
       ],
       "no": [
@@ -8099,122 +7909,8 @@
   ],
   [
     {
-      "when": {
-        "op": "EQUALS",
-        "a": {
-          "v": "lampTest"
-        },
-        "b": true
-      },
-      "yes": [
-        {
-          "key": "belt",
-          "value": {
-            "v": "prior_belt"
-          }
-        },
-        {
-          "key": "brake",
-          "value": {
-            "v": "prior_brake"
-          }
-        },
-        {
-          "key": "abs",
-          "value": {
-            "v": "prior_abs"
-          }
-        },
-        {
-          "key": "esc",
-          "value": {
-            "v": "prior_esc"
-          }
-        },
-        {
-          "key": "airbag",
-          "value": {
-            "v": "prior_airbag"
-          }
-        },
-        {
-          "key": "passenger",
-          "value": {
-            "v": "prior_passenger"
-          }
-        },
-        {
-          "key": "tpms",
-          "value": {
-            "v": "prior_tpms"
-          }
-        },
-        {
-          "key": "battery",
-          "value": {
-            "v": "prior_battery"
-          }
-        },
-        {
-          "key": "oil",
-          "value": {
-            "v": "prior_oil"
-          }
-        },
-        {
-          "key": "mil",
-          "value": {
-            "v": "prior_mil"
-          }
-        },
-        {
-          "key": "door",
-          "value": {
-            "v": "prior_door"
-          }
-        },
-        {
-          "key": "hot",
-          "value": {
-            "v": "prior_hot"
-          }
-        },
-        {
-          "key": "lowFuel",
-          "value": {
-            "v": "prior_lowFuel"
-          }
-        },
-        {
-          "key": "parkLamp",
-          "value": {
-            "v": "prior_parkLamp"
-          }
-        },
-        {
-          "key": "high",
-          "value": {
-            "v": "prior_high"
-          }
-        },
-        {
-          "key": "left",
-          "value": {
-            "v": "prior_left"
-          }
-        },
-        {
-          "key": "right",
-          "value": {
-            "v": "prior_right"
-          }
-        },
-        {
-          "key": "lampTest",
-          "value": false
-        }
-      ],
-      "no": []
+      "key": "lampTest",
+      "value": false
     }
   ],
   [
@@ -8675,34 +8371,16 @@
       "value": false
     },
     {
-      "key": "leg",
-      "value": {
-        "v": "gpsLeg"
-      }
-    },
-    {
-      "key": "nextTurn",
-      "value": {
-        "v": "gpsTurn"
-      }
-    },
-    {
-      "key": "dRoute",
-      "value": {
-        "v": "gpsDist"
-      }
-    },
-    {
       "when": {
         "op": "EQUALS",
         "a": {
-          "v": "gpsLost"
+          "v": "guide"
         },
         "b": true
       },
       "yes": [
         {
-          "go": "gps"
+          "go": "navActive"
         }
       ],
       "no": [
@@ -8710,34 +8388,18 @@
           "when": {
             "op": "EQUALS",
             "a": {
-              "v": "guide"
+              "v": "arrived"
             },
             "b": true
           },
           "yes": [
             {
-              "go": "navActive"
+              "go": "arrived"
             }
           ],
           "no": [
             {
-              "when": {
-                "op": "EQUALS",
-                "a": {
-                  "v": "arrived"
-                },
-                "b": true
-              },
-              "yes": [
-                {
-                  "go": "arrived"
-                }
-              ],
-              "no": [
-                {
-                  "go": "nav"
-                }
-              ]
+              "go": "nav"
             }
           ]
         }
@@ -8832,14 +8494,6 @@
     {
       "key": "mapFollow",
       "value": true
-    },
-    {
-      "key": "nav",
-      "value": true
-    },
-    {
-      "key": "gpsLost",
-      "value": false
     },
     {
       "key": "driverNav",
@@ -8943,6 +8597,38 @@
             {
               "key": "dRoute",
               "value": "0 km"
+            },
+            {
+              "key": "moving",
+              "value": false
+            },
+            {
+              "key": "speed",
+              "value": "0"
+            },
+            {
+              "key": "gear",
+              "value": "1"
+            },
+            {
+              "key": "rpm",
+              "value": "900"
+            },
+            {
+              "key": "rpmIdle",
+              "value": true
+            },
+            {
+              "key": "rpmRoad",
+              "value": false
+            },
+            {
+              "key": "rpmTrack",
+              "value": false
+            },
+            {
+              "key": "secondarySpeed",
+              "value": ""
             },
             {
               "go": "arrived"

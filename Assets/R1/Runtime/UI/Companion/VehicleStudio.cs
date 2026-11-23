@@ -88,7 +88,7 @@ namespace Apex.R1
             if(critical&&hot)
             {
                 Kicker(side,29,22,553,"ALSO ACTIVE");
-                Original(side,28,87,43,43,"a029");Text(side,89,78,485,65,"Oil temperature high",32,Ink,true);
+                Original(side,28,87,43,43,"a029");Text(side,89,78,485,65,F("oilUnknown") ? "Last temperature high" : "Oil temperature high",32,Ink,true);
                 Text(side,32,158,545,50,F("oilUnknown")?"Reading unavailable":V("oilTemp"),30,Amber,true,TextAnchor.MiddleLeft,true);
             }
             else if(hot)
@@ -164,27 +164,40 @@ namespace Apex.R1
             var readout=SurfaceCard(p,1324,234,529,299,true);
             var item=items[selected];
             Original(readout,28,24,67,60,item.Art);
-            Live(readout,111,29,377,53,()=>F("lampTest")&&F(item.Key)?"Lamp test":F(item.Key)?"Illuminated":"Off",24,Muted,true);
+            Live(readout,111,29,377,53,()=>F(item.Key)?"Illuminated":state.IsTelltaleLit(item.Key) ? (state.Starting ? "Startup check" : "Lamp test") : "Off",24,Muted,true);
             Text(readout,29,102,470,70,item.Name,42,Ink,true,TextAnchor.MiddleLeft,true);
             ServiceNote(readout,30,186,456,92,item.Meaning);
         }
 
         void TripPage(VisualElement p)
         {
-            ServiceHeading(p,"Trip summary");
-            var last=state.LastFinishedStop;
-            var primary=SurfaceCard(p,ServiceX,ServiceTop,1010,ServiceHeight,true);
-            Kicker(primary,30,24,928,last!=null?"LAST COMPLETED DRIVE":F("guide")?"CURRENT JOURNEY":"RECENT DRIVES");
-            string title=last!=null?last.Name:F("guide")?state.Destination.Name:"No completed drive";
-            Text(primary,26,77,951,95,title,65,Ink,true,TextAnchor.MiddleLeft,true);
-            string note=last!=null?last.Area:F("guide")?V("dRoute")+" remaining":"Complete a route to see your drive here.";
-            ServiceNote(primary,32,195,926,73,note);
-            ServiceChoice(primary,31,262,352,66,"Open navigation",F("guide")?"View route":"Open navigation","map",Control.Primary);
-            var summary=SurfaceCard(p,1245,ServiceTop,608,ServiceHeight);
-            Kicker(summary,29,25,552,"DISTANCE");
-            ServiceFact(summary,31,105,547,last!=null?"Last route":"This route",last!=null?state.RouteDistance(last.Metres):V("tripDistance"));
-            Panel(summary,30,173,548,1,Line);
-            ServiceFact(summary,31,201,547,"Odometer",V("odo"));
+            ServiceHeading(p, "Trip summary");
+            bool active = F("guide"), lost = !F("nav") || F("gpsLost");
+            // Route history belongs to the owner. The current odometer is always vehicle data.
+            bool owner = !F("guest") && !F("valet");
+            var last = owner ? state.LastFinishedStop : null;
+            var primary = SurfaceCard(p, ServiceX, ServiceTop, 995, ServiceHeight, true);
+            Kicker(primary, 30, 24, 928, active ? "CURRENT ROUTE" : last != null ? "LAST COMPLETED ROUTE" : "THIS DRIVE");
+            string title = active ? state.Destination.Name : last != null ? last.Name : V("tripDistance");
+            Text(primary, 26, 77, 934, 95, title, 65, Ink, true, TextAnchor.MiddleLeft, true).name = "Trip destination";
+            string note = active ? (lost ? "Guidance paused · waiting for GPS" : V("dRoute") + " remaining") :
+                last != null ? last.Area + "  ·  " + state.RouteDistance(last.Metres) + " route" :
+                "Distance travelled since starting the engine";
+            ServiceNote(primary, 32, 195, 910, 73, note);
+            ServiceChoice(primary, 31, 262, 352, 66, "Open navigation", active ? "View route" : "Open navigation", "map", Control.Primary);
+
+            var summary = SurfaceCard(p, 1228, ServiceTop, 625, ServiceHeight);
+            Kicker(summary, 29, 25, 555, "TRIP READINGS");
+            ServiceFact(summary, 31, 78, 558, "This drive", V("tripDistance"));
+            Panel(summary, 30, 133, 561, 1, Line);
+            ServiceFact(summary, 31, 148, 558, "Odometer", V("odo"));
+            if (owner && (active && last != null || state.PreviousDriveMetres.HasValue))
+            {
+                Panel(summary, 30, 221, 561, 1, Line);
+                string label = active && last != null ? "Previous route" : "Previous drive";
+                string value = active && last != null ? last.Name : state.RouteDistance(state.PreviousDriveMetres.Value);
+                ServiceFact(summary, 31, 237, 558, label, value);
+            }
         }
 
         void AssistancePage(VisualElement p,string id)

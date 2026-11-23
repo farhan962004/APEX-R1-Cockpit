@@ -15,6 +15,11 @@ namespace Apex.R1
         public double RunMetres {get;private set;}
         double roadSpeed,engineRpm,shiftHold;
         int ratio=1;
+        bool ManualDrive => LiveDrive && Flag("core") && Flag("engine") && !Flag("pause") && Get("transmission")=="Manual";
+        internal bool CanShiftUp => ManualDrive && ratio < GearLimitKph.Length - 1;
+        internal bool CanShiftDown => ManualDrive && ratio > 1 && roadSpeed < GearLimitKph[ratio-1] * .97;
+        internal string DownshiftHint => !ManualDrive ? "Manual Drive required" : ratio == 1 ? "First gear" :
+            CanShiftDown ? "Select the next lower gear" : "Reduce speed before downshifting";
         public void SetPedals(bool throttle,bool brake){if(throttle||brake){SpeedTarget=null;approaching=false;}ThrottleHeld=(LiveDrive||ParkingActive)&&throttle;BrakeHeld=(LiveDrive||ParkingActive)&&brake;}
         void ExitDrive(){SpeedTarget=null;approaching=false;LiveDrive=false;ThrottleHeld=BrakeHeld=false;roadSpeed=engineRpm=shiftHold=0;ratio=1;}
         void BeginDrive(bool manual)
@@ -39,8 +44,12 @@ namespace Apex.R1
             if(!LiveDrive)return false;
             switch(action)
             {
-                case "Shift up": if(Get("transmission")=="Manual"&&ratio<8){ratio++;shiftHold=.18;}break;
-                case "Shift down": if(Get("transmission")=="Manual"&&ratio>1&&roadSpeed<GearLimitKph[ratio-1]*.97){ratio--;shiftHold=.15;}break;
+                case "Shift up":
+                    if (!CanShiftUp) return false;
+                    ratio++; shiftHold=.18; break;
+                case "Shift down":
+                    if (!CanShiftDown) return false;
+                    ratio--; shiftHold=.15; break;
                 case "Change gearbox": Set("transmission",Get("transmission")=="Manual"?"Automatic":"Manual");break;
                 case "Stop driving simulator":
                     if (!CanPark) { SpeedTarget=0; approaching=false; return true; }
@@ -81,7 +90,9 @@ namespace Apex.R1
             double acceleration = throttle * (32 / Math.Sqrt(ratio)) - (1.4 + roadSpeed*roadSpeed*.00007) - braking*47;
             roadSpeed = Math.Clamp(roadSpeed + acceleration*dt, 0, GearLimitKph[ratio]);
             if (roadSpeed < .22 && throttle == 0) roadSpeed = 0;
-            RunMetres += roadSpeed*dt/3.6;
+            double metres = roadSpeed * dt / 3.6;
+            RunMetres += metres;
+            RecordTravel(metres);
             double goal = 900 + (LimiterRpm-900)*roadSpeed/GearLimitKph[ratio];
             engineRpm += (goal-engineRpm)*(1-Math.Exp(-dt*21));
             if(Get("transmission")=="Automatic"&&shiftHold<=0){

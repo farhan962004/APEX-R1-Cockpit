@@ -4,6 +4,8 @@ using UnityEngine;
 namespace Apex.R1
 {
     internal enum ParkingSide { Rear, Front, Left, Right }
+    [Flags]
+    internal enum ParkingDirections { None=0, Rear=1, Front=2, Left=4, Right=8 }
 
     internal readonly struct ParkingObstacle
     {
@@ -20,6 +22,7 @@ namespace Apex.R1
     public sealed partial class CockpitState
     {
         internal const float ParkingHalfWidth = .99f, ParkingHalfLength = 2.28f, ParkingSensorReach = 2.5f;
+        internal const float ParkingChimeRange = 1.65f, ParkingStopRange = .42f;
         static readonly ParkingObstacle[] BayObstacles =
         {
             new(-1.85f,-4.9f,.22f,.75f), new(1.85f,-4.9f,.22f,.75f),
@@ -43,6 +46,12 @@ namespace Apex.R1
         internal bool ParkingOffsetCourse { get; private set; }
         internal bool ParkingChimesMuted { get; private set; }
         internal bool ParkingBlocked { get; private set; }
+        internal bool ParkingBoundaryReached { get; private set; }
+        internal bool ParkingSensorsAvailable => Flag("core") && Scene == "reverse";
+        readonly float[] parkingClearances = new float[4];
+        float closestParkingRange = float.PositiveInfinity;
+        ParkingDirections closestParkingDirections;
+        internal ParkingDirections NearestParkingDirections => ParkingSensorsAvailable ? closestParkingDirections : ParkingDirections.None;
         internal ParkingObstacle[] ParkingObstacles => ParkingOffsetCourse ? OffsetObstacles : BayObstacles;
         internal static Vector2 ParkingForward(float angle) => new(Mathf.Sin(angle),Mathf.Cos(angle));
         internal static Vector2 ParkingRight(float angle) => new(Mathf.Cos(angle),-Mathf.Sin(angle));
@@ -53,18 +62,41 @@ namespace Apex.R1
             ParkingHeading = ParkingSpeed = 0;
             ParkingSteering = 0;
             ParkingBlocked = false;
+            ParkingBoundaryReached = false;
             ThrottleHeld = BrakeHeld = false;
             if (fullReset)
             {
                 ParkingOffsetCourse = false;
                 ParkingChimesMuted = false;
             }
+            UpdateParkingSensors();
         }
 
-        internal float ParkingClearance(ParkingSide side)
+        internal float ParkingClearance(ParkingSide side) => ParkingSensorsAvailable ? parkingClearances[(int)side] : float.NaN;
+        internal float ClosestParkingObstacle() => ParkingSensorsAvailable ? closestParkingRange : float.NaN;
+
+        void UpdateParkingSensors()
         {
             var right = ParkingRight(ParkingHeading);
             var forward = ParkingForward(ParkingHeading);
+            closestParkingRange = float.PositiveInfinity;
+            closestParkingDirections = ParkingDirections.None;
+            for (int i=0; i<parkingClearances.Length; i++)
+            {
+                float clearance = MeasureParkingClearance((ParkingSide)i,right,forward);
+                parkingClearances[i] = clearance;
+                closestParkingRange = Mathf.Min(closestParkingRange,clearance);
+            }
+            if (float.IsPositiveInfinity(closestParkingRange)) return;
+            // If two sensors have the same displayed decimetre, acknowledge both directions.
+            int nearestDecimetre = Mathf.RoundToInt(closestParkingRange * 10);
+            for (int i=0; i<parkingClearances.Length; i++)
+                if (!float.IsPositiveInfinity(parkingClearances[i]) && Mathf.RoundToInt(parkingClearances[i]*10)==nearestDecimetre)
+                    closestParkingDirections |= (ParkingDirections)(1 << i);
+        }
+
+        float MeasureParkingClearance(ParkingSide side,Vector2 right,Vector2 forward)
+        {
             float nearest = float.PositiveInfinity;
             foreach (var obstacle in ParkingObstacles)
             {
@@ -83,12 +115,6 @@ namespace Apex.R1
                 }
             }
             return nearest <= ParkingSensorReach ? nearest : float.PositiveInfinity;
-        }
-
-        internal float ClosestParkingObstacle()
-        {
-            return Mathf.Min(Mathf.Min(ParkingClearance(ParkingSide.Front),ParkingClearance(ParkingSide.Rear)),
-                Mathf.Min(ParkingClearance(ParkingSide.Left),ParkingClearance(ParkingSide.Right)));
         }
 
         bool ParkingAction(string name)
@@ -120,29 +146,33 @@ namespace Apex.R1
             bool canMove = CanCreepInReverse;
             if (!canMove) ThrottleHeld = false;
             bool pull = canMove && ThrottleHeld && !BrakeHeld;
-            if (!pull) ParkingBlocked = false;
+            if (!pull) { ParkingBlocked = false; ParkingBoundaryReached = false; }
             ParkingSpeed = Mathf.MoveTowards(ParkingSpeed,pull ? 1.38f : 0,dt * (BrakeHeld || !canMove ? 4.5f : pull ? 1.2f : 2.3f));
             float distance = ParkingSpeed * dt;
             float heading = ParkingHeading - ParkingSteering * distance * .24f;
             Vector2 next = ParkingPosition - ParkingForward((ParkingHeading + heading) * .5f) * distance;
-            if (distance > 0 && !ParkingPoseClear(next,heading))
+            if (distance > 0 && !ParkingPoseClear(next,heading,out bool boundary))
             {
                 ParkingSpeed = 0;
                 ParkingBlocked = true;
+                ParkingBoundaryReached = boundary;
             }
-            else
+            else if (distance > 0)
             {
                 ParkingPosition = next;
                 ParkingHeading = heading;
+                RecordTravel(distance);
+                UpdateParkingSensors();
             }
             Flag("moving",ParkingSpeed > 0);
             Set("speed",Math.Round(ParkingSpeed * 3.6f,MidpointRounding.AwayFromZero).ToString(Invariant));
         }
 
-        bool ParkingPoseClear(Vector2 position,float angle)
+        bool ParkingPoseClear(Vector2 position,float angle,out bool boundary)
         {
             // Include the vehicle's footprint and keep the exercise inside the paddock.
-            if (Mathf.Abs(position.x) > 4.6f || position.y < -8.3f || position.y > 3.5f) return false;
+            boundary = Mathf.Abs(position.x) > 4.6f || position.y < -8.3f || position.y > 3.5f;
+            if (boundary) return false;
             Vector2 forward = ParkingForward(angle), right = ParkingRight(angle);
             foreach (var obstacle in ParkingObstacles)
             {

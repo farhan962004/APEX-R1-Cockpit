@@ -109,6 +109,8 @@ namespace Apex.R1
             if(action.StartsWith("Sim/",StringComparison.Ordinal)) {
                 if(!state.Operate(action.Substring(4)))return;
             } else state.Press(action);
+            if (state.Scene == "climate" && CockpitState.OpensClimate(action))
+                Cabin?.SetClimateTab(false);
             if(action=="Reset" && before=="reset")Cabin?.ResetPresentationView();
             if(previousHome!=state.HomeStartupPage)Cabin?.UseStartupHomePage(state.HomeStartupPage);
             if(!wasStarting&&state.Starting)PlayIgnitionCue();

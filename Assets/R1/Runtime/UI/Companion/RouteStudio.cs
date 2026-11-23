@@ -19,6 +19,7 @@ namespace Apex.R1
         {
             zoom=1;mapPan=Vector2.zero;detail="";placeQuery="";returnToResults=false;
             ResetHomePages();
+            SetClimateTab(false);
             if(simLayer!=null)SetSimOpen(false);
             RequestLayout();
         }
@@ -166,7 +167,7 @@ namespace Apex.R1
             bool snap = true;
             void Position(float amount)
             {
-                Vector2 point = Project(VehiclePosition(Math.Min(state.Destination.Metres, state.RouteMetres), out var dir));
+                Vector2 point = Project(VehiclePosition(state.MapMetres, out var dir));
                 Vector2 target = overviewOffset;
                 if (!overview)
                 {
@@ -182,7 +183,7 @@ namespace Apex.R1
                 marker.style.rotate = new Rotate(new Angle(Mathf.Atan2(dir.y * scaleY, dir.x * z) * Mathf.Rad2Deg + 90, AngleUnit.Degree));
             }
             Position(0);animation.Add(dt=>Position(1-Mathf.Exp(-dt*10)));
-            if(interactive&&F("park")&&!follow){
+            if(interactive&&state.VerifiedPark&&!follow){
                 var pad=Box(clip,0,0,w,h);pad.name="Map surface";pad.pickingMode=PickingMode.Position;
                 int pointer=-1;Vector2 start=Vector2.zero,origin=Vector2.zero;
                 pad.RegisterCallback<PointerDownEvent>(ev=>{if(pointer!=-1||ev.button!=0)return;pointer=ev.pointerId;start=pad.WorldToLocal(ev.position);origin=mapPan;pad.CapturePointer(pointer);});
@@ -198,7 +199,9 @@ namespace Apex.R1
             var north=Panel(clip,18,16,66,49,C("#202c2e"),10);Glyph(north,8,14,21,"compass",Ink);Text(north,35,2,28,43,"N",17,Ink,true);
             float length=0;foreach(var leg in grounds.legs)for(int i=1;i<leg.points.Length;i++)length+=Vector2.Distance(XY(leg.points[i-1]),XY(leg.points[i]));
             int metres=z>1.45f?50:100;float bar=metres*length/2400*z;
-            var scale=Panel(clip,w-180,h-48,160,34,C("#182425"),5);Panel(scale,12,19,bar,2,Muted);Text(scale,24+bar,0,78,34,metres+" m",15,Muted,true);
+            var scale=Panel(clip,w-180,h-48,160,34,C("#182425"),5);
+            Panel(scale,12,19,bar,2,Muted);
+            Text(scale,24+bar,0,78,34,state.NavigationDistance(metres),15,Muted,true).name="Map distance scale";
         }
         bool TryMediaMapBack()
         {
@@ -212,7 +215,7 @@ namespace Apex.R1
                 OpenDetail("");
                 return true;
             }
-            if (state.Scene == "nav" && returnToResults && F("park"))
+            if (state.Scene == "nav" && returnToResults && state.VerifiedPark)
             {
                 returnToResults = false;
                 OpenDetail("search");
@@ -231,7 +234,15 @@ namespace Apex.R1
             bool confirm = id == "endRoute", lost = F("gpsLost") || id == "gps";
             bool arrived = F("arrived") || id == "arrived", preview = id == "nav" && !lost && !arrived;
             bool follow = id == "follow" || (confirm && F("mapFollow"));
-            if (preview && detail == "search" && F("park")) { DestinationSearch(p); return; }
+            if (!state.VerifiedPark)
+            {
+                if (detail is "search" or "itinerary") detail = "";
+                placeQuery = "";
+                returnToResults = false;
+                zoom = 1;
+                mapPan = Vector2.zero;
+            }
+            if (preview && detail == "search" && state.VerifiedPark) { DestinationSearch(p); return; }
             const float mapX = 178, top = 89, mapW = 1028, height = 448;
             GroundMap(p, mapX, top, mapW, height, preview || F("guide") || arrived, follow, !confirm);
             var card = SurfaceCard(p, 1224, top, 637, height, true);
@@ -239,15 +250,16 @@ namespace Apex.R1
             if (confirm)
             {
                 Glyph(card, 30, 27, 40, "nav", Aqua);
-                Kicker(card, 88, 30, 480, "ROUTE GUIDANCE");
-                Text(card, 27, 99, 579, 88, "End guidance?", 63, Ink, true, TextAnchor.MiddleLeft, true);
+                bool armTiming = state.RouteToTimingConfirmation;
+                Kicker(card, 88, 30, 480, armTiming ? "CLOSED COURSE" : "ROUTE GUIDANCE");
+                Text(card, 27, 99, 579, 88, armTiming ? "Arm lap timing?" : "End guidance?", 59, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(card, 32, 197, 571, 51, state.Destination.Name, 32, Ink, true);
-                Text(card, 32, 249, 571, 57, "Turn prompts will clear on both displays.", 24, Muted);
+                Text(card, 32, 249, 571, 57, armTiming ? "Arming ends guidance to this destination." : "Turn prompts will clear on both displays.", 24, Muted);
                 Key(card, 30, 343, 282, 73, "Keep route", "Keep route", "nav", Control.Primary);
-                Key(card, 324, 343, 281, 73, "End route", "End route", null);
+                Key(card, 324, 343, 281, 73, "End route", armTiming ? "End route & arm" : "End route", armTiming ? "timer" : null);
                 return;
             }
-            if (detail == "itinerary" && !lost && F("park"))
+            if (detail == "itinerary" && !lost && state.VerifiedPark)
             {
                 RouteItinerary(card);
                 return;
@@ -265,9 +277,12 @@ namespace Apex.R1
             }
             Kicker(card, 98, 34, 500, lost ? "GPS SIGNAL LOST" : arrived ? "DESTINATION REACHED" : preview ? "ROUTE PREVIEW" : "NEXT MANOEUVRE");
             string destination = state.Destination.Name;
-            Live(card, 26, 95, 586, 96, () => lost ? "Guidance paused" : arrived || preview ? destination : V("nextTurn"),
+            Live(card, 26, 95, 586, 96, () => lost ? (F("guide") ? "Guidance paused" : "Position unavailable") : arrived || preview ? destination : V("nextTurn"),
                 63, Ink, true, TextAnchor.MiddleLeft, true);
-            Live(card, 30, 194, 580, 43, () => lost ? "Showing the last known position" : arrived || preview ? state.Destination.Area : V("leg"), 27, Muted);
+            var location = Live(card, 30, 194, 580, 43, () => lost ?
+                (state.LastValidFixUtc.HasValue ? "Last known position · " + state.LastFixTime : "Waiting for the first position fix") :
+                arrived || preview ? state.Destination.Area : V("leg"), 27, Muted);
+            if (lost) location.name = "Last GPS fix";
             Panel(card, 30, 254, 575, 1, Line);
             if (lost)
             {
@@ -277,23 +292,23 @@ namespace Apex.R1
             }
             if (arrived)
             {
-                Text(card, 31, 268, 574, 53, F("park") ? "Route complete" : "Park to review the trip", 29, Ink, true);
+                Text(card, 31, 268, 574, 53, state.VerifiedPark ? "Route complete" : "Park to review the trip", 29, Ink, true);
                 bool circuit = state.Destination == GroundsStop.Places[0];
                 Key(card, 30, 343, 279, 73, circuit ? "Open track preparation" : "View completed trip", circuit ? "Track prep" : "View trip",
-                    circuit ? "track" : "trip", Control.Primary, null, F("park"));
+                    circuit ? "track" : "trip", Control.Primary, null, state.VerifiedPark);
                 Key(card, 322, 343, 283, 73, "New destination", "New route", "map", Control.Soft, () => {
                     dispatch("New destination"); Refresh(); placeQuery = ""; returnToResults = false; OpenDetail("search");
-                }, F("park"));
+                }, state.VerifiedPark);
                 return;
             }
             if (preview)
             {
                 Text(card, 31, 262, 269, 66, V("routeDistance"), 39, Ink, true, TextAnchor.MiddleLeft, true);
-                Key(card, 300, 266, 306, 61, "Route details", "Itinerary", "list", Control.Ghost, () => OpenDetail("itinerary"), F("park"));
-                bool canStart = F("park") && F("core") && V("session") != "Armed" && V("session") != "Timing";
+                Key(card, 300, 266, 306, 61, "Route details", "Itinerary", "list", Control.Ghost, () => OpenDetail("itinerary"), state.VerifiedPark);
+                bool canStart = state.VerifiedPark && V("session") != "Armed" && V("session") != "Timing";
                 if (!canStart)
                 {
-                    string reason = !F("core") ? "Vehicle data unavailable" : !F("park") ? "Select Park to plan a route" : "End lap timing to start guidance";
+                    string reason = !F("core") ? "Vehicle data unavailable" : !state.VerifiedPark ? "Select Park to plan a route" : "End lap timing to start guidance";
                     Text(card, 31, 345, 574, 71, reason, 27, Muted);
                     return;
                 }
