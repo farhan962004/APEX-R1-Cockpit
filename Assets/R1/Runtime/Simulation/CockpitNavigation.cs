@@ -13,6 +13,7 @@ namespace Apex.R1
         void RememberReverseTask(string page)
         {
             // Only resume driver-facing tasks. Pairing, confirmations and operator menus expire.
+            if (IsMusicPage(page) && page.StartsWith("music", System.StringComparison.Ordinal)) page = "media";
             taskBeforeReverse = page switch {
                 "nav" or "navActive" or "follow" or "arrived" or "gps" or
                 "track" or "trackArmed" or "trackLive" or "results" or
@@ -34,7 +35,8 @@ namespace Apex.R1
                 return Flag("gpsLost")?"gps":Flag("guide")?(Flag("mapFollow")?"follow":"navActive"):Flag("arrived")?"arrived":"nav";
             if(previous is "track" or "trackArmed" or "trackLive" or "results")
                 return Get("session")=="Timing"?"trackLive":Get("session")=="Armed"?"trackArmed":Get("session")=="Finished"?"results":"track";
-            if (Flag("callActive") && (previous is "phone" or "media" or "collection" or "radio")) return "call";
+            if (Flag("callActive") && (previous == "phone" || IsMusicPage(previous))) return "call";
+            if (ParkedMusicPage(previous) && !CanExploreMusic) return "media";
             if(previous=="call" && !Flag("callActive"))return "phone";
             if(previous=="reverse" && Get("gear")!="R")return "home";
             if(ParkedSetup(previous) && !VerifiedPark)return "settings";

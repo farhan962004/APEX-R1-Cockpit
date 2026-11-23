@@ -14,7 +14,8 @@ namespace Apex.R1
         {
             bool parked = state.CanTuneLighting;
             bool readingPage = parked && detail == "reading";
-            if (!parked && detail == "reading") detail = "";
+            bool syncPage = parked && detail == "sync";
+            if (!parked && (detail == "reading" || detail == "sync")) detail = "";
             Text(p, 179, 78, 613, 71, "Cabin lighting", 57, Ink, true, TextAnchor.MiddleLeft, true);
             var indicator = Panel(p, 888, 106, 12, 12, Ink, 6);
             Live(p, 910, 86, 214, 54, () => state.AmbientSummary, 23, Muted, true);
@@ -24,21 +25,27 @@ namespace Apex.R1
             var card = SurfaceCard(p, 1124, 89, 736, 456);
             if (!parked) { DrivingLights(card); return; }
 
-            void Tab(float x, float width, string id, string title, bool on, bool selectReading)
+            string activeTab = readingPage ? "reading" : syncPage ? "sync" : "";
+            void Tab(float x, float width, string id, string title, string next, int ordinal)
             {
+                bool on = next == activeTab;
                 var tab = Touch(card, x, 9, width, 56, id, () => {
-                    if (selectReading == readingPage) return;
-                    lightTabDirection = selectReading ? 1 : -1;
-                    OpenDetail(selectReading ? "reading" : "");
+                    if (on) return;
+                    int previous = readingPage ? 1 : syncPage ? 2 : 0;
+                    lightTabDirection = ordinal > previous ? 1 : -1;
+                    OpenDetail(next);
                 }, Control.Ghost);
                 Text(tab, 0, 0, width, 53, title, 27, on ? Ink : Muted, on, TextAnchor.MiddleCenter);
                 if (on) Panel(tab, 22, 51, width - 44, 3, Ink, 2);
             }
-            Tab(21, 232, "Cabin ambience tab", "Ambience", !readingPage, false);
-            Tab(259, 285, "Cabin reading tab", "Reading lights", readingPage, true);
+            Tab(13, 210, "Cabin ambience tab", "Ambience", "", 0);
+            Tab(224, 258, "Cabin reading tab", "Reading lights", "reading", 1);
+            Tab(485, 234, "Cabin music tab", "Music sync", "sync", 2);
             Panel(card, 26, 73, 680, 1, Line);
             var body = Box(card, 25, 81, 686, 363);
-            if (readingPage) CabinReadingPanel(body); else CabinAmbiencePanel(body);
+            if (readingPage) CabinReadingPanel(body);
+            else if (syncPage) CabinMusicPanel(body);
+            else CabinAmbiencePanel(body);
             if (lightTabDirection != 0 && !Reduced)
             {
                 int direction = lightTabDirection;
@@ -65,6 +72,27 @@ namespace Apex.R1
             previewLights.Bind(frame, "cabin-light-", true);
             animation.Add(previewLights.Animate);
             Border(frame, Line);
+        }
+
+        void CabinMusicPanel(VisualElement body)
+        {
+            Text(body, 3, 5, 455, 56, "Follow the music", 34, Ink, true);
+            LightingToggle(body, 482, 7, 198, 56, "Toggle music sync", state.MusicSyncEnabled);
+            Live(body, 3, 66, 670, 44, () => state.MusicSyncStatus, 25, Muted);
+            Panel(body, 2, 128, 677, 1, Line);
+            Kicker(body, 4, 145, 650, "AMPLITUDE BY ZONE");
+            var names = new[] { "Dashboard", "Doors", "Footwells" };
+            var fields = new[] { "ambientDash", "ambientDoors", "ambientFeet" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                int channel = i;
+                float y = 193 + 51 * i;
+                Text(body, 4, y, 208, 44, names[i], 24, Ink);
+                Panel(body, 225, y+18, 446, 7, Line, 3);
+                var fill = Panel(body, 225, y+18, 1, 7, CabinLampHue(V("ambientPreset")), 3);
+                animation.Add(_ => fill.style.width = state.AmbientZoneLit(fields[channel]) ?
+                    446 * state.AmbientLevel / 100f * state.MusicZoneGain(channel) : 0);
+            }
         }
 
         void CabinAmbiencePanel(VisualElement body)

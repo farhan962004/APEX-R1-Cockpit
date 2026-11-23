@@ -16,7 +16,7 @@ namespace Apex.R1
         internal IReadOnlyList<double> TimedLaps => completedLaps;
         internal bool TimingPulseAvailable => AtSelectedCircuit && Flag("trackMode") && Flag("core") && Flag("engine") &&
             !Flag("pause") && !Flag("redFault") &&
-            (Get("session") == "Armed" && (VerifiedPark || LiveDrive) || Flag("runningLap") && lapSeconds >= 1);
+            ((Get("session") == "Armed" || ManualOutLap) && (VerifiedPark || LiveDrive) || Flag("runningLap") && lapSeconds >= 1);
         internal double TimedCircuitFraction => 1 - Math.Clamp((nextTimingMark - RunMetres) / SelectedCircuit.LengthMetres, 0, 1);
         internal int CurrentSector => double.IsNaN(sectorEnds[0]) ? 0 : double.IsNaN(sectorEnds[1]) ? 1 : 2;
         internal string TimingReferenceText => completedLaps.Count == 0 ? "Set a reference lap" :
@@ -60,13 +60,19 @@ namespace Apex.R1
             lapSectors.Clear();
             bestLapIndex = -1;
             sectorEnds[0] = sectorEnds[1] = double.NaN;
+            lapSeconds = 0;
+            Set("lap", "—"); Set("last", "—"); Set("best", "—"); Set("delta", "—");
+            Set("laps", "0"); Set("sessionReport", "No completed laps");
             TimingStopReason = "";
+            ClearTrackRun();
         }
 
         void ResetTimingLine()
         {
-            previousTimingMetres = 0;
-            nextTimingMark = StartLineMetres;
+            previousTimingMetres = LiveDrive ? RunMetres : 0;
+            double length = SelectedCircuit.LengthMetres;
+            nextTimingMark = previousTimingMetres < StartLineMetres ? StartLineMetres :
+                StartLineMetres + (Math.Floor((previousTimingMetres - StartLineMetres) / length) + 1) * length;
         }
 
         void RefreshTimingValidity()
@@ -79,6 +85,8 @@ namespace Apex.R1
                 TimingStopReason = !PositionAvailable ? "GPS signal lost" : !Flag("core") ? "Vehicle signal lost" :
                     Flag("redFault") ? "Engine warning" : !Flag("engine") ? "Engine stopped" : "Outside circuit";
                 Set("session", active ? "Finished" : "Idle");
+                launchEligible = false;
+                cueSeconds = 0;
                 Flag("runningLap", false);
                 Set("lap", "—");
             }
@@ -89,12 +97,27 @@ namespace Apex.R1
         bool TryCrossTimingLine(string action)
         {
             if (HandleCircuitCommand(action)) return true;
-            if (Scene == "track" && action == "Arm timing")
+            if (Scene == "track" && (action == "Rolling start mode" || action == "Manual start mode"))
             {
-                if (!CanPrepareTiming) return true;
+                if (VerifiedPark && Get("session") == "Idle") ManualTimingStart = action == "Manual start mode";
+                return true;
+            }
+            if (Scene == "track" && (action == "Arm timing" || action == "Start manual timer"))
+            {
+                if (!CanStartTrackTimer) return true;
+                ManualTimingStart = action == "Start manual timer";
                 ClearTimingMeasurements();
                 ResetTimingLine();
-                return false;
+                if (ManualTimingStart) StartManualClock();
+                else
+                {
+                    Set("session", "Armed");
+                    Flag("runningLap", false);
+                    Scene = "trackArmed";
+                    ShowTrackCue("ROLLING START ARMED");
+                }
+                Refresh();
+                return true;
             }
             if (Scene == "newSession" && action == "New session" && VerifiedPark)
                 ClearTimingMeasurements();
@@ -115,7 +138,8 @@ namespace Apex.R1
         bool EmitTimingPulse()
         {
             if (!TimingPulseAvailable) return false;
-            if (Get("session") == "Armed")
+            launchEligible = false;
+            if (Get("session") == "Armed" || ManualOutLap)
             {
                 if (!LiveDrive) BeginDrive(false);
                 StartLapTimer(RunMetres);
@@ -135,7 +159,7 @@ namespace Apex.R1
         {
             Set("session", "Timing");
             Flag("runningLap", true);
-            ClearTimingMeasurements();
+            ShowTrackCue("START LINE CROSSED");
             lapSeconds = 0;
             Set("lap", TimeText(0));
             nextTimingMark = atMetres + SelectedCircuit.LengthMetres;
@@ -144,6 +168,7 @@ namespace Apex.R1
 
         void RecordTimedLap()
         {
+            ShowTrackCue("LAP RECORDED");
             double priorBest = bestLapIndex == -1 ? double.NaN : completedLaps[bestLapIndex];
             completedLaps.Add(lapSeconds);
             lapSectors.Add(new[] { sectorEnds[0], sectorEnds[1] - sectorEnds[0], lapSeconds - sectorEnds[1] });
@@ -159,10 +184,14 @@ namespace Apex.R1
 
         void AdvanceTimingLine(double seconds)
         {
+            cueSeconds = Math.Max(0, cueSeconds - seconds);
             RefreshTimingValidity();
-            bool timing = Flag("runningLap"), armed = Get("session") == "Armed";
-            if (!timing && !armed) return;
-            double travelled = RunMetres - previousTimingMetres;
+            bool timing = Flag("runningLap"), armed = Get("session") == "Armed", outLap = ManualOutLap;
+            if (!timing && !armed && !outLap) return;
+            if (!armed) TrackElapsedSeconds += seconds;
+            // Park can retain the preceding drive's physical distance until the next Drive selection.
+            double currentMetres = LiveDrive ? RunMetres : previousTimingMetres;
+            double travelled = currentMetres - previousTimingMetres;
             if (LiveDrive && travelled > 0)
             {
                 double TimeTo(double gate) => seconds * Math.Clamp((gate - previousTimingMetres) / travelled, 0, 1);
@@ -180,7 +209,11 @@ namespace Apex.R1
                 if (RunMetres >= nextTimingMark)
                 {
                     double before = TimeTo(nextTimingMark);
-                    if (armed) StartLapTimer(nextTimingMark);
+                    if (armed || outLap)
+                    {
+                        if (armed) TrackElapsedSeconds += seconds - before;
+                        StartLapTimer(nextTimingMark);
+                    }
                     else
                     {
                         lapSeconds += before;
@@ -188,12 +221,12 @@ namespace Apex.R1
                         nextTimingMark += SelectedCircuit.LengthMetres;
                     }
                     lapSeconds += seconds - before;
-                    previousTimingMetres = RunMetres;
+                    previousTimingMetres = currentMetres;
                     return;
                 }
             }
             if (timing) lapSeconds += seconds;
-            previousTimingMetres = RunMetres;
+            previousTimingMetres = currentMetres;
         }
     }
 }

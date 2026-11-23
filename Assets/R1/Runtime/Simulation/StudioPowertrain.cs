@@ -35,8 +35,9 @@ namespace Apex.R1
         internal void SetPedalDemand(double throttle, double brake)
         {
             bool engaged = LiveDrive || ParkingActive;
-            throttleDemand = engaged ? Math.Clamp(throttle, 0, 1) : 0;
-            brakeDemand = engaged ? Math.Clamp(brake, 0, 1) : 0;
+            double Demand(double input) => engaged && !double.IsNaN(input) && !double.IsInfinity(input) ? Math.Clamp(input, 0, 1) : 0;
+            throttleDemand = Demand(throttle);
+            brakeDemand = Demand(brake);
             ThrottleHeld = throttleDemand > 0;
             BrakeHeld = brakeDemand > 0;
             if (ThrottleHeld || BrakeHeld)
@@ -123,15 +124,16 @@ namespace Apex.R1
 
         public void StepDrive(double seconds)
         {
-            if (!(seconds > 0) || double.IsInfinity(seconds)) return;
+            if (!(seconds > 0) || double.IsInfinity(seconds) || Flag("pause")) return;
             if (ParkingActive)
             {
-                StepParking((float)Math.Min(seconds, .1));
+                if (!Flag("core")) return;
+                while (seconds > .1) { StepParking(.1f); seconds -= .1; }
+                if (seconds > .000001) StepParking((float)seconds);
                 return;
             }
             if (!LiveDrive) return;
             if (!Flag("core") || !Flag("engine") || Get("gearLabel") != "DRIVE") { ExitDrive(); return; }
-            if (Flag("pause")) return;
 
             bool track = Flag("trackMode"), automatic = Get("transmission") == "Automatic";
             bool healthy = !Flag("redFault");
@@ -156,8 +158,11 @@ namespace Apex.R1
                     }
                     drivetrain.HoldSpeed(target, track, out throttle, out brake);
                 }
+                double speedBeforeKph = drivetrain.SpeedKph;
                 double metres = drivetrain.Step(dt, throttle, brake, automatic, track, healthy && FuelPercent > 0);
                 RunMetres += metres;
+                RecordTrackMotion(dt, speedBeforeKph, drivetrain.SpeedKph);
+                SampleTripPhysics(dt, speedBeforeKph, drivetrain.SpeedKph, metres);
                 RecordTravel(metres);
                 double burnRate = .0005 + .055 * drivetrain.Throttle * drivetrain.Rpm / LimiterRpm;
                 FuelPercent = Math.Max(0, FuelPercent - dt * burnRate);

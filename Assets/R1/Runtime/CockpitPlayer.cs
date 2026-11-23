@@ -10,12 +10,13 @@ namespace Apex.R1
     {
         readonly List<StudioSurface> surfaces = new List<StudioSurface>();
         readonly List<PanelSettings> panels = new List<PanelSettings>();
-        static readonly string[] Preferences = new[] { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "bass", "mid", "treble", "volume", "homeStartup" }
-            .Concat(CockpitState.LightingPreferences).ToArray();
+        static readonly string[] Preferences = new[] { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "stereoPan", "bass", "lowMid", "mid", "highMid", "treble", "volume", "homeStartup" }
+            .Concat(CockpitState.LightingPreferences).Concat(CockpitState.MusicPreferences).ToArray();
         CockpitState state;
         AudioSource media;
         CabinEqualizer tone;
-        AudioClip[] tracks;
+        string audibleSource, audibleTitle;
+        int lastPlaybackRevision;
         bool playbackRequested, recordingStarted;
         float elapsed, reveal;
         bool proofRun;
@@ -28,10 +29,23 @@ namespace Apex.R1
         internal StudioSurface Cabin => surfaces.Find(s => !s.Instrument);
         internal StudioSurface Instruments => surfaces.Find(s => s.Instrument);
         static bool Argument(string value) => Array.IndexOf(Environment.GetCommandLineArgs(),value)>=0;
+        const int PreviewGap=20, PreviewBarHeight=54;
+        bool deskSized;
+
+        static void SizeDeskWindow(int mode)
+        {
+            int availableWidth=Mathf.Max(500,Display.main.systemWidth-80);
+            int availableHeight=Mathf.Max(250,Display.main.systemHeight-110-PreviewBarHeight);
+            float ratio=mode==0 ? (3840+PreviewGap)/720f : mode==3 ? InteriorPreview.Width/(float)InteriorPreview.Height : 1920f/720;
+            int width=Mathf.Min(1720,availableWidth,Mathf.RoundToInt(availableHeight*ratio));
+            Screen.SetResolution(width,Mathf.RoundToInt(width/ratio)+PreviewBarHeight,FullScreenMode.Windowed);
+        }
 
         void Start()
         {
             proofRun=Argument("-r1-gallery")||Argument("-r1-verify-output");
+            deskSized=!Application.isEditor && !proofRun && Argument("-r1-side-by-side");
+            if (deskSized) SizeDeskWindow(0);
             // Cross-launch verification uses disposable keys so a demo run preserves the owner's settings.
             bool profileProof=proofRun && (Argument("-r1-flow=profile-save") || Argument("-r1-flow=profile-load"));
             preferencePrefix=profileProof ? "R1.JourneyProof." : proofRun ? null : "R1.";
@@ -45,7 +59,6 @@ namespace Apex.R1
             musicBus.transform.SetParent(transform,false);
             media=musicBus.AddComponent<AudioSource>();media.playOnAwake=false;media.loop=true;media.spatialBlend=0;
             tone=musicBus.AddComponent<CabinEqualizer>();tone.Apply(state);
-            tracks=new[]{Clip("Session1"),Clip("Session2"),Clip("Session3")};
             if(Argument("-r1-gallery") || (!Application.isEditor && Display.displays.Length>1 &&
                 !Argument("-r1-window") && !Argument("-r1-verify-output")))
             {
@@ -57,7 +70,15 @@ namespace Apex.R1
             reveal=state.Get("motion")=="Reduced"?0.05f:1.35f;
             Refresh();
         }
-        static AudioClip Clip(string name) => Resources.Load<AudioClip>("R1/Audio/"+name);
+        static AudioClip MediaClip(string source, string title)
+        {
+            if (source == "FM radio")
+            {
+                string recording = title switch { "98.7 FM" => "Coastline", "104.3 FM" => "Afterglow", _ => "Night Vector" };
+                return SessionRecording.For(recording).Clip;
+            }
+            return SessionRecording.For(title)?.Clip;
+        }
         void MakePanel(int display,bool driver,bool cabin)
         {
             var obj=new GameObject(driver?"Driver instrument display":"Companion touch display");obj.transform.SetParent(transform);
@@ -76,10 +97,11 @@ namespace Apex.R1
                 companion=StudioSurface.Box(wall,0,0,1920,720);
                 var screen=new StudioSurface(companion,state,false,Dispatch,SetVolume);
                 screen.SeekRecording=SeekLocalRecording;
+                screen.UpdateSound=UpdateSound;
                 surfaces.Add(screen);
             }
             int mode=paired && Argument("-r1-interior") ? 3 : 0;
-            const int gap=20, controlsHeight=54;
+            const int gap=PreviewGap, controlsHeight=PreviewBarHeight;
             Label previewTitle=null;
             var buttons=new List<Button>();
             void Arrange(float w,float h){
@@ -88,9 +110,8 @@ namespace Apex.R1
                 bool inCar=paired&&mode==3;
                 if (paired) desktopInterior.Show(inCar);
                 bool both=paired&&mode==0;
-                bool stacked=both&&Mathf.Min(w/1920f,usable/(1440+gap))>Mathf.Min(w/(3840+gap),usable/720f);
-                float wide=inCar ? InteriorPreview.Width : both&&!stacked ? 3840+gap : 1920;
-                float high=inCar ? InteriorPreview.Height : stacked ? 1440+gap : 720;
+                float wide=inCar ? InteriorPreview.Width : both ? 3840+gap : 1920;
+                float high=inCar ? InteriorPreview.Height : 720;
                 wall.style.width=wide;wall.style.height=high;
                 if(instruments!=null){
                     instruments.style.display=paired&&mode==2?DisplayStyle.None:DisplayStyle.Flex;
@@ -100,7 +121,7 @@ namespace Apex.R1
                 if(companion!=null){
                     companion.style.display=paired&&mode==1?DisplayStyle.None:DisplayStyle.Flex;
                     if(inCar)InteriorPreview.FitGlass(companion,false);
-                    else InteriorPreview.PlaceSurface(companion,both&&!stacked?1920+gap:0,stacked?720+gap:0);
+                    else InteriorPreview.PlaceSurface(companion,both?1920+gap:0,0);
                 }
                 if(previewTitle!=null)previewTitle.style.display=w<710?DisplayStyle.None:DisplayStyle.Flex;
                 float scale=Mathf.Min(w/wide,usable/high);
@@ -109,7 +130,10 @@ namespace Apex.R1
             }
             root.RegisterCallback<GeometryChangedEvent>(e=>Arrange(e.newRect.width,e.newRect.height));
             if(paired){
-                previewLayout=pick=>{mode=pick;Arrange(root.contentRect.width,root.contentRect.height);};
+                previewLayout=pick=>{
+                    if(deskSized && mode!=pick)SizeDeskWindow(pick);
+                    mode=pick;Arrange(root.contentRect.width,root.contentRect.height);
+                };
                 var bar=new VisualElement();bar.name="Desktop preview controls";bar.style.position=Position.Absolute;bar.style.bottom=0;bar.style.left=0;bar.style.right=0;bar.style.height=controlsHeight;
                 bar.style.flexDirection=FlexDirection.Row;bar.style.justifyContent=Justify.Center;bar.style.alignItems=Align.Center;bar.style.backgroundColor=new Color(.055f,.074f,.078f);root.Add(bar);
                 previewTitle=new Label("Desktop preview");previewTitle.style.fontSize=14;previewTitle.style.color=new Color(.66f,.72f,.72f);previewTitle.style.marginRight=18;bar.Add(previewTitle);
@@ -142,12 +166,19 @@ namespace Apex.R1
         void SyncOutput(string action,string before,bool rebuildCabin=true)
         {
             tone.Apply(state);
-            int index=state.Get("song")=="Coastline"||state.Get("song")=="98.7 FM"?1:state.Get("song")=="Afterglow"||state.Get("song")=="104.3 FM"?2:0;
-            bool changedClip = media.clip != tracks[index];
-            if (changedClip) { media.Stop(); media.clip = tracks[index]; }
+            string source = state.Get("source"), title = state.Get("song");
+            bool changedClip = !media.clip || source != audibleSource || title != audibleTitle || state.PlaybackRevision != lastPlaybackRevision;
+            if (changedClip)
+            {
+                media.Stop();
+                media.clip = MediaClip(source, title);
+                audibleSource = source;
+                audibleTitle = title;
+                lastPlaybackRevision = state.PlaybackRevision;
+            }
             media.loop = !state.QueuesRecordings;
             if(int.TryParse(state.Get("volume").TrimEnd('%'),out var level))media.volume=level/100f;
-            media.panStereo=state.Get("balance")=="Left"?-.65f:state.Get("balance")=="Right"?.65f:0;
+            media.panStereo=state.BalancePercent/100f;
             bool play = state.Flag("playing") && !state.Flag("callActive");
             if (play && (changedClip || !playbackRequested))
             {
@@ -158,7 +189,7 @@ namespace Apex.R1
             if (changedClip || !play) recordingStarted = false;
             playbackRequested = play;
             if(action=="Replay startup"&&state.Scene=="startup")reveal=1.35f;
-            if(preferencePrefix!=null&&!state.Flag("guest")&&!state.Flag("valet")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||before=="cabinLighting"||action.StartsWith("Dock ·")||action=="Reset"))
+            if(preferencePrefix!=null&&!state.Flag("guest")&&!state.Flag("valet")&&(before=="screen"||before=="profile"||before=="audio"||before=="climate"||before=="cabinLighting"||action=="Toggle music sync"||CockpitState.EditsMusicPreference(action)||action.StartsWith("Dock ·")||action=="Reset"))
             {
                 foreach(var key in Preferences)PlayerPrefs.SetString(preferencePrefix+key,state.Get(key));
                 PlayerPrefs.Save();
@@ -177,6 +208,17 @@ namespace Apex.R1
                 PlayerPrefs.SetString(preferencePrefix+"volume",state.Get("volume"));PlayerPrefs.Save();
             }
         }
+        void UpdateSound(int band,int value,bool commit)
+        {
+            if (!state.CanTuneSound) return;
+            if (band < 0) state.SetStereoBalance(value); else state.SetBandLevel(band,value);
+            tone.Apply(state);
+            media.panStereo = state.BalancePercent / 100f;
+            if (!commit || preferencePrefix==null || state.Flag("guest") || state.Flag("valet")) return;
+            foreach (var key in band<0 ? new[] {"stereoPan","balance"} : new[] {CockpitState.ToneFields[band]})
+                PlayerPrefs.SetString(preferencePrefix+key,state.Get(key));
+            PlayerPrefs.Save();
+        }
         void Refresh()
         {
             state.PlaybackSeconds=media&&media.clip?media.time:0;
@@ -193,9 +235,10 @@ namespace Apex.R1
             {
                 recordingStarted = false;
                 state.AdvanceSession();
-                SyncOutput("Recording finished", null, state.Scene is "home" or "media" or "collection");
+                SyncOutput("Recording finished", null, state.Scene == "home" || CockpitState.IsMusicPage(state.Scene));
             }
             float dt=FilmClock?1f/24:Time.unscaledDeltaTime;
+            state.SetMusicLevels(tone.BassPulse, tone.BodyPulse, media.isPlaying, dt);
             desktopInterior?.Animate(dt);
             if(previewLayout!=null&&!proofRun){
                 if(Input.GetKeyDown(KeyCode.F1))previewLayout(1);

@@ -7,9 +7,9 @@ namespace Apex.R1
     {
         internal static readonly string[] AmbientPresets = { "Apex", "Glacier", "Ember", "Ultraviolet" };
         internal static readonly string[] LightingPreferences = {
-            "ambientPreset", "ambientLevel", "ambientPower", "ambientDash", "ambientDoors", "ambientFeet", "ambientCourtesy"
+            "ambientPreset", "ambientLevel", "ambientPower", "ambientDash", "ambientDoors", "ambientFeet", "ambientCourtesy", "ambientMusic"
         };
-        static readonly string[] LightDefaults = { "Apex", "55", "true", "true", "true", "true", "true" };
+        static readonly string[] LightDefaults = { "Apex", "55", "true", "true", "true", "true", "true", "false" };
         readonly Dictionary<string, string[]> lightingProfiles = new Dictionary<string, string[]>();
         string lightingProfile;
 
@@ -19,12 +19,55 @@ namespace Apex.R1
         internal string AmbientSummary => !Flag("ambientPower") || AmbientLevel == 0 ? "Ambience off" :
             !Flag("ambientDash") && !Flag("ambientDoors") && !Flag("ambientFeet") ? "All zones off" : Get("ambientPreset") + "  ·  " + AmbientLevel + "%";
         internal bool AmbientZoneLit(string zone) => Flag("ambientPower") && AmbientLevel > 0 && Flag(zone);
+        internal bool MusicSyncEnabled => Flag("ambientMusic");
+        internal bool CanToggleMusicSync => CanTuneLighting;
+        bool MediaVolumeUp
+        {
+            get {
+                string level = Get("volume") ?? "";
+                int length = level.EndsWith("%", StringComparison.Ordinal) ? level.Length - 1 : level.Length;
+                return int.TryParse(level.AsSpan(0,length), out int percent) && percent > 0;
+            }
+        }
+        internal bool MusicSyncActive => MusicSyncEnabled && CanTuneLighting && Get("motion") != "Reduced" &&
+            !Flag("redFault") && !Flag("caution") && !Flag("callActive") && Flag("playing") && MediaVolumeUp &&
+            Flag("ambientPower") && AmbientLevel > 0 && (Flag("ambientDash") || Flag("ambientDoors") || Flag("ambientFeet"));
+        internal string MusicSyncStatus => !MusicSyncEnabled ? "Off" : !CanTuneLighting ? "Park to resume" :
+            Get("motion") == "Reduced" ? "Steady · reduced motion" : Flag("redFault") || Flag("caution") ? "Steady · vehicle warning" :
+            Flag("callActive") ? "Paused for call" : !Flag("ambientPower") || AmbientLevel == 0 ? "Ambience is off" :
+            !Flag("ambientDash") && !Flag("ambientDoors") && !Flag("ambientFeet") ? "Choose a lit zone" :
+            !Flag("playing") ? "Waiting for playback" : !MediaVolumeUp ? "Media is muted" : "Following music";
+        float bassResponse, bodyResponse;
+        bool followingSound;
+
+        internal void SetMusicLevels(float bass, float body, bool audible, float dt)
+        {
+            followingSound = audible && MusicSyncActive;
+            if (!followingSound) { bassResponse = bodyResponse = 0; return; }
+            float attack = 1 - (float)Math.Exp(-13 * Math.Max(0,dt));
+            float release = 1 - (float)Math.Exp(-5 * Math.Max(0,dt));
+            bassResponse += (Math.Clamp(bass,0,1) - bassResponse) * (bass > bassResponse ? attack : release);
+            bodyResponse += (Math.Clamp(body,0,1) - bodyResponse) * (body > bodyResponse ? attack : release);
+        }
+
+        internal float MusicZoneGain(int channel)
+        {
+            if (!followingSound || !MusicSyncActive) return 1;
+            return channel switch {
+                0 => .70f + .30f * bodyResponse,
+                1 => .64f + .36f * (.55f * bodyResponse + .45f * bassResponse),
+                2 => .55f + .45f * bassResponse,
+                _ => 1
+            };
+        }
 
         void ResetCabinLighting()
         {
             lightingProfile = "Owner";
             lightingProfiles.Clear();
             ApplyLightProfile(LightDefaults);
+            followingSound = false;
+            bassResponse = bodyResponse = 0;
             Flag("driverReading", false);
             Flag("passengerReading", false);
         }
@@ -55,6 +98,12 @@ namespace Apex.R1
 
         bool CabinLightCommand(string action)
         {
+            if (action == "Toggle music sync")
+            {
+                if (CanToggleMusicSync && (Scene == "cabinLighting" || IsMusicPage(Scene)))
+                    Flag("ambientMusic", !MusicSyncEnabled);
+                return true;
+            }
             if (action == "Cabin lighting")
             {
                 Scene = "cabinLighting";

@@ -72,14 +72,14 @@ namespace Apex.R1
             card.name = "Driver now playing";
             Drawing(card, 0, 0, 513, 160, pen => {
                 Shape(pen, C("#101d22"), P(23, 0), P(513, 0), P(496, 135), P(469, 159), P(0, 159));
-                Shape(pen, C("#192d31"), P(22, 0), P(163, 0), P(141, 159), P(0, 159));
+                Shape(pen, C("#16282c"), P(22, 0), P(137, 0), P(115, 159), P(0, 159));
                 Stroke(pen, C("#52757a"), 1.5f, P(24, 1), P(511, 1), P(495, 134));
                 Stroke(pen, Aqua, 3, P(2, 156), P(22, 16));
             });
-            var art = Picture(card, 34, 25, 109, 109, "Art/a009", Color.white, ScaleMode.ScaleAndCrop);
-            Kicker(card, 170, 13, 312, "NOW PLAYING");
-            Live(card, 167, 44, 322, 62, () => V("song"), 47, Ink, true, TextAnchor.MiddleLeft, true);
-            Live(card, 170, 107, 303, 37, () => V("source") switch {
+            var art = Picture(card, 35, 39, 80, 80, "Art/a009", Color.white, ScaleMode.ScaleAndCrop);
+            Kicker(card, 145, 15, 342, "NOW PLAYING");
+            Live(card, 142, 48, 344, 58, () => V("song"), 42, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(card, 145, 107, 326, 35, () => V("source") switch {
                 "FM radio" => "Windsor FM",
                 "Bluetooth" => "Bluetooth audio",
                 _ => SessionRecording.For(V("song"))?.Artist ?? V("artist")
@@ -93,6 +93,23 @@ namespace Apex.R1
                 art.scaleMode = resource == "Studio/signal" ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop;
             });
             return card;
+        }
+
+        VisualElement DriverGuidanceProgress(VisualElement p)
+        {
+            var box = Box(p, 1380, 311, 468, 166);
+            box.name = "Driver route progress";
+            Kicker(box, 0, 0, 453, "TO DESTINATION");
+            Live(box, -2, 32, 442, 64, () => state.PositionAvailable ? V("dRoute") : "Waiting for GPS",
+                43, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(box, 0, 98, 445, 37, () => state.Destination.Name, 24, Muted);
+            var rail = Panel(box, 0, 149, 430, 5, Line, 2);
+            var progress = Panel(rail, 0, 0, 0, 5, Aqua, 2);
+            readings.Add(() => {
+                progress.style.width = 430 * Mathf.Clamp01((float)(state.RouteMetres / state.Destination.Metres));
+                progress.style.backgroundColor = state.PositionAvailable ? Aqua : Quiet;
+            });
+            return box;
         }
 
         VisualElement DriverParkingSectors(VisualElement p)
@@ -221,9 +238,14 @@ namespace Apex.R1
             var context=Box(p,68,313,490,227);
             var icon=Glyph(context,0,0,49,"trip",Aqua);
             var contextTitle=Text(context,70,2,401,44,"",20,Quiet,true);
-            var contextValue=Text(context,0,66,548,67,"",49,Ink,true,TextAnchor.MiddleLeft,true);
-            var contextDetail=Text(context,1,143,520,51,"",25,Muted);
+            var contextValue=Text(context,0,57,512,74,"",49,Ink,true,TextAnchor.MiddleLeft,true);
+            var contextDetail=Text(context,1,133,509,55,"",25,Muted);
             contextTitle.name="Driver context title"; contextValue.name="Driver context value"; contextDetail.name="Driver context detail";
+            bool WarningOwnsSlot()=>F("redFault")||F("caution")||!F("core");
+            bool HasDrivingCue()=>F("trackMode") && state.TrackStartCue.Length>0 && !WarningOwnsSlot() && !state.ShowRoadGuidance && !state.ParkingActive;
+            var cueLine=Panel(context,1,201,221,4,Track,2);
+            Show(cueLine,HasDrivingCue);
+            readings.Add(()=>cueLine.style.opacity=Reduced?1:.45f+.55f*state.TrackCueStrength);
             (string title,string value,string detail,string glyph) Context()
             {
                 if (state.Scene=="reverse") return ("PARKING ASSIST",ParkingHeadline(),ParkingDetail(),"locate");
@@ -233,6 +255,17 @@ namespace Apex.R1
                     string glyph=turn.StartsWith("Left") ? "routeLeft" : turn.StartsWith("Right") ? "routeRight" : "nav";
                     return (F("guide")&&!F("gpsLost") ? "NEXT TURN" : "NAVIGATION",turn,V("leg"),glyph);
                 }
+                if (HasDrivingCue())
+                {
+                    string cue=state.TrackStartCue switch {
+                        "ROLLING START ARMED"=>"Rolling start armed",
+                        "TIMER STARTED"=>"Timer started",
+                        "START LINE CROSSED"=>"Start line crossed",
+                        "LAP RECORDED"=>"Lap recorded",
+                        _=>state.TrackStartCue
+                    };
+                    return ("CIRCUIT TIMING",cue,state.SelectedCircuit.Name,"timer");
+                }
                 if (F("trackInstrument")) return ("LAP TIMING",V("trackReading"),V("trackSub"),"timer");
                 if (F("trackMode") && state.LiveDrive)
                 {
@@ -240,22 +273,30 @@ namespace Apex.R1
                         ? Math.Floor(state.RunMetres).ToString(CultureInfo.InvariantCulture)+" m" : state.RouteDistance(state.RunMetres);
                     return ("RUN DISTANCE",distance,"Untimed run","track");
                 }
-                if (F("trackMode")) return ("LAP TIMING","Standby","Session not armed","timer");
+                if (F("trackMode")) return ("LAP TIMING","Standby",state.AtSelectedCircuit?state.SelectedCircuit.Name:"Away from selected circuit","timer");
                 if (F("powerView")) return ("POWERTRAIN",F("core") ? V("pressure") : "—","Oil pressure","driver");
-                return ("TRIP DISTANCE",V("tripDistance"),"Since trip reset","trip");
+                bool live=F("engine");
+                var trip=live?state.CurrentTrip:state.PreviousTrip.GetValueOrDefault();
+                string subtitle=trip.HasSpeed ? CockpitState.TripDuration(trip.DisplaySeconds.Moving)+" moving   ·   "+state.TripSpeed(trip.AverageKph)+" avg" :
+                    live?"Since ignition":"Starts at ignition";
+                return (live?"THIS DRIVE":state.PreviousTrip.HasValue?"LAST DRIVE":"TRIP DISTANCE",
+                    live||state.PreviousTrip.HasValue?state.TripDistanceText(trip.Distance):"—",subtitle,"trip");
             }
             string currentGlyph=null;
             readings.Add(()=>{
                 var info=Context();
                 contextTitle.text=info.title; contextValue.text=info.value; contextDetail.text=info.detail;
                 contextValue.style.color=state.Scene=="reverse" && state.ParkingBlocked ? Danger : Ink;
+                contextValue.style.fontSize=HasDrivingCue()?42:49;
                 if(currentGlyph!=info.glyph){currentGlyph=info.glyph;icon.image=Load("Studio/"+currentGlyph);}
             });
-            bool WarningOwnsSlot()=>F("redFault")||F("caution")||!F("core");
-            bool RightSlotAvailable() => !WarningOwnsSlot() && state.Scene!="reverse" && !(F("trackMode") && state.LiveDrive);
+            bool TrackPedals()=>F("trackMode") && state.LiveDrive && !state.ShowRoadGuidance;
+            bool RightSlotAvailable() => !WarningOwnsSlot() && state.Scene!="reverse" && !TrackPedals() && !state.ShowRoadGuidance;
             bool DrivingWithMusic() => !F("park") && V("gearLabel") == "DRIVE" && F("playing") && !F("callActive");
             var nowPlaying = DriverAudio(p);
             Show(nowPlaying, () => RightSlotAvailable() && DrivingWithMusic());
+            var routeProgress=DriverGuidanceProgress(p);
+            Show(routeProgress,()=>state.ShowRoadGuidance && state.Scene!="reverse" && !WarningOwnsSlot());
             var ambient=Box(p,1380,312,466,172);
             ambient.name = "Driver outside weather";
             Show(ambient,()=>RightSlotAvailable() && !DrivingWithMusic());
@@ -283,11 +324,21 @@ namespace Apex.R1
             });
             var pedals=Box(p,1380,312,470,168);
             pedals.name="Driver track pedals";
-            Show(pedals,()=>state.Scene!="reverse"&&F("trackMode")&&state.LiveDrive&&!WarningOwnsSlot());
-            Kicker(pedals,0,0,460,"PEDAL INPUT");
-            Text(pedals,0,52,155,34,"Throttle",23,Muted);Text(pedals,0,101,155,34,"Brake",23,Muted);
-            var th=Panel(pedals,163,66,263,9,Line,3);var br=Panel(pedals,163,114,263,9,Line,3);
-            var thFill=Panel(th,0,0,0,9,Track,3);var brFill=Panel(br,0,0,0,9,Aqua,3);
+            Show(pedals,()=>state.Scene!="reverse"&&TrackPedals()&&!WarningOwnsSlot());
+            Live(pedals,0,0,224,30,()=>V("session")=="Timing"?"SESSION":"PEDAL INPUT",20,Quiet,true);
+            var timer=Live(pedals,0,32,210,49,()=>CockpitState.TripDuration(state.TrackElapsedSeconds),32,Ink,true,TextAnchor.MiddleLeft,true);
+            timer.name="Driver session elapsed";
+            Show(timer,()=>V("session")=="Timing");
+            var peakLabel=Text(pedals,240,0,210,30,"PEAK SPEED",20,Quiet,true);
+            var peak=Live(pedals,240,32,214,49,()=>state.TrackTopText,32,Ink,true,TextAnchor.MiddleLeft,true);
+            peak.name="Driver session top speed";
+            Show(peakLabel,()=>V("session")=="Timing"); Show(peak,()=>V("session")=="Timing");
+            var input=Live(pedals,0,32,439,49,()=>V("transmission")+"   ·   "+(V("session")=="Armed"?"Start line ahead":"Untimed run"),
+                27,Muted,false);
+            Show(input,()=>V("session")!="Timing");
+            Text(pedals,0,87,151,34,"Throttle",22,Muted);Text(pedals,0,125,151,34,"Brake",22,Muted);
+            var th=Panel(pedals,145,102,263,8,Line,3);var br=Panel(pedals,145,140,263,8,Line,3);
+            var thFill=Panel(th,0,0,0,8,Track,3);var brFill=Panel(br,0,0,0,8,Aqua,3);
             readings.Add(()=>{thFill.style.width=263*(float)state.AppliedThrottle;brFill.style.width=263*(float)state.AppliedBrake;});
             string[] lamps={"belt","brake","parkLamp","abs","esc","airbag","passenger","tpms","battery","oil","mil","door","hot","lowFuel","caution"};
             for(int i=0;i<lamps.Length;i++)OriginalLamp(p,lamps[i],1390+i%8*55,490+i/8*51,42,false);

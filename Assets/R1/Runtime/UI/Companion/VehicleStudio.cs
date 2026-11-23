@@ -171,33 +171,75 @@ namespace Apex.R1
 
         void TripPage(VisualElement p)
         {
-            ServiceHeading(p, "Trip summary");
-            bool active = F("guide"), lost = !F("nav") || F("gpsLost");
-            // Route history belongs to the owner. The current odometer is always vehicle data.
-            bool owner = !F("guest") && !F("valet");
-            var last = owner ? state.LastFinishedStop : null;
-            var primary = SurfaceCard(p, ServiceX, ServiceTop, 995, ServiceHeight, true);
-            Kicker(primary, 30, 24, 928, active ? "CURRENT ROUTE" : last != null ? "LAST COMPLETED ROUTE" : "THIS DRIVE");
-            string title = active ? state.Destination.Name : last != null ? last.Name : V("tripDistance");
-            Text(primary, 26, 77, 934, 95, title, 65, Ink, true, TextAnchor.MiddleLeft, true).name = "Trip destination";
-            string note = active ? (lost ? "Guidance paused · waiting for GPS" : V("dRoute") + " remaining") :
-                last != null ? last.Area + "  ·  " + state.RouteDistance(last.Metres) + " route" :
-                "Distance travelled since starting the engine";
-            ServiceNote(primary, 32, 195, 910, 73, note);
-            ServiceChoice(primary, 31, 262, 352, 66, "Open navigation", active ? "View route" : "Open navigation", "map", Control.Primary);
+            ServiceHeading(p, "Trip computer");
+            bool current = F("engine"), previous = state.PreviousTrip.HasValue;
+            bool last = previous && (!current || detail == "trip/previous");
+            bool hasDrive = current || last;
+            readings.Add(() => {
+                if (current != F("engine") || previous != state.PreviousTrip.HasValue) RequestLayout();
+            });
+            DriveReadings Read() => last ? state.PreviousTrip.GetValueOrDefault() : current ? state.CurrentTrip : default;
+            Key(p, 1318, 88, 250, 60, "Trip current drive", "Current drive", null,
+                last ? Control.Ghost : Control.Selected, () => OpenDetail(""), current);
+            Key(p, 1582, 88, 269, 60, "Trip previous drive", "Last drive", null,
+                last ? Control.Selected : Control.Ghost, () => OpenDetail("trip/previous"), previous);
 
-            var summary = SurfaceCard(p, 1228, ServiceTop, 625, ServiceHeight);
-            Kicker(summary, 29, 25, 555, "TRIP READINGS");
-            ServiceFact(summary, 31, 78, 558, "This drive", V("tripDistance"));
-            Panel(summary, 30, 133, 561, 1, Line);
-            ServiceFact(summary, 31, 148, 558, "Odometer", V("odo"));
-            if (owner && (active && last != null || state.PreviousDriveMetres.HasValue))
+            var primary = SurfaceCard(p, ServiceX, ServiceTop, 635, ServiceHeight, true);
+            Kicker(primary, 31, 21, 567, "DISTANCE TRAVELLED");
+            Live(primary, 28, 54, 579, 100, () => hasDrive ? state.TripDistanceText(Read().Distance) : "—",
+                77, Ink, true, TextAnchor.MiddleLeft, true).name = "Trip total distance";
+            Panel(primary, 31, 165, 568, 1, Line);
+            bool guided = current && !last && F("guide");
+            var arrival = !F("guest") && !F("valet") ? Read().LastArrival : null;
+            string title = guided ? state.Destination.Name : arrival != null ? arrival.Name :
+                last ? "Completed drive" : current ? "Drive in progress" : "Ready for a drive";
+            Text(primary, 30, 180, 572, 58, title, 38, Ink, true, TextAnchor.MiddleLeft, true).name = "Trip destination";
+            Live(primary, 32, 241, 570, 34, () => guided ? !state.PositionAvailable ? "Waiting for GPS" : V("dRoute") + " remaining" :
+                arrival != null ? "Destination reached" : last ? "Saved at engine shutdown" : current ?
+                "Recording since ignition" : "Start the engine to record a drive.", 23, Muted);
+            ServiceChoice(primary, 30, 289, 334, 54, "Open navigation", guided ? "View route" : "Open navigation", "map");
+
+            var dashboard = SurfaceCard(p, 870, ServiceTop, 983, ServiceHeight);
+            void Metric(float x, float y, string label, Func<DriveReadings,string> format, Func<string> caption = null)
             {
-                Panel(summary, 30, 221, 561, 1, Line);
-                string label = active && last != null ? "Previous route" : "Previous drive";
-                string value = active && last != null ? last.Name : state.RouteDistance(state.PreviousDriveMetres.Value);
-                ServiceFact(summary, 31, 237, 558, label, value);
+                if (caption == null) Text(dashboard, x, y, 283, 30, label, 22, Muted);
+                else Live(dashboard, x, y, 283, 30, caption, 22, Muted).name = "Trip distance reference label";
+                Live(dashboard, x - 1, y + 32, 290, 55, () => hasDrive ? format(Read()) : "—",
+                    39, Ink, true, TextAnchor.MiddleLeft, true).name = "Trip " + label;
             }
+            Metric(32, 23, "Elapsed", r => CockpitState.TripDuration(r.ElapsedSeconds));
+            Metric(358, 23, "Moving", r => CockpitState.TripDuration(r.DisplaySeconds.Moving));
+            Metric(680, 23, "Stopped", r => CockpitState.TripDuration(r.DisplaySeconds.Stopped));
+            // The band is proportional to this drive's observed moving, stopped and missing time.
+            var band = Panel(dashboard, 32, 129, 918, 7, Line, 3);
+            Panel(band, 0, 0, 918, 7, C("#59676a"), 3);
+            var sampled = Panel(band, 0, 0, 0, 7, C("#7f9091"), 3);
+            var moving = Panel(band, 0, 0, 0, 7, Aqua, 3);
+            readings.Add(() => {
+                var r = Read();
+                float Fraction(double time) => r.ElapsedSeconds > 0 ? (float)(time / r.ElapsedSeconds) : 0;
+                band.style.display = hasDrive && r.ElapsedSeconds > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                sampled.style.width = 918 * Fraction(r.ObservedSeconds);
+                moving.style.width = 918 * Fraction(r.MovingSeconds);
+            });
+            Metric(32, 166, "Average speed", r => state.TripSpeed(r.AverageKph));
+            Metric(358, 166, "Top speed", r => state.TripSpeed(r.HasSpeed ? r.PeakKph : (double?)null));
+            Metric(680, 166, "Distance reference", r => r.StagedDistance >= 5 ? state.TripDistanceText(r.SampledDistance) : state.TripOdometerText(r.OdometerKm),
+                () => Read().StagedDistance >= 5 ? "Measured distance" : "Odometer");
+            Panel(dashboard, 32, 271, 918, 1, Line);
+            var note = Live(dashboard, 32, 286, 918, 57, () => {
+                var r = Read();
+                if (!hasDrive) return "Your last completed drive appears here after you park and switch off.";
+                if (r.UnknownSeconds >= .01) {
+                    long lost = r.DisplaySeconds.Unavailable;
+                    string duration = lost > 0 ? CockpitState.TripDuration(lost) : "under 1 s";
+                    return "Vehicle data unavailable for " + duration + (r.StagedDistance >= 5 ?
+                        "   ·   Route advanced " + state.TripDistanceText(r.StagedDistance) : "   ·   Speeds use recorded time.");
+                }
+                if (r.StagedDistance >= 5) return "Route advanced " + state.TripDistanceText(r.StagedDistance) + " in the simulator. Speeds use measured travel.";
+                return r.HasSpeed ? "Average speed includes time stopped." : "Speed readings begin when the vehicle moves.";
+            }, 22, Muted);
+            note.name = "Trip sampling note";
         }
 
         void AssistancePage(VisualElement p,string id)

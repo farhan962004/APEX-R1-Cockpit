@@ -26,7 +26,7 @@ namespace Apex.R1
         public double? SpeedTarget { get; private set; }
         bool approaching;
         GroundsStop lastCompletedStop;
-        public bool CanPark => Flag("core") && !Flag("park") && Number("speed") == 0 && !Flag("moving");
+        public bool CanPark => Flag("core") && !Flag("park") && Get("speed") == "0" && !Flag("moving");
         internal bool OnMappedRoadNetwork => positionCircuit == null || positionCircuit.RoadDestination != null;
         public bool SelectDestination(GroundsStop stop)
         {
@@ -119,6 +119,7 @@ namespace Apex.R1
             if (!PositionAvailable) return;
             double target = Math.Min(targetMetres, Destination.Metres);
             if (target <= RouteMetres) return;
+            trip.StagedDistance += target - RouteMetres;
             AddTripDistance(target - RouteMetres);
             RouteMetres = target;
             LocateOnRoadRoute();
@@ -128,6 +129,7 @@ namespace Apex.R1
         void FinishRoute()
         {
             lastCompletedStop = Destination;
+            trip.LastArrival = Destination;
             StageRouteAt(Destination.Metres);
             LocateOnRoadRoute();
             MapMetres = RouteMetres;

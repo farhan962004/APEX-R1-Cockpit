@@ -1,48 +1,312 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Apex.R1
 {
     public sealed partial class CockpitState
     {
+        internal const string Catalogue = "APEX Sessions", NightDrive = "Night drive", MyMix = "My mix", Favourites = "Favourites";
+        internal static readonly string[] MusicPreferences = { "musicFavourites", "musicMix" };
+        internal static bool EditsMusicPreference(string action) => action == "Favourite recording" || action == "Save to favourites" ||
+            action == "Save to my mix" || action.StartsWith("Mix item ", StringComparison.Ordinal);
+        internal static bool IsMusicPage(string scene) => scene is "media" or "collection" or "radio" or "musicSearch" or
+            "musicPlaylists" or "musicPlaylist" or "musicMixEdit" or "musicOptions" or "musicQueue" or "musicLyrics";
+        static bool ParkedMusicPage(string scene) => scene is "musicSearch" or "musicMixEdit" or "musicOptions" or "musicLyrics";
+        internal bool PersonalMusic => !Flag("guest") && !Flag("valet");
+        internal bool CanExploreMusic => VerifiedPark && !Flag("redFault") && !Flag("callActive");
+        internal bool CanEditMusic => CanExploreMusic && PersonalMusic;
+        internal string MusicQuery { get; private set; }
+        internal string BrowsedPlaylist { get; private set; }
+        internal string QueueName { get; private set; }
+        internal int PlaybackRevision { get; private set; }
+        internal SessionRecording OptionRecording { get; private set; }
+        internal IReadOnlyList<SessionRecording> MusicQueue => upcoming;
+        internal SessionRecording QueuedNext => upcoming.Count > 0 ? upcoming[0] : null;
         internal bool QueuesRecordings => Get("source") == "Library" && !Flag("repeatOne");
+
+        readonly List<SessionRecording> cycle = new List<SessionRecording>();
+        readonly List<SessionRecording> upcoming = new List<SessionRecording>();
+        readonly List<SessionRecording> played = new List<SessionRecording>();
+        readonly Random shuffleRandom = new Random();
+        bool manuallyEditedQueue;
+
+        internal List<SessionRecording> PlaylistItems(string name)
+        {
+            if (name == Catalogue) return new List<SessionRecording>(SessionRecording.Library);
+            IEnumerable<string> titles = name switch {
+                NightDrive => new [] { "Night Vector", "Blue Hour", "Rain on Glass", "Coastline" },
+                MyMix when PersonalMusic => Get("musicMix").Split('|'),
+                Favourites when PersonalMusic => Get("musicFavourites").Split('|'),
+                _ => Array.Empty<string>()
+            };
+            return titles.Select(SessionRecording.For).Where(item => item != null).Distinct().ToList();
+        }
+
+        internal IEnumerable<SessionRecording> MusicResults()
+        {
+            string query = (MusicQuery ?? "").Trim();
+            return SessionRecording.Library.Where(item => query.Length == 0 ||
+                item.Title.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                item.Artist.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                item.Album.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        internal void ResetMusicLibrary()
+        {
+            MusicQuery = ""; OptionRecording = null; BrowsedPlaylist = Catalogue;
+            Flag("shuffleMusic", false); Flag("repeatOne", false);
+            foreach (var key in MusicPreferences) Set(key, "");
+            var initial = SessionRecording.For(Get("song")) ?? SessionRecording.Library[0];
+            BeginQueue(Catalogue, initial);
+        }
+
+        void BeginQueue(string listName, SessionRecording current)
+        {
+            QueueName = listName;
+            cycle.Clear(); cycle.AddRange(PlaylistItems(listName));
+            if (!cycle.Contains(current)) cycle.Insert(0, current);
+            played.Clear(); manuallyEditedQueue = false;
+            upcoming.Clear();
+            int start = cycle.IndexOf(current);
+            for (int offset = 1; offset < cycle.Count; offset++)
+                upcoming.Add(cycle[(start + offset) % cycle.Count]);
+            if (Flag("shuffleMusic")) Shuffle(upcoming);
+        }
+
+        void Shuffle(List<SessionRecording> items)
+        {
+            for (int i = items.Count - 1; i > 0; i--)
+            {
+                int j = shuffleRandom.Next(i + 1);
+                var saved = items[i]; items[i] = items[j]; items[j] = saved;
+            }
+        }
+
+        void RefillAfter(SessionRecording current)
+        {
+            if (upcoming.Count != 0 || manuallyEditedQueue) return;
+            int index = cycle.IndexOf(current);
+            for (int i = 1; i <= cycle.Count; i++)
+                upcoming.Add(cycle[(index + i) % cycle.Count]);
+            if (!Flag("shuffleMusic") || upcoming.Count < 2) return;
+            Shuffle(upcoming);
+            if (upcoming[0] == current)
+            {
+                upcoming[0] = upcoming[1]; upcoming[1] = current;
+            }
+        }
+
+        void SetPlaying(bool playing)
+        {
+            Flag("playing", playing);
+            Set("mediaStatus", playing ? "Playing" : "Paused");
+            Set("playText", playing ? "Pause" : "Play");
+        }
+
+        void Cue(SessionRecording recording, bool play)
+        {
+            Set("source", "Library"); Set("song", recording.Title); Set("artist", recording.Artist);
+            SetPlaying(play);
+            unchecked { PlaybackRevision++; }
+        }
+
+        void PlayFrom(string name, SessionRecording item)
+        {
+            BeginQueue(name, item);
+            Cue(item, true);
+            RefillAfter(item);
+            Scene = "media";
+        }
+
+        void PlayUpcoming(SessionRecording item, bool startOutput)
+        {
+            int index = upcoming.IndexOf(item);
+            if (index < 0) return;
+            var current = SessionRecording.For(Get("song"));
+            if (current != null && Get("source") == "Library") played.Add(current);
+            if (played.Count > 64) played.RemoveAt(0);
+            upcoming.RemoveRange(0, index + 1);
+            Cue(item, startOutput);
+            RefillAfter(item);
+        }
 
         internal void AdvanceSession()
         {
             if (QueuesRecordings && Flag("playing") && !Flag("callActive"))
-                ApplySignal("media", "Next");
+            {
+                if (QueuedNext != null) PlayUpcoming(QueuedNext, true);
+                else SetPlaying(false);
+            }
         }
 
-        // Keep playing the selected source while the passenger browses alternatives.
+        void StepRecording(bool previous, bool startOutput)
+        {
+            var current = SessionRecording.For(Get("song"));
+            if (current == null) return;
+            if (!previous)
+            {
+                if (QueuedNext != null) PlayUpcoming(QueuedNext, startOutput);
+                return;
+            }
+            SessionRecording last;
+            if (played.Count > 0)
+            {
+                last = played[played.Count - 1]; played.RemoveAt(played.Count - 1);
+            }
+            else last = cycle.Count > 0 ? cycle[(Math.Max(0, cycle.IndexOf(current)) + cycle.Count - 1) % cycle.Count] : current;
+            upcoming.Remove(last); upcoming.Remove(current); upcoming.Insert(0, current);
+            Cue(last, startOutput);
+        }
+
+        void ToggleSaved(string listName, SessionRecording item)
+        {
+            if (!CanEditMusic || item == null) return;
+            var items = PlaylistItems(listName);
+            if (!items.Remove(item)) items.Add(item);
+            Set(listName == MyMix ? "musicMix" : "musicFavourites", string.Join("|", items.Select(recording => recording.Title)));
+        }
+
+        void SetQueuePosition(SessionRecording item, bool first)
+        {
+            if (item == null || !CanExploreMusic) return;
+            upcoming.Remove(item);
+            if (first) upcoming.Insert(0, item); else upcoming.Add(item);
+            manuallyEditedQueue = true;
+        }
+
+        internal void RefreshMusicAccess()
+        {
+            if ((ParkedMusicPage(Scene) && !CanExploreMusic) || (Scene == "musicLyrics" &&
+                (Get("source") != "Library" || SessionRecording.For(Get("song"))?.HasLyrics != true)))
+                Scene = Flag("callActive") ? "call" : "media";
+            if (!PersonalMusic && (Scene == "musicMixEdit" || Scene == "musicPlaylist" && BrowsedPlaylist is MyMix or Favourites))
+                Scene = "musicPlaylists";
+            if (!PersonalMusic && QueueName is MyMix or Favourites)
+                BeginQueue(Catalogue, SessionRecording.For(Get("song")) ?? SessionRecording.Library[0]);
+        }
+
         bool TryBrowseAudio(string action)
         {
             if (Flag("callActive"))
             {
-                switch (action)
+                if (action is "Media" or "Phone" or "Home phone" or "Call circuit desk" or "Home music library" or
+                    "Home FM presets" or "Dock · Open media" or "Dock · Play or pause" or "Play or pause" or
+                    "APEX Sessions" or "FM radio" or "Bluetooth audio" or "Use for audio")
+                { Scene = "call"; return true; }
+                if (IsMusicPage(Scene)) { Scene = "call"; return true; }
+                if (action is "Previous" or "Next" or "Dock · ›" or "Repeat recording" or "Play next recording") return true;
+            }
+
+            bool local = Get("source") == "Library";
+            if (local && (action == "Dock · ›" || Scene == "media" && action is "Next" or "Previous" or "Play next recording"))
+            {
+                StepRecording(action == "Previous", Flag("playing") || action == "Play next recording");
+                return true;
+            }
+            if (!IsMusicPage(Scene)) return false;
+            if (action == "APEX Sessions") { Scene = "collection"; return true; }
+            if (action == "FM radio") { Scene = "radio"; return true; }
+            if (action == "Audio sound settings") { Scene = VerifiedPark ? "audio" : "parkOnly"; return true; }
+            if (action == "Audio phone devices") { Scene = !VerifiedPark ? "parkOnly" : Flag("valet") ? "valetBlock" : Flag("paired") ? "managePhone" : "devices"; return true; }
+            if (action == "Bluetooth audio" && Get("source") == "Bluetooth" && Flag("phone") && !Flag("valet")) return true;
+            if (action == "Search music") { if (CanExploreMusic) { MusicQuery = ""; Scene = "musicSearch"; } return true; }
+            if (action == "Open playlists") { Scene = "musicPlaylists"; return true; }
+            if (action == "Open music queue") { if (local) Scene = "musicQueue"; return true; }
+            if (action == "Show lyrics")
+            {
+                if (CanExploreMusic && local && SessionRecording.For(Get("song"))?.HasLyrics == true) Scene = "musicLyrics";
+                return true;
+            }
+            if (action == "Repeat recording" && local) { Flag("repeatOne", !Flag("repeatOne")); return true; }
+            if (action == "Shuffle recordings" && local)
+            {
+                Flag("shuffleMusic", !Flag("shuffleMusic"));
+                if (Flag("shuffleMusic")) Shuffle(upcoming);
+                else if (!manuallyEditedQueue && cycle.Count > 0)
                 {
-                    case "Media": case "Phone": case "Home phone": case "Call circuit desk":
-                    case "Home music library": case "Home FM presets": case "Dock · Open media":
-                    case "Dock · Play or pause": case "Play or pause":
-                    case "APEX Sessions": case "FM radio": case "Bluetooth audio": case "Use for audio":
-                        Scene = "call";
-                        return true;
-                    case "Previous": case "Next": case "Dock · ›":
-                    case "Repeat recording": case "Play next recording":
-                        return true;
+                    int current = cycle.IndexOf(SessionRecording.For(Get("song")));
+                    int Order(SessionRecording item) => (cycle.IndexOf(item) - current - 1 + cycle.Count) % cycle.Count;
+                    upcoming.Sort((a,b) => Order(a).CompareTo(Order(b)));
+                }
+                return true;
+            }
+            if (action == "Favourite recording" && local)
+            { ToggleSaved(Favourites, SessionRecording.For(Get("song"))); return true; }
+            if (Scene == "musicSearch")
+            {
+                if (!CanExploreMusic) { Scene = "media"; return true; }
+                if (action == "Music backspace") { if (MusicQuery.Length > 0) MusicQuery = MusicQuery.Substring(0, MusicQuery.Length - 1); return true; }
+                if (action == "Clear music search") { MusicQuery = ""; return true; }
+                if (action.StartsWith("Music key ", StringComparison.Ordinal))
+                {
+                    string key = action.Substring(10);
+                    if (key == "Space") key = " ";
+                    if (MusicQuery.Length < 32 && key.Length == 1 && (char.IsLetterOrDigit(key[0]) || key == " "))
+                        MusicQuery += key;
+                    return true;
                 }
             }
-            if (Scene != "media") return false;
-            if (action == "APEX Sessions") Scene = "collection";
-            else if (action == "FM radio") Scene = "radio";
-            else if (action == "Audio sound settings")
-                Scene = Flag("park") && Flag("core") ? "audio" : "parkOnly";
-            else if (action == "Repeat recording" && Get("source") == "Library")
-                Flag("repeatOne", !Flag("repeatOne"));
-            else if (action == "Play next recording" && Get("source") == "Library")
+            if (Scene == "musicPlaylists" && action.StartsWith("Playlist ", StringComparison.Ordinal))
             {
-                ApplySignal("media", "Next");
-                if (!Flag("playing")) ApplySignal("media", "Play or pause");
+                string selected = action.Substring(9);
+                if (selected == NightDrive || PersonalMusic && (selected == MyMix || selected == Favourites))
+                { BrowsedPlaylist = selected; Scene = "musicPlaylist"; }
+                return true;
             }
-            else if (action != "Bluetooth audio" || Get("source") != "Bluetooth" || !Flag("phone") || Flag("valet"))
-                return false;
-            return true;
+            if (Scene == "musicPlaylist" && action == "Play playlist")
+            {
+                var items = PlaylistItems(BrowsedPlaylist);
+                if (items.Count > 0) PlayFrom(BrowsedPlaylist, items[0]);
+                return true;
+            }
+            if (Scene == "musicPlaylist" && action == "Edit my mix" && CanEditMusic && BrowsedPlaylist == MyMix)
+            { Scene = "musicMixEdit"; return true; }
+            if (Scene == "musicMixEdit" && action.StartsWith("Mix item ", StringComparison.Ordinal))
+            { ToggleSaved(MyMix, SessionRecording.For(action.Substring(9))); return true; }
+            if (Scene is "collection" or "musicSearch" or "musicPlaylist")
+            {
+                if (action.StartsWith("Recording options ", StringComparison.Ordinal))
+                {
+                    var item = SessionRecording.For(action.Substring(18));
+                    if (CanExploreMusic && item != null) { OptionRecording = item; Scene = "musicOptions"; }
+                    return true;
+                }
+                var recording = SessionRecording.For(action);
+                if (recording != null)
+                { PlayFrom(Scene == "musicPlaylist" ? BrowsedPlaylist : Catalogue, recording); return true; }
+            }
+            if (Scene == "musicOptions" && CanExploreMusic && OptionRecording != null)
+            {
+                switch (action)
+                {
+                    case "Save to favourites": ToggleSaved(Favourites, OptionRecording); return true;
+                    case "Save to my mix": ToggleSaved(MyMix, OptionRecording); return true;
+                    case "Queue recording next": case "Queue recording last":
+                        if (local) { SetQueuePosition(OptionRecording, action == "Queue recording next"); Scene = "musicQueue"; }
+                        return true;
+                    case "Play option recording": PlayFrom(Catalogue, OptionRecording); return true;
+                }
+            }
+            if (Scene == "musicQueue" && local)
+            {
+                foreach (string prefix in new [] { "Queue play ", "Queue raise ", "Queue remove " })
+                {
+                    if (!action.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                    var item = SessionRecording.For(action.Substring(prefix.Length));
+                    int i = upcoming.IndexOf(item);
+                    if (i < 0) return true;
+                    if (prefix == "Queue play ") { PlayUpcoming(item, true); Scene = "media"; }
+                    else if (CanExploreMusic)
+                    {
+                        if (prefix == "Queue remove ") upcoming.RemoveAt(i);
+                        else if (i > 0) { upcoming.RemoveAt(i); upcoming.Insert(i - 1, item); }
+                        manuallyEditedQueue = true;
+                    }
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

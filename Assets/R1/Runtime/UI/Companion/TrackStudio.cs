@@ -17,19 +17,24 @@ namespace Apex.R1
             var circuit = SurfaceCard(p, 178, 88, 750, 450);
             Kicker(circuit, 31, 20, 425, setup ? "CIRCUIT SURVEY" : "COURSE TELEMETRY");
             if (setup)
-                Key(circuit, 474, 13, 248, 56, "Browse circuits", "Saved circuits", "map", Control.Ghost,
+                Key(circuit, 402, 13, 320, 56, "Browse circuits", "Saved circuits", "map", Control.Ghost,
                     () => OpenDetail("circuits"), state.VerifiedPark);
             Text(circuit, 26, 65, 702, 67, selected.Name, 51, Ink, true, TextAnchor.MiddleLeft, true);
-            CircuitTrace(circuit, 22, 137, 707, 234, true, selected);
-            Panel(circuit, 31, 382, 689, 1, Line);
-            Text(circuit, 30, 391, 266, 41, state.RouteDistance(selected.LengthMetres) + "  ·  3 sectors", 23, Ink, true);
-            Text(circuit, 301, 391, 415, 41, selected.Locality, 22, Muted, false, TextAnchor.MiddleRight);
+            if (timing || result || confirmFinish || confirmNew)
+                TrackPerformance(circuit, selected);
+            else
+            {
+                CircuitTrace(circuit, 22, 137, 707, 234, true, selected);
+                Panel(circuit, 31, 382, 689, 1, Line);
+                Text(circuit, 30, 391, 296, 41, state.SurveyLength(selected) + "  ·  3 sectors", 23, Ink, true);
+                Text(circuit, 326, 391, 390, 41, selected.Locality, 22, Muted, false, TextAnchor.MiddleRight);
+            }
             var timingCard = SurfaceCard(p, 947, 88, 911, 450, true);
             if (confirmFinish || confirmNew)
             {
                 Kicker(timingCard, 32, 26, 793, "LAP TIMING");
                 Text(timingCard, 27, 84, 853, 91, confirmFinish ? "Finish this session?" : "Start a new session?", 61, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(timingCard, 33, 193, 836, 55, confirmFinish ? "Only completed laps will be saved." : "This clears the previous session’s lap times.", 27, Muted);
+                Text(timingCard, 33, 193, 836, 55, confirmFinish ? "Keeps completed laps and measured run data." : "This clears the previous laps and run measurements.", 27, Muted);
                 if (confirmFinish)
                     Text(timingCard, 33, 257, 838, 48, V("laps") + " completed laps", 27, Ink, true);
                 Key(timingCard, 32, 345, 397, 74, confirmFinish ? "Keep timing" : "Keep results", confirmFinish ? "Keep timing" : "Keep results", "back", Control.Soft);
@@ -39,25 +44,52 @@ namespace Apex.R1
             if (timing || result)
             {
                 int count = state.TimedLaps.Count;
-                readings.Add(() => { if (state.TimedLaps.Count != count) RequestLayout(); });
+                bool outLap = state.ManualOutLap;
+                readings.Add(() => { if (state.TimedLaps.Count != count || state.ManualOutLap != outLap) RequestLayout(); });
                 if (detail == "laps" && state.VerifiedPark) { TrackHistory(timingCard); return; }
                 bool completed = count > 0;
+                bool launch = state.TrackZeroHundredSeconds.HasValue || state.TrackZeroSixtySeconds.HasValue;
                 Kicker(timingCard, 32, 21, 494, result ? "SESSION RESULTS" : "LIVE TIMING");
-                Live(timingCard, 25, 64, 652, 92, () => result ? completed ? V("best") : "No complete lap" : V("lap"),
-                    result && !completed ? 54 : 86, Ink, true, TextAnchor.MiddleLeft, true);
-                string status = result ? completed ? "Best completed lap" : "Waiting for a complete lap" : "Lap " + (count + 1).ToString("00");
+                Live(timingCard, 25, 64, 542, 92, () => result ? completed ? V("best") : launch ? "Standing launch" : "Session finished" :
+                    outLap ? "Out lap" : V("lap"), result && !completed || outLap ? 54 : 86, Ink, true, TextAnchor.MiddleLeft, true);
+                if (completed)
+                {
+                    Text(timingCard, 581, 88, 80, 38, "LAST", 18, Muted, true);
+                    Live(timingCard, 664, 84, 207, 45, () => V("last"), 30, Ink, true, TextAnchor.MiddleRight, true);
+                    if (timing)
+                    {
+                        Text(timingCard, 581, 128, 80, 38, "BEST", 18, Muted, true);
+                        Live(timingCard, 664, 125, 207, 45, () => V("best"), 30, Ink, true, TextAnchor.MiddleRight, true);
+                    }
+                }
+                string status = result ? completed ? "Best completed lap" : launch ? "Closed-course acceleration" : "No full lap recorded" :
+                    outLap ? "Manual stopwatch running" : "Lap " + (count + 1).ToString("00");
                 Text(timingCard, 33, 157, 800, 36, status, 25, Muted);
+                if (timing) TrackCrossingCue(timingCard);
                 if (result && state.TimingStopReason.Length > 0)
                     Text(timingCard, 32, 200, 835, 43, state.TimingStopReason + "  ·  Incomplete lap discarded", 25, Amber);
-                else
-                    Live(timingCard, 32, 198, 836, 44, () => result && !completed ? "No reference recorded" : state.TimingReferenceText, 28, Track, true);
+                else if (result && !completed && launch)
+                    Text(timingCard, 32, 198, 836, 44, state.TrackZeroHundredSeconds.HasValue ? "100 km/h reached" : "60 mph reached", 28, Track, true);
+                else if (!result || completed)
+                    Live(timingCard, 32, 198, 836, 44, () => outLap ? state.TrackLineDistance + " to start / finish" :
+                        state.TimingReferenceText, 28, Track, true);
                 Panel(timingCard, 32, 251, 840, 1, Line);
-                for (int i = 0; i < 3; i++)
+                if (result && !completed)
                 {
-                    int sector = i;
-                    float left = 33 + i * 284;
-                    Live(timingCard, left, 256, 261, 31, () => state.SectorCaption(sector), 18, Muted, true);
-                    Live(timingCard, left, 281, 265, 48, () => state.SectorResult(sector), 31, Ink, true, TextAnchor.MiddleLeft, true);
+                    Kicker(timingCard, 33, 255, 375, "START METHOD");
+                    Text(timingCard, 32, 283, 390, 44, state.ManualTimingStart ? "Manual stopwatch" : "Rolling line", 32, Ink, true, TextAnchor.MiddleLeft, true);
+                    Kicker(timingCard, 457, 255, 375, "COMPLETED LAPS");
+                    Text(timingCard, 456, 283, 380, 44, "0", 32, Ink, true, TextAnchor.MiddleLeft, true);
+                }
+                else
+                {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        int sector = i;
+                        float left = 33 + i * 284;
+                        Live(timingCard, left, 256, 261, 31, () => state.SectorCaption(sector), 18, Muted, true);
+                        Live(timingCard, left, 281, 265, 48, () => state.SectorResult(sector), 31, Ink, true, TextAnchor.MiddleLeft, true);
+                    }
                 }
                 if (timing)
                 {
@@ -67,22 +99,22 @@ namespace Apex.R1
                 }
                 else
                 {
-                    Key(timingCard, 627, 19, 249, 62, "Track lap times", "Lap history", "list", Control.Ghost, OpenLapHistory,
-                        count > 0 && state.VerifiedPark);
+                    if (completed)
+                        Key(timingCard, 592, 19, 284, 62, "Track lap times", "Lap history", "list", Control.Ghost, OpenLapHistory, state.VerifiedPark);
                     Key(timingCard, 31, 346, 401, 73, "New session", "New session", "timer", Control.Soft, null, state.VerifiedPark);
                     Key(timingCard, 449, 346, 427, 73, "Return to Road", "Return to Road", "vehicle", Control.Primary, null, state.VerifiedPark);
                 }
                 return;
             }
-            bool track = F("trackMode"), ready = state.CanPrepareTiming;
+            bool track = F("trackMode"), ready = state.CanStartTrackTimer;
             if (armed)
             {
-                Kicker(timingCard, 32, 26, 825, "TIMING ARMED");
-                Text(timingCard, 26, 78, 843, 85, "Ready at the line", 63, Ink, true, TextAnchor.MiddleLeft, true);
-                Live(timingCard, 32, 177, 834, 62, () => state.NavigationDistance(state.LiveDrive ?
-                    System.Math.Max(0, CockpitState.StartLineMetres - state.RunMetres) : CockpitState.StartLineMetres)
-                    + " to the start line", 36, Ink, true);
-                Text(timingCard, 32, 244, 835, 56, "Cross the line to start your first timed lap.", 26, Muted);
+                Kicker(timingCard, 32, 26, 825, "ROLLING START ARMED");
+                Text(timingCard, 26, 67, 843, 85, "Approach start / finish", 58, Ink, true, TextAnchor.MiddleLeft, true);
+                Live(timingCard, 32, 153, 834, 58, () => state.TrackLineDistance
+                    + " to the line", 36, Ink, true);
+                TrackApproach(timingCard);
+                Text(timingCard, 32, 260, 835, 56, "The run clock starts as the car crosses the line.", 25, Muted);
                 Key(timingCard, 31, 346, 413, 73, "Disarm", "Disarm timing", "timer", Control.Soft);
                 return;
             }
@@ -92,19 +124,40 @@ namespace Apex.R1
                 state.AtSelectedCircuit ? "At the circuit" : "Another circuit nearby";
             Text(timingCard, 26, 74, 855, 88, title, 60, Ink, true, TextAnchor.MiddleLeft, true);
             string condition = !state.PositionAvailable ? "Waiting for a GPS position fix" : !F("core") ? "Waiting for vehicle data" :
-                F("redFault") ? "Resolve the engine warning before timing" : !state.VerifiedPark ? "Park to set up lap timing" :
+                F("redFault") ? "Resolve the engine warning before timing" :
                 nearby != null && !state.AtSelectedCircuit ? "Vehicle at " + nearby.Name :
                 !state.AtSelectedCircuit ? "Timing unlocks inside the selected circuit." :
-                !F("engine") ? "Start the engine to arm timing" : !track ? "Select Track mode to arm timing" :
-                F("guide") ? "Road guidance stays active until you arm timing" : "Ready to arm the start / finish line";
-            Text(timingCard, 32, 166, 837, 62, condition, 30, ready ? Ink : Muted);
+                !F("engine") ? "Start the engine to use timing" : !track ? "Select Track mode to use timing" :
+                F("guide") ? state.VerifiedPark ? "Confirm before ending road guidance." : "Park to hand off road guidance." :
+                state.ManualTimingStart ? "Start the run clock here. Lap one starts at the line." : "Arm now. The next start-line crossing starts the clock.";
+            Text(timingCard, 32, 166, 837, 62, condition, 27, ready ? Ink : Muted);
             Panel(timingCard, 32, 249, 839, 1, Line);
             string positionDetail = state.AtSelectedCircuit ? selected.Locality + "  ·  GPS fix" :
                 selected.RoadDestination == null ? "Road map unavailable for this circuit" :
                 F("guide") ? "Road guidance active" : "Paddock approach available on the offline map";
-            Text(timingCard, 33, 264, 835, 52, positionDetail, 24, Muted);
-            Key(timingCard, 31, 346, 405, 73, "Arm timing", "Arm timing", "timer", ready ? Control.Primary : Control.Soft, null, ready);
-            if (state.AtSelectedCircuit && (!track || !F("engine")))
+            if (state.AtSelectedCircuit && state.VerifiedPark)
+            {
+                void SelectMethod(bool manual)
+                {
+                    dispatch(manual ? "Manual start mode" : "Rolling start mode");
+                    RequestLayout();
+                }
+                Key(timingCard, 31, 259, 403, 64, "Rolling start mode", "Rolling line", "flag",
+                    state.ManualTimingStart ? Control.Soft : Control.Selected, () => SelectMethod(false));
+                Key(timingCard, 449, 259, 426, 64, "Manual start mode", "Manual stopwatch", "timer",
+                    state.ManualTimingStart ? Control.Selected : Control.Soft, () => SelectMethod(true));
+            }
+            else Text(timingCard, 33, 264, 835, 52, positionDetail, 24, Muted);
+            string start = state.ManualTimingStart ? "Start manual timer" : "Arm timing";
+            Key(timingCard, 31, 346, 405, 73, start, state.ManualTimingStart ? "Start timer now" : "Arm rolling start",
+                state.ManualTimingStart ? "timer" : "flag", ready ? Control.Primary : Control.Soft, null, ready);
+            if (ready && state.LiveDrive)
+            {
+                bool manual = !state.ManualTimingStart;
+                Key(timingCard, 449, 346, 427, 73, manual ? "Start manual timer" : "Arm timing",
+                    manual ? "Start timer now" : "Arm rolling start", manual ? "timer" : "flag", Control.Soft);
+            }
+            else if (state.AtSelectedCircuit && (!track || !F("engine")))
                 Key(timingCard, 449, 346, 427, 73, !F("engine") ? "Home" : "Drive preset", !F("engine") ? "Engine controls" : "Choose drive mode",
                     !F("engine") ? "power" : "settings", Control.Soft, null, state.VerifiedPark);
             else if (F("guide"))
@@ -128,7 +181,7 @@ namespace Apex.R1
                 Kicker(card, 27, 23, 505, item.Locality.ToUpperInvariant());
                 Text(card, 24, 67, 772, 68, item.Name, 46, Ink, true, TextAnchor.MiddleLeft, true);
                 CircuitTrace(card, 317, 153, 456, 119, false, item);
-                Text(card, 30, 158, 281, 48, state.RouteDistance(item.LengthMetres), 37, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(card, 30, 158, 281, 48, state.SurveyLength(item), 37, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(card, 30, 213, 273, 43, item == state.NearbyCircuit ? "At this circuit" :
                     item.RoadDestination == null ? "Road map unavailable" : "Paddock route available", 22, Muted);
                 Panel(card, 28, 277, 770, 1, Line);

@@ -269,7 +269,7 @@ namespace Apex.R1
             Tap("FM radio");
             float timeout = Time.realtimeSinceStartup + 4;
             while (model.Get("song") == "Afterglow" && Time.realtimeSinceStartup < timeout) yield return null;
-            Check(model.Get("song") == "Night Vector" && model.Scene == "radio", "End of collection wraps while browsing FM");
+            Check(model.Get("song") == SessionRecording.Following("Afterglow").Title && model.Scene == "radio", "Natural completion advances the local programme while browsing FM");
             PathThrough("98.7 FM", "Home", "Engine control");
             while (model.Starting) yield return null;
             Check(Visible("Driver outside weather") && !Visible("Driver now playing"), "Park keeps weather");
@@ -345,6 +345,9 @@ namespace Apex.R1
                 save ? "Choosing Journey applies it to Home" : "Relaunch opens the owner's chosen Home page");
             Check(player.State.Get("ambientPreset")=="Ultraviolet" && !player.State.Flag("ambientDoors"),
                 "The owner's cabin palette and zones persist across player launches");
+            if(save)PathThrough("Dock · Open media","APEX Sessions","Recording options Blue Hour","Save to favourites","Save to my mix","Home");
+            Check(player.State.Get("musicFavourites")=="Blue Hour" && player.State.Get("musicMix")=="Blue Hour",
+                "Both personal music lists persist with the owner across player launches");
             if(!save)PathThrough("Open driver profile","Home start Overview");
         }
         IEnumerator Run()
@@ -359,7 +362,9 @@ namespace Apex.R1
                 IEnumerator selected=flow.Substring(9) switch {
                     "audio"=>AudioJourney(),"calls"=>CallPlaybackJourney(),"conditions"=>ConditionsJourney(),"navigation"=>MapJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
                     "interaction"=>InteractionJourney(),
-                    "fit"=>DisplayFitJourney(),
+                    "music-library"=>MusicLibraryJourney(),
+                    "soundstage"=>SoundstageJourney(),
+                    "fit"=>DisplayFitJourney(),"trip"=>TripJourney(),
                     "lighting"=>CabinLightJourney(),
                     "profile-save"=>SavedProfile(true),"profile-load"=>SavedProfile(false),
                     _=>throw new ArgumentException("Unknown cockpit flow "+flow)
@@ -443,7 +448,7 @@ namespace Apex.R1
             yield return new WaitForEndOfFrame();Shot(1,"17 Stopped");
             var touch=TouchJourney();
             while(touch.MoveNext())yield return touch.Current;
-            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),CabinLightJourney(),ParkingJourney(),CallPlaybackJourney(),ConditionsJourney(),MapJourney(),InteractionJourney(),DisplayFitJourney()})
+            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),CabinLightJourney(),ParkingJourney(),CallPlaybackJourney(),ConditionsJourney(),MapJourney(),InteractionJourney(),DisplayFitJourney(),TripJourney(),MusicLibraryJourney(),SoundstageJourney()})
                 while(journey.MoveNext())yield return journey.Current;
             player.FilmClock=false;small.Release();Destroy(small);
         }

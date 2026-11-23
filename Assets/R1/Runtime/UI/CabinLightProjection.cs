@@ -68,6 +68,7 @@ namespace Apex.R1
                     3 => state.Flag("driverReading") ? 1 : 0, 4 => state.Flag("passengerReading") ? 1 : 0,
                     _ => state.CourtesyLit ? 1 : 0
                 };
+                if (i < 3) target *= state.MusicZoneGain(i);
                 levels[i] = Mathf.Lerp(levels[i], target, follow);
                 if (Mathf.Abs(levels[i] - target) < .002f) levels[i] = target;
                 Color colour = i < 3 ? hue : Warm;

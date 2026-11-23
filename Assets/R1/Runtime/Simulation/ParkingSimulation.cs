@@ -154,6 +154,7 @@ namespace Apex.R1
             if (distance > 0 && !ParkingPoseClear(next,heading,out bool boundary))
             {
                 ParkingSpeed = 0;
+                distance = 0;
                 ParkingBlocked = true;
                 ParkingBoundaryReached = boundary;
             }
@@ -164,6 +165,7 @@ namespace Apex.R1
                 RecordTravel(distance);
                 UpdateParkingSensors();
             }
+            SampleTripPhysics(dt, ParkingSpeed * 3.6, ParkingSpeed * 3.6, distance);
             Flag("moving",ParkingSpeed > 0);
             Set("speed",Math.Round(ParkingSpeed * 3.6f,MidpointRounding.AwayFromZero).ToString(Invariant));
         }

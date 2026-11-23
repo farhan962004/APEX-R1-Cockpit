@@ -10,11 +10,13 @@ An editable Unity project for the Ottawa Infotainment challenge. One vehicle sta
 
 Unity Hub may show a deprecation notice for the built-in render pipeline used by this UI Toolkit project. The pinned Editor version is in `ProjectSettings/ProjectVersion.txt`.
 
-For a Windows demonstration, extract the whole ZIP and double-click **Open in-car preview.cmd** to start inside the cabin. **APEX R1.exe** opens the standard display layout and can drive two monitors. Keep the adjacent files together. The player runs locally without signing in.
+For a Windows demonstration, extract the whole ZIP. **Open side-by-side preview.cmd** opens a window sized for the OI display pair, with the instruments on the left. **Open in-car preview.cmd** opens the cockpit interior. **APEX R1.exe** also supports two monitors. Keep the adjacent files together. The player runs locally without signing in.
 
 ## A first drive
 
 [Driver and passenger journey map](Docs/Driver%20journeys.md) · [The mounted cockpit in Unity](Docs/Installed%20cockpit.jpg) · [One drive in six frames](Docs/Drive%20in%20six%20frames.jpg)
+
+In the Unity **Game** tab, **Both displays · F3** always puts the two 1920 × 720 screens side by side at their original aspect ratio. **F1** enlarges the instruments, **F2** enlarges the companion and **F4** shows the installation. [The OI layout running in Unity](Docs/OI%20paired%20displays.jpg)
 
 | Driver's intention | What to touch | What to look for |
 | --- | --- | --- |
@@ -45,7 +47,17 @@ Open **Sim → Parking tests** to cut or restore the camera feed. A camera outag
 - **Apps → Weather** shows observations and the hourly outlook for each saved location, with the marshal's separate surface report. The weather data are local scenarios. **Map → Find a place** opens the surveyed destinations. In Park you can also tap a place directly on the map.
 - Swipe horizontally between **Comfort** and **Airflow** or use the named tabs. Drag the notched temperature scale, then release to set it. The minus and plus controls offer single-degree steps.
 
-Run the Windows player with `-r1-gallery "C:\Temp\R1-full"` for the native walkthrough. For one journey add `-r1-flow=lighting`, `-r1-flow=track`, `-r1-flow=navigation`, `-r1-flow=interaction` or `-r1-flow=fit`.
+## Audio, trip and timing
+
+- **Audio → APEX Sessions** opens six local recordings with touch search by title, artist or album. Choose **Playlists** for a ready-made sequence or add several recordings to **My mix**. From a recording’s options, play it next or append it to the queue. The queue supports reordering and removal in Park. FM presets and the paired demo phone have their own playback controls. A call interrupts music and returns to it afterwards.
+- Play **Blue Hour → Lyrics** in Park. The words follow the recorded vocal and show instrumental passages between lines. **Music-reactive light** on the player and **Lighting → Music sync** control the same preference. The three lit trim zones follow the audible music at or below the chosen brightness. Drive, mute, a call or Reduced motion restores steady ambience. Reading lamps and warning lights are independent.
+- **Audio → Sound** opens five working EQ bands, four tonal presets and a draggable stereo focus between the two seats. The EQ processes the media bus. The ignition, parking chime and V8 have separate outputs.
+- **Apps → Trip** records distance, elapsed, moving and stopped time, average speed including observed stops, and peak speed. Park to compare the current drive with the previous completed drive. Shutting down saves it for the next ignition in this simulation. Simulator route jumps and missing vehicle data are identified separately from measured driving.
+- At a saved circuit, choose **Rolling line → Arm rolling start** to time the next moving line crossing, or **Manual stopwatch → Start timer now** to start the run clock immediately. A manual out lap becomes a timed lap at the surveyed line. Results retain the peak speed, standing 0–60 mph and 0–100 km/h when measured, plus lap and sector records. A flying start leaves standing-launch figures blank.
+
+[See the music, trip and track screens](Docs/Media%20and%20timing.jpg). The media navigation follows the separation between browsing, current playback and the queue in [Google’s automotive guidance](https://developers.google.com/cars/design/automotive-os/apps/media/interaction-model/playing-media). The seat control draws on [Tesla’s documented sound balance](https://www.tesla.com/ownersmanual/model3/en_us/GUID-7A85FB6B-9DF6-4C55-A2F9-793207E48E9D.html) and circuit results on [Porsche Track Precision](https://newsroom.porsche.com/en/2020/digital/porsche-track-precision-app-digital-trainer-20817.html).
+
+Run the Windows player with `-r1-gallery "C:\Temp\R1-full"` for the native walkthrough. For an individual journey use `-r1-flow=music-library`, `-r1-flow=soundstage`, `-r1-flow=trip`, `-r1-flow=track`, `-r1-flow=lighting`, `-r1-flow=navigation`, `-r1-flow=interaction` or `-r1-flow=fit`.
 
 ## Where to edit
 

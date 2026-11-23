@@ -97,16 +97,21 @@ namespace Apex.R1
         void HomeTrackCard(VisualElement parent, float x, float y, float w, float h)
         {
             var tile = HomeTile(parent, x, y, w, h, true);
-            bool timing = V("session") == "Timing", finished = V("session") == "Finished";
+            bool finished = V("session") == "Finished";
+            bool TimedLap() => F("runningLap");
+            bool RunOnly() => state.ManualOutLap || finished && state.TimedLaps.Count == 0;
+            readings.Add(() => { if ((V("session") == "Finished") != finished) RequestLayout(); });
             TileLabel(tile, 31, 23, w * .55f, state.SelectedCircuit.Name, "track", Track);
             CircuitTrace(tile, w * .58f, 44, w * .37f, h - 143, false, state.SelectedCircuit);
-            Text(tile, 32, 102, w * .55f, 43, timing ? "Current lap" : finished ? "Best lap" : "Lap timer", 29, Muted);
+            Live(tile, 32, 102, w * .55f, 43, () => RunOnly() ? "Run time" : TimedLap() ? "Current lap" : finished ? "Best lap" : "Lap timer", 29, Muted);
             Live(tile, 27, 144, w * .56f, 92,
-                () => timing ? V("lap") : finished ? V("best") : "Armed",
+                () => RunOnly() ? CockpitState.TimeText(state.TrackElapsedSeconds) : TimedLap() ? V("lap") : finished ? V("best") : "Armed",
                 77, Ink, true, TextAnchor.MiddleLeft, true);
             Live(tile, 33, 242, w * .54f, 40,
-                () => timing ? "Lap " + (Reading(V("laps"), 0) + 1).ToString("00") :
-                    finished ? V("sessionReport") : "Waiting for the start line", 25, Muted);
+                () => state.ManualOutLap ? "Out lap   ·   " + state.TrackLineDistance + " to the line" :
+                    TimedLap() ? "Lap " + (Reading(V("laps"), 0) + 1).ToString("00") + "   ·   S" + (state.CurrentSector + 1) :
+                    finished ? RunOnly() && state.TrackTopKph.HasValue ? "Top speed  " + state.TrackTopText : V("sessionReport") :
+                    state.TrackLineDistance + " to the start line", 25, Muted);
             Panel(tile, 30, h - 65, w - 60, 1, Line);
             TileLink(tile, w - 32, h - 54, finished ? "View results" : "Open lap timing");
             TileTarget(tile, w, h, "Home track session", "Open track session", () => dispatch("Track"));
@@ -216,9 +221,11 @@ namespace Apex.R1
             if (arrival)
                 Text(tile, 28, 78, w - 59, 112, state.Destination.Name, 72, Ink, true, TextAnchor.MiddleLeft, true);
             else
-                Live(tile, 28, 78, w - 59, 112, () => V("tripDistance"), 86, Ink, true, TextAnchor.MiddleLeft, true);
+                Live(tile, 28, 78, w - 59, 112, () => state.TripDistanceText(state.TripMetres), 86, Ink, true, TextAnchor.MiddleLeft, true);
             Live(tile, 33, 199, w - 68, 52, () => arrival ? V("tripDistance") + " driven" :
-                state.VerifiedPark ? "Parked" : "Driving without guidance", 31, Muted);
+                state.CurrentTrip.HasSpeed ? CockpitState.TripDuration(state.CurrentTrip.DisplaySeconds.Moving) + " moving   ·   " +
+                    state.TripSpeed(state.CurrentTrip.AverageKph) + " average" :
+                F("core") ? "Waiting for first movement" : "Vehicle data unavailable", 31, Muted);
             Panel(tile, 31, h - 73, w - 62, 1, Line);
             if (state.VerifiedPark)
             {

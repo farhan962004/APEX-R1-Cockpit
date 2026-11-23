@@ -359,13 +359,13 @@ namespace Apex.R1
 
             if (confirm)
             {
-                bool armTiming = state.RouteToTimingConfirmation;
+                bool armTiming = state.RouteToTimingConfirmation, manual = armTiming && state.ManualTimingStart;
                 TileLabel(card, 33, 33, 575, armTiming ? "Track preparation" : "Navigation", armTiming ? "flag" : "nav", armTiming ? Track : Aqua);
-                Text(card, 31, 107, 576, 94, armTiming ? "Arm lap timing?" : "End guidance?", 64, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(card, 31, 107, 576, 94, manual ? "Start timer now?" : armTiming ? "Arm rolling start?" : "End guidance?", 64, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(card, 35, 220, 565, 51, state.Destination.Name, 31, Ink, true);
-                Text(card, 35, 275, 567, 60, armTiming ? "Arming ends this road route." : "Directions will close on both displays.", 25, Muted);
+                Text(card, 35, 275, 567, 60, manual ? "Starting the clock ends this road route." : armTiming ? "Arming ends this road route." : "Directions will close on both displays.", 25, Muted);
                 Key(card, 31, buttonY, 276, 67, "Keep route", "Keep route", "nav", Control.Primary);
-                Key(card, 320, buttonY, 285, 67, "End route", armTiming ? "End route & arm" : "End route", armTiming ? "timer" : null);
+                Key(card, 320, buttonY, 285, 67, "End route", manual ? "End & start timer" : armTiming ? "End route & arm" : "End route", armTiming ? "timer" : null);
                 return;
             }
             if (detail == "itinerary" && !lost && state.VerifiedPark)

@@ -73,123 +73,172 @@ namespace Apex.R1
             }else Picture(host,x,y,size,size,CoverResource(title),Color.white,ScaleMode.ScaleAndCrop);
         }
 
-        static string CoverResource(string title) => title switch
-        {
-            "Coastline" => "Studio/coastline",
-            "Afterglow" => "Studio/afterglow",
-            _ => "Art/a009"
-        };
+        static string CoverResource(string title) => SessionRecording.For(title)?.CoverPath ?? "Art/a009";
 
         static string AudioTime(float seconds) =>
             ((int)seconds / 60) + ":" + ((int)seconds % 60).ToString("00");
 
-        void AudioLibrary(VisualElement p, string id)
+        static Color ReleaseColour(string title) => title switch {
+            "Coastline" => C("#97d9cb"), "Afterglow" => C("#e8b59e"), "Blue Hour" => C("#b7c5fa"),
+            "Foundry Line" => C("#ebbb86"), "Rain on Glass" => C("#95c7db"), _ => C("#a3c6ee")
+        };
+
+        // One continuous field of colour from the sleeve to the controls.
+        static void AudioBackdrop(VisualElement parent, float bottom, Color tint)
         {
-            bool radio = id == "radio";
-            Text(p, 181, 80, 1050, 77, radio ? "FM presets" : "APEX Sessions", 61, Ink, true, TextAnchor.MiddleLeft, true);
-            Key(p, 1472, 86, 387, 62, "Back to Now Playing", "Now playing", "back", Control.Ghost, () => dispatch("Dock · Open media"));
-            var list = SurfaceCard(p, 179, 167, 1680, 369);
-            Kicker(list, 30, 20, 650, radio ? "WINDSOR  /  DEMO TUNER" : "LOCAL RECORDINGS");
-            if (radio)
+            float width = 1774, height = bottom - 69;
+            var field = Box(parent, 146, 69, width, height);
+            field.generateVisualContent += context =>
             {
-                string[] stations = { "93.9 FM", "98.7 FM", "104.3 FM" };
-                for (int i = 0; i < stations.Length; i++)
-                {
-                    string station = stations[i];
-                    bool selected = V("source") == "FM radio" && V("song") == station;
-                    var row = Touch(list, 21, 69 + i * 94, 1636, 83, station, () => dispatch(station), selected ? Control.Selected : Control.Soft);
-                    Glyph(row, 24, 24, 35, selected ? "signal" : "audio", selected ? Aqua : Muted);
-                    Text(row, 92, 5, 385, 72, station, 42, Ink, true, TextAnchor.MiddleLeft, true);
-                    Text(row, 552, 7, 381, 67, "Preset " + (i + 1).ToString("00"), 25, Muted);
-                    Text(row, 1116, 8, 432, 66, selected ? (F("playing") ? "Tuned" : "Selected") : "Tune", 24, selected ? Ink : Muted, false, TextAnchor.MiddleRight);
-                    Glyph(row, 1574, 25, 31, selected ? "check" : "right", selected ? Aqua : Muted);
-                }
-                return;
-            }
-            for (int i = 0; i < SessionRecording.Library.Length; i++)
-            {
-                var recording = SessionRecording.Library[i];
-                bool selected = V("source") == "Library" && V("song") == recording.Title;
-                var row = Touch(list, 19, 68 + 94 * i, 1641, 85, recording.Title, () => dispatch(recording.Title),
-                    selected ? Control.Selected : Control.Ghost);
-                AlbumCover(row, 14, 9, 67, recording.Title);
-                Text(row, 103, 4, 532, 73, recording.Title, 36, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(row, 653, 8, 359, 66, recording.Artist, 27, Muted);
-                Text(row, 1111, 8, 140, 66, recording.Clip ? AudioTime(recording.Clip.length) : "—", 25, Muted, false, TextAnchor.MiddleRight);
-                Text(row, 1282, 8, 252, 66, selected ? (F("playing") ? "Playing" : "Paused") : "Play", 24,
-                    selected ? Ink : Muted, false, TextAnchor.MiddleRight);
-                Glyph(row, 1575, 25, 31, selected && F("playing") ? "audio" : "play", selected ? Aqua : Muted);
-                if (i < SessionRecording.Library.Length - 1) Panel(list, 120, 157 + 94 * i, 1477, 1, Line);
-            }
+                var mesh = context.Allocate(4, 6);
+                Color a = Color.Lerp(Base, tint, .18f), b = Color.Lerp(Base, tint, .04f);
+                mesh.SetNextVertex(new Vertex { position = new Vector3(0, 0, Vertex.nearZ), tint = a });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(width, 0, Vertex.nearZ), tint = b });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(width, height, Vertex.nearZ), tint = Base });
+                mesh.SetNextVertex(new Vertex { position = new Vector3(0, height, Vertex.nearZ), tint = Color.Lerp(Base, tint, .045f) });
+                mesh.SetNextIndex(0); mesh.SetNextIndex(1); mesh.SetNextIndex(2);
+                mesh.SetNextIndex(2); mesh.SetNextIndex(3); mesh.SetNextIndex(0);
+            };
         }
 
         void Media(VisualElement p)
         {
-            string source = V("source"), song = V("song");
-            bool fm = source == "FM radio", library = source == "Library";
-            var deck = SurfaceCard(p, 178, 88, 1123, 449, true);
-            bool playing = F("playing");
-            var sleeve = Panel(deck, 24, 28, 313, 313, C("#0c1214"), 7);
-            AlbumCover(sleeve, 6, 6, 301, song, fm);
+            string song = V("song"), source = V("source");
+            bool local = source == "Library", fm = source == "FM radio", playing = F("playing");
+            var recording = local ? SessionRecording.For(song) : null;
+            Color tint = fm ? C("#91cdbb") : ReleaseColour(song);
+            float bottom = F("alerts") ? 552 : 608;
+            AudioBackdrop(p, bottom, tint);
+            Kicker(p, 191, 87, 367, local ? "APEX SESSIONS" : fm ? "FM RADIO" : "BLUETOOTH AUDIO");
+            var sleeve = Panel(p, 190, 131, 350, 350, Color.Lerp(Line, tint, .15f), 4);
+            sleeve.style.overflow = Overflow.Hidden;
+            AlbumCover(sleeve, 2, 2, 346, song, fm);
             RevealRecording(sleeve);
-            Glyph(deck, 30, 366, 27, fm ? "signal" : library ? "audio" : "bluetooth", Aqua);
-            Text(deck, 70, 350, 262, 59, fm ? "Windsor FM" : library ? "APEX Sessions" : "Bluetooth", 26, Muted, true);
-            Panel(deck, 367, 35, 4, 22, playing ? Road : Muted, 2);
-            Kicker(deck, 385, 28, 685, playing ? "NOW PLAYING" : "PLAYBACK PAUSED");
-            RevealRecording(Text(deck, 362, 60, 730, 86, song, 70, Ink, true, TextAnchor.MiddleLeft, true));
-            Text(deck, 369, 144, 704, 44, library ? SessionRecording.For(song)?.Artist ?? V("artist") : V("artist"), 28, Muted);
-            if (library)
+
+            if (recording != null)
             {
-                var recording = SessionRecording.For(song);
-                if (recording != null) RecordingProgress(deck, 365, 199, 709, recording);
+                bool saved = state.PlaylistItems(CockpitState.Favourites).Contains(recording);
+                var save = Touch(p, 190, 487, 190, 56, "Favourite recording", () => dispatch("Favourite recording"),
+                    saved ? Control.Selected : Control.Ghost, state.CanEditMusic);
+                MusicMark(save, 14, 14, 26, "heart", saved ? tint : Ink);
+                Text(save, 50, 0, 136, 54, saved ? "Favourited" : "Favourite", 21, Ink, true);
+                save.tooltip = !state.PersonalMusic ? "Available with the driver profile" : !state.VerifiedPark ? "Park to save favourites" : "Save to Favourites";
+                if (recording.HasLyrics)
+                    Key(p, 378, 487, 161, 56, "Show lyrics", "Lyrics", "list", Control.Ghost, null, state.CanExploreMusic)
+                        .tooltip = state.CanExploreMusic ? "Timed lyrics" : F("redFault") ? "Paused for a critical warning" : "Lyrics available in Park";
+            }
+            else Text(p, 190, 487, 355, 53, fm ? "Windsor  ·  Demo tuner" : "R1 demo phone", 22, Muted);
+
+            const float x = 582, width = 686;
+            Panel(p, x, 96, 4, 23, playing ? tint : Muted, 2);
+            Kicker(p, x + 16, 91, width - 16, fm ? (playing ? "ON AIR" : "TUNER OFF") : playing ? "NOW PLAYING" : "PAUSED");
+            RevealRecording(Text(p, x - 3, 128, width + 2, 85, song, 76, Ink, true, TextAnchor.MiddleLeft, true));
+            string credit = recording != null ? recording.Artist + "   /   " + recording.Album : fm ? "Windsor FM  ·  Stereo preset" : "Audio from R1 demo phone";
+            Text(p, x, 207, width, 42, credit, 28, Muted);
+            if (recording != null) RecordingProgress(p, x, 265, width, recording);
+            else
+            {
+                Panel(p, x, 274, width, 1, Line);
+                Text(p, x, 279, width, 53, fm ? "Preset " + StationNumber(song) + " of 3" : "Wireless playback  ·  Demonstration source", 23, Muted);
+            }
+            const float transportY = 353;
+            Round(p, x, transportY, 67, "Previous", "previous").tooltip = fm ? "Previous preset" : "Previous track";
+            string playText = fm ? (playing ? "Radio off" : "Radio on") : playing ? "Pause" : "Play";
+            Key(p, x + 81, transportY, 200, 67, "Play or pause", playText, fm ? "power" : playing ? "pause" : "play", Control.Primary);
+            Round(p, x + 295, transportY, 67, "Next", "next", null, !local || state.QueuedNext != null).tooltip = fm ? "Next preset" : "Next track";
+            if (local)
+            {
+                var shuffle = Touch(p, x + 390, transportY, 137, 67, "Shuffle recordings", () => dispatch("Shuffle recordings"),
+                    F("shuffleMusic") ? Control.Selected : Control.Soft);
+                MusicMark(shuffle, 12, 22, 23, "shuffle", Ink);
+                Text(shuffle, 40, 0, 92, 65, "Shuffle", 21, Ink, true);
+                var repeat = Touch(p, x + 539, transportY, 148, 67, "Repeat recording", () => dispatch("Repeat recording"),
+                    F("repeatOne") ? Control.Selected : Control.Soft);
+                Glyph(repeat, 11, 21, 25, "loop", Ink);
+                Text(repeat, 43, 0, 101, 65, "Repeat 1", 20, Ink, true);
+                Panel(p, x, 446, width, 1, Line);
+                var next = state.QueuedNext;
+                var preview = Touch(p, x, 456, width - 218, 77, "Play next recording",
+                    () => dispatch("Play next recording"), Control.Ghost, next != null);
+                Text(preview, 5, 3, 452, 30, F("repeatOne") ? "Skip to" : "Up next", 20, Muted);
+                Text(preview, 5, 30, 452, 43, next?.Title ?? "End of queue", 28, Ink, true);
+                Key(p, x + width - 202, 462, 202, 60, "Open music queue", "Queue", "list", Control.Soft);
             }
             else
             {
-                Panel(deck, 370, 219, 704, 1, Line);
-                Live(deck, 370, 227, 695, 45, () => AudioSummary() + (fm ? " · Demo tuner" : " · Demo phone"), 23, Muted);
-            }
-            Round(deck, 367, 286, 67, "Previous", "previous").tooltip = fm ? "Previous preset" : "Previous track";
-            string action = fm ? (F("playing") ? "Radio off" : "Radio on") : V("playText");
-            Key(deck, 449, 284, 241, 71, "Play or pause", action, fm ? "power" : playing ? "pause" : "play", Control.Primary);
-            Round(deck, 705, 286, 67, "Next", "next").tooltip = fm ? "Next preset" : "Next track";
-            if (library)
-            {
-                Key(deck, 794, 286, 282, 67, "Repeat recording", "Repeat one", "loop",
-                    F("repeatOne") ? Control.Selected : Control.Soft);
-                var next = SessionRecording.Following(song);
-                var queue = Touch(deck, 364, 369, 713, 62, "Play next recording", () => dispatch("Play next recording"), Control.Overlay);
-                Panel(queue, 3, 0, 705, 1, Line);
-                Text(queue, 6, 6, 118, 52, F("repeatOne") ? "Skip to" : "Up next", 22, Muted);
-                Text(queue, 129, 6, 530, 52, next.Title + "  ·  " + next.Artist, 25, Ink, true);
-                Glyph(queue, 672, 20, 23, "next", Aqua);
+                Panel(p, x, 447, width, 1, Line);
+                Key(p, x, 458, 370, 62, fm ? "Current station presets" : "Current phone device",
+                    fm ? "Browse FM presets" : "Manage phone", fm ? "list" : "bluetooth", Control.Ghost,
+                    () => dispatch(fm ? "FM radio" : "Audio phone devices"), fm || state.VerifiedPark);
             }
 
-            var sources = SurfaceCard(p, 1319, 88, 540, 449);
-            Kicker(sources, 29, 15, 288, "AUDIO SOURCES");
-            Key(sources, 332, 8, 181, 45, "Audio sound settings", "Sound", "settings", Control.Ghost);
-            void SourceRow(float y, string id, string title, string subtitle, string icon, bool current)
+            Panel(p, 1308, 98, 1, 438, Line);
+            const float sx = 1343, sw = 529;
+            Kicker(p, sx, 89, 270, "SOURCE");
+            Key(p, sx + 321, 79, 208, 53, "Audio sound settings", "Sound", "settings", Control.Ghost);
+            void Source(float y, string action, string title, string subtitle, string glyph, bool selected)
             {
-                var row = Touch(sources, 20, y, 500, 70, id, () => dispatch(id), current ? Control.Selected : Control.Ghost);
-                Glyph(row, 17, 20, 31, icon, current ? Aqua : Muted);
-                Text(row, 68, 3, 372, 37, title, 27, Ink, true);
-                Text(row, 68, 39, 372, 28, subtitle, 20, Muted);
-                Glyph(row, 450, 24, 25, "right", current ? Aqua : Muted);
+                var row = Touch(p, sx, y, sw, 67, action, () => dispatch(action), selected ? Control.Selected : Control.Ghost);
+                Glyph(row, 17, 17, 32, glyph, selected ? tint : Muted);
+                Text(row, 68, 3, 401, 32, title, 25, Ink, true);
+                Text(row, 68, 35, 401, 26, subtitle, 18, Muted);
+                Glyph(row, sw - 47, 21, 24, "right", selected ? tint : Muted);
             }
-            SourceRow(62, "APEX Sessions", "APEX Sessions", SessionRecording.Library.Length + " recordings", "list", library);
-            SourceRow(142, "FM radio", "FM radio", "3 station presets", "signal", fm);
-            string phoneStatus = F("valet") ? "Unavailable in Valet" : F("phone") ? "Demo phone connected" :
-                !F("core") ? "Vehicle data unavailable" : F("park") ? "Connect a phone" : "Park to connect";
-            SourceRow(222, "Bluetooth audio", "Bluetooth", phoneStatus, "bluetooth", source == "Bluetooth");
-            Panel(sources, 28, 308, 482, 1, Line);
-            Kicker(sources, 29, 333, 200, "VOLUME");
-            var mute = Touch(sources, 343, 315, 168, 58, "Mute output", () => {
+            Source(139, "APEX Sessions", "APEX Sessions", SessionRecording.Library.Length + " recordings  ·  Playlists", "list", local);
+            Source(211, "FM radio", "FM radio", "3 Windsor presets", "signal", fm);
+            string phoneStatus = F("valet") ? "Private in Valet" : F("phone") ? "R1 demo phone connected" :
+                !F("core") ? "Vehicle data unavailable" : state.VerifiedPark ? "Pair a phone" : "Park to pair";
+            Source(283, "Bluetooth audio", "Bluetooth", phoneStatus, "bluetooth", !local && !fm);
+            Panel(p, sx, 362, sw, 1, Line);
+            Kicker(p, sx, 369, 200, "VOLUME");
+            var mute = Touch(p, sx + sw - 135, 362, 135, 49, "Mute output", () => {
                 float level = Mathf.Clamp01(Reading(V("volume"), 0) / 100);
                 if (level > 0) previousVolume = level;
                 volumeControl(level > 0 ? 0 : previousVolume, true);
             }, Control.Ghost);
-            var muteLabel = Live(mute,9,3,150,49,()=>Reading(V("volume"),0) > 0 ? "Mute" : "Unmute",22,Aqua,true,TextAnchor.MiddleCenter);
-            Show(Panel(mute,35,48,98,2,Aqua),()=>muteLabel.text == "Unmute");
-            MusicVolume(sources, 29, 367, 478);
+            Live(mute, 0, 0, 132, 47, () => Reading(V("volume"), 0) > 0 ? "Mute" : "Unmute", 21, Aqua, true, TextAnchor.MiddleCenter);
+            MusicVolume(p, sx, 407, sw);
+            var sync = Touch(p, sx, 481, sw, 59, "Toggle music sync", () => dispatch("Toggle music sync"),
+                state.MusicSyncEnabled ? Control.Selected : Control.Ghost, state.CanToggleMusicSync);
+            Glyph(sync, 13, 14, 29, "light", tint);
+            Text(sync, 56, 2, 446, 29, "Music-reactive light", 21, Ink, true);
+            Live(sync, 56, 30, 448, 24, () => !state.CanToggleMusicSync && !state.MusicSyncEnabled ? F("valet") ? "Unavailable in Valet" : "Park to enable" : state.MusicSyncStatus, 17, Muted);
+            sync.tooltip = state.MusicSyncStatus;
+        }
+
+        static int StationNumber(string station) => station == "104.3 FM" ? 3 : station == "98.7 FM" ? 2 : 1;
+
+        static void MusicMark(VisualElement p, float x, float y, float size, string icon, Color tint)
+        {
+            Drawing(p, x, y, size, size, pen => {
+                Vector2 At(float a, float b) => P(a * size / 24, b * size / 24);
+                float line = size * .084f;
+                if (icon == "heart")
+                {
+                    pen.strokeColor = tint; pen.lineWidth = line; pen.lineJoin = LineJoin.Round;
+                    pen.BeginPath(); pen.MoveTo(At(12, 21));
+                    pen.BezierCurveTo(At(10, 19), At(2, 13), At(2, 8));
+                    pen.BezierCurveTo(At(2, 2), At(9, 1), At(12, 7));
+                    pen.BezierCurveTo(At(15, 1), At(22, 2), At(22, 8));
+                    pen.BezierCurveTo(At(22, 13), At(14, 19), At(12, 21)); pen.ClosePath(); pen.Stroke();
+                }
+                else if (icon == "shuffle")
+                {
+                    Stroke(pen, tint, line, At(2, 6), At(5, 6), At(8, 9));
+                    Stroke(pen, tint, line, At(2, 18), At(5, 18), At(15, 6), At(21, 6));
+                    Stroke(pen, tint, line, At(13, 15), At(16, 18), At(21, 18));
+                    Stroke(pen, tint, line, At(18, 3), At(21, 6), At(18, 9));
+                    Stroke(pen, tint, line, At(18, 15), At(21, 18), At(18, 21));
+                }
+                else if (icon == "up") Stroke(pen, tint, line, At(4, 15), At(12, 7), At(20, 15));
+                else if (icon == "search")
+                {
+                    Arc(pen, 10 * size / 24, 10 * size / 24, 7 * size / 24, 0, 360, tint, line);
+                    Stroke(pen, tint, line, At(15, 15), At(22, 22));
+                }
+                else
+                    for (int i = 0; i < 3; i++) Arc(pen, (4 + i * 8) * size / 24, size / 2, line * .55f, 0, 360, tint, line);
+            });
         }
 
         void RecordingProgress(VisualElement host, float x, float y, float width, SessionRecording recording)
@@ -197,7 +246,7 @@ namespace Apex.R1
             var target = Box(host, x, y, width, 80);
             target.name = "Audio scrubber";
             bool hasRecording = recording.Clip != null;
-            bool editable = F("park") && !F("callActive") && SeekRecording != null && hasRecording;
+            bool editable = state.VerifiedPark && !F("callActive") && SeekRecording != null && hasRecording;
             target.pickingMode = editable ? PickingMode.Position : PickingMode.Ignore;
             target.focusable = editable;
             target.tabIndex = editable ? 0 : -1;

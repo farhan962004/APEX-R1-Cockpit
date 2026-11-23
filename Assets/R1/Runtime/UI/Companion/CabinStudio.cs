@@ -18,7 +18,8 @@ namespace Apex.R1
                 case "settings": SettingsOverview(p);break;
                 case "nav":case "navActive":case "follow":case "gps":case "arrived": Navigation(p,id);break;
                 case "media": Media(p);break;
-                case "radio": case "collection": AudioLibrary(p,id);break;
+                case "radio": case "collection": case "musicSearch": case "musicPlaylists": case "musicPlaylist":
+                case "musicMixEdit": case "musicOptions": case "musicQueue": case "musicLyrics": AudioLibrary(p,id);break;
                 case "view": DriverViews(p);break;
                 case "endRoute": EndGuidance(p);break;
                 case "track":case "trackArmed":case "trackLive":case "results":case "finish":case "newSession": TrackSession(p,id);break;
@@ -43,7 +44,7 @@ namespace Apex.R1
                 },Control.Soft);
                 Glyph(back,13,18,24,"back",Ink);Text(back,47,0,71,56,"Back",21,Ink,true);
             }
-            bool map=In(id,"nav","navActive","follow","gps","arrived","endRoute"),audio=In(id,"media","collection","radio");
+            bool map=In(id,"nav","navActive","follow","gps","arrived","endRoute"),audio=CockpitState.IsMusicPage(id);
             bool settings=In(id,"settings","screen","audio","devices","discover","noDevices","pairCode","pairFail","managePhone","forget","profile","valet","valetEnd","system");
             void Rail(float y,string action,string title,string icon,bool selected)
             {

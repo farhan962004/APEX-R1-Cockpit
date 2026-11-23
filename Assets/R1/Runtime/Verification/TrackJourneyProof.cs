@@ -9,6 +9,7 @@ namespace Apex.R1
         IEnumerator TrackJourney()
         {
             var model = player.State;
+            Debug.Log(TrackPerformanceProof.Verify(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text)));
             bool previousClock = player.FilmClock;
             player.FilmClock = true;
             model.Present(CockpitState.PresentationStep.Reset);
@@ -72,8 +73,15 @@ namespace Apex.R1
             deadline = Time.realtimeSinceStartup + 8;
             while (model.Scene != "trackLive" && Time.realtimeSinceStartup < deadline) yield return null;
             Pedal(false, "Sim Throttle");
-            Check(model.Get("session") == "Timing" && model.RunMetres >= CockpitState.StartLineMetres,
-                "Actual driven distance starts the clock at the line");
+            Check(model.Get("session") == "Timing" && model.RunMetres >= CockpitState.StartLineMetres &&
+                !model.TrackZeroSixtySeconds.HasValue && !model.TrackZeroHundredSeconds.HasValue,
+                "The rolling start begins at a driven crossing and excludes standing acceleration");
+            player.Instruments.Refresh();
+            Check(player.Instruments.Root.Q<Label>("Driver context value").text == "Start line crossed" &&
+                player.Instruments.Root.Q<Label>("Driver session top speed").text == model.TrackTopText &&
+                player.Instruments.Root.Q<Label>("Driver session elapsed").text == CockpitState.TripDuration(model.TrackElapsedSeconds),
+                "The cluster announces the measured rolling crossing and mirrors peak speed and run time");
+            yield return new WaitForEndOfFrame(); Shot(0, "Rolling start at the line");
             for (int step = 0; step < 6; step++) Tap("Sim Faster");
             // Advance ordinary driving ticks between rendered frames so the demonstration
             // records the full 1.8 km without requiring a real minute of playback.
@@ -104,10 +112,12 @@ namespace Apex.R1
             PathThrough("Finish session", "Keep timing");
             Check(model.Scene == "trackLive" && model.Flag("runningLap"), "Cancelling finish keeps the clock running");
             Tap("Finish session");
+            yield return new WaitForSecondsRealtime(.36f);
             yield return new WaitForEndOfFrame();
             Shot(1, "42 Finish session");
             ActivateAtCentre("Finish session");
             Check(model.Scene == "results" && !model.Flag("runningLap") && model.Get("best") == measured, "Only completed lap appears in results");
+            yield return new WaitForSecondsRealtime(.36f);
             yield return new WaitForEndOfFrame();
             Shot(1, "43 Session result");
             Check(!player.Cabin.Root.Q<Button>("New session").enabledInHierarchy, "New track session waits for Park");
@@ -137,6 +147,31 @@ namespace Apex.R1
             Check(model.Get("session") == "Finished" && model.TimedLaps.Count == 0 && model.NearbyCircuit == null &&
                 !model.Operate("Timing pulse"), "Loss of a location fix discards an incomplete lap and inhibits further crossings");
             model.Operate("Restore GPS"); model.Operate("Park"); player.Cabin.Refresh();
+            PathThrough("New session", "New session", "Manual start mode");
+            yield return new WaitForEndOfFrame();
+            ActivateAtCentre("Start manual timer");
+            Check(model.ManualOutLap && model.Scene == "trackLive" && model.TrackTopText == "—", "Manual stopwatch opens the untimed out lap");
+            yield return new WaitForSecondsRealtime(.36f);
+            yield return new WaitForEndOfFrame(); Shot(1, "44 Manual stopwatch out lap");
+            model.Operate("Drive"); model.SetPedals(true, false);
+            for (int i = 0; i < 450 && !model.TrackZeroHundredSeconds.HasValue; i++)
+            {
+                model.StepDrive(.025); model.Advance(.025);
+                if (i % 30 == 29) yield return null;
+            }
+            Check(model.TrackZeroSixtySeconds.HasValue && model.TrackZeroSixtySeconds < model.TrackZeroHundredSeconds &&
+                model.TrackTopKph >= 100 && model.TimedLaps.Count == 0, "Manual standing launch measures both thresholds before a completed lap");
+            model.SetPedals(false, true);
+            for (int i = 0; !model.CanPark && i < 500; i++) { model.StepDrive(.025); model.Advance(.025); }
+            model.SetPedals(false, false);
+            PathThrough("Finish session", "Finish session");
+            model.Operate("Park"); player.Cabin.Refresh();
+            yield return new WaitForEndOfFrame();
+            Check(player.Cabin.Root.Q<Label>("Track sixty mph sprint").text == CockpitState.TrackSprintText(model.TrackZeroSixtySeconds) &&
+                player.Cabin.Root.Q<Label>("Track hundred kph sprint").text == CockpitState.TrackSprintText(model.TrackZeroHundredSeconds) &&
+                player.Cabin.Root.Q<Label>("Track measured top speed").text == model.TrackTopText,
+                "The results display keeps measured speed and independent launch times even without a complete lap");
+            Shot(1, "45 Standing launch results");
             PathThrough("Home", "Engine control", "Stop engine");
             Check(model.Scene == "home" && model.Flag("park") && !model.Flag("engine"), "Return from the circuit parked and shut down");
             player.FilmClock = previousClock;

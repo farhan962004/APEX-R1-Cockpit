@@ -62,6 +62,14 @@ namespace Apex.R1
                 (player.Cabin.Root.resolvedStyle.display != DisplayStyle.None) == (mode != 1), "Visible native surfaces match mode " + mode);
             var backdrop = document.rootVisualElement.Q("R1 photographed cockpit");
             Require((backdrop.resolvedStyle.display != DisplayStyle.None) == (mode == 3), "Cockpit photograph belongs to the In car view");
+            if (mode == 0)
+            {
+                var left=player.Instruments.Root.worldBound;
+                var right=player.Cabin.Root.worldBound;
+                Require(left.xMax < right.xMin && Mathf.Abs(left.yMin-right.yMin)<1 &&
+                    Mathf.Abs(left.height-right.height)<1 && Mathf.Abs(left.width/left.height-8f/3)<.01f,
+                    "Both displays keep their native proportions in one horizontal OI housing");
+            }
         }
 
         static void Submit(Button button)
@@ -184,6 +192,18 @@ namespace Apex.R1
             yield return new WaitForSecondsRealtime(.35f);
             yield return new WaitForEndOfFrame();
             CaptureFrame();
+
+            foreach (var frame in SelectPreview(2)) yield return frame;
+            foreach (var frame in Use("Dock · Open media")) yield return frame;
+            foreach (var frame in Use("APEX Sessions")) yield return frame;
+            foreach (var frame in Use("Blue Hour")) yield return frame;
+            foreach (var frame in SelectPreview(0)) yield return frame;
+            yield return new WaitForSecondsRealtime(.35f);
+            yield return new WaitForEndOfFrame();
+            var pairedShot=ReadFrame();
+            string pairPath=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output)),"Both displays.png");
+            File.WriteAllBytes(pairPath, pairedShot.EncodeToPNG());
+            Destroy(pairedShot);
 
             // Finish the journey with the same controls after the presentation photograph is saved.
             foreach (var frame in Use("Simulation strip")) yield return frame;

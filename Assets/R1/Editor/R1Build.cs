@@ -24,6 +24,8 @@ public static class R1Build
         var layout=JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text);
         Apex.R1.Editor.InstallationDimensions.VerifyGeometry();
         Debug.Log(DriveDynamicsProof.Verify(layout));
+        Debug.Log(TrackPerformanceProof.Verify(layout));
+        Debug.Log(TripReadingsProof.Verify(layout));
         var model=new CockpitState(layout);
         void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);}
         void Tap(params string[] keys){foreach(var key in keys)model.Press(key);}
@@ -91,6 +93,11 @@ public static class R1Build
         {
             "@echo off",
             "start \"\" \"%~dp0APEX R1.exe\" -r1-window -r1-interior -screen-fullscreen 0 -screen-width 1280 -screen-height 720"
+        });
+        File.WriteAllLines("Builds/Windows/Open side-by-side preview.cmd", new[]
+        {
+            "@echo off",
+            "start \"\" \"%~dp0APEX R1.exe\" -r1-window -r1-side-by-side -screen-fullscreen 0"
         });
         Debug.Log("APEX R1 WINDOWS BUILD VERIFIED");
     }
