@@ -78,7 +78,13 @@ namespace Apex.R1
             car.tintColor=C("#b1c2c1");
             string side=V("balance");
             Text(balance,264,86,374,78,side,48,Ink,true,TextAnchor.MiddleLeft,true);
-            Text(balance,266,163,371,49,"Listening position",23,Muted);
+            Text(balance,266,152,371,42,"Listening position",23,Muted);
+            for (int i=0;i<3;i++)
+            {
+                string label = i==0 ? "Left" : i==1 ? "Centre" : "Right";
+                bool selected = side == label;
+                Panel(balance,268+i*111,205,92,3,selected ? Aqua : Line,2);
+            }
             Round(balance,268,239,65,"Balance −","back",null,side!="Left");
             Round(balance,365,239,65,"Balance +","right",null,side!="Right");
         }

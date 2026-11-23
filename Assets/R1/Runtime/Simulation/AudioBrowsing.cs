@@ -25,7 +25,8 @@ namespace Apex.R1
                 ApplySignal("media", "Next");
                 if (!Flag("playing")) ApplySignal("media", "Play or pause");
             }
-            else return false;
+            else if (action != "Bluetooth audio" || Get("source") != "Bluetooth" || !Flag("phone") || Flag("valet"))
+                return false;
             return true;
         }
     }

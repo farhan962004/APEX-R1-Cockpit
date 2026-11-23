@@ -127,12 +127,6 @@ namespace Apex.R1
                         HomeWeatherCard(body, sideX, 0, sideWidth, topHeight);
                         HomeVehicleReadings(body, sideX, lowerY, sideWidth, lowerHeight);
                     }
-                    else if (F("playing") && F("engine"))
-                    {
-                        HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeMapCard(body, sideX, 0, sideWidth, topHeight, true);
-                        HomeWeatherCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
                     else
                     {
                         HomeDepartureCard(body, 0, 0, HomeLeadWidth, h);

@@ -151,7 +151,7 @@ namespace Apex.R1
         {
             string id=Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene;
             int structure=Instrument?0:(F("alerts")?1:0)|(F("redFault")?2:0)|(F("passenger")?4:0)|(F("trackMode")?8:0)|
-                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|(id=="home"&&F("playing")?256:0)|(F("park")?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0);
+                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|(F("park")?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0);
             if(previous!=id||rebuild||lastStructure!=structure)
             {
                 bool changed=previous!=id;
@@ -171,6 +171,11 @@ namespace Apex.R1
         }
         internal void Animate(float dt)
         {
+            if (!Instrument)
+            {
+                AdvanceClimateFeedback(dt);
+                AdvanceAudioFeedback(dt);
+            }
             if(rebuild||previous!=(Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene))Refresh();
             float target=F("trackMode")?1:0;
             modeBlend=Reduced?target:Mathf.MoveTowards(modeBlend,target,dt/.32f);

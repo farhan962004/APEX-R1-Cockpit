@@ -143,7 +143,12 @@ namespace Apex.R1
             Tap("Cockpit back");
             Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,
                 "One Back returns from the music shortcut to its widget page");
+            Tap("Widget Climate");Check(model.Scene=="climate","Home cabin tile opens full Climate");
+            Tap("Cockpit back");Check(model.Scene=="home","Climate returns to the cabin tile");
             Tap("Home page Overview");Tap("Dock · Open media");
+            PathThrough("APEX Sessions","Night Vector","Next");
+            Check(model.Get("song")=="Coastline","Next skips to the next local recording");
+            Tap("Previous");Check(model.Get("song")=="Night Vector","Previous returns to the preceding recording");
             PathThrough("APEX Sessions","Coastline");
             yield return new WaitForEndOfFrame();
             Check(model.Scene=="media"&&model.Get("song")=="Coastline"&&model.Flag("playing"),"Playing selected local recording");
@@ -165,6 +170,13 @@ namespace Apex.R1
             Pointer(scrub,EventType.MouseDown,at);Pointer(scrub,EventType.MouseUp,at);
             yield return new WaitForSecondsRealtime(.16f);
             Check(model.PlaybackPosition>.5f && model.PlaybackPosition<.8f,"Scrubbing moves the actual playhead");
+            PathThrough("FM radio","93.9 FM","Next");
+            Check(model.Get("song")=="98.7 FM","Next tunes the next preset");
+            Tap("Previous");Check(model.Get("song")=="93.9 FM","Previous tunes the preceding preset");
+            PathThrough("FM radio","104.3 FM","Dock · ›");
+            Check(model.Get("song")=="93.9 FM","Dock next wraps through FM presets");
+            Tap("Play or pause");Check(!model.Flag("playing"),"Radio power turns audio off");
+            Tap("Dock · Play or pause");Check(model.Flag("playing"),"Dock power enables the current station");
             PathThrough("FM radio","98.7 FM");yield return new WaitForEndOfFrame();Shot(1,"19 FM tuner");
             PathThrough("APEX Sessions","Afterglow","Home","Engine control");
             while(model.Starting)yield return null;

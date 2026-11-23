@@ -85,14 +85,29 @@ namespace Apex.R1
             }
             Panel(p,146,608,1774,112,C("#121a1c"));Panel(p,146,608,1774,1,Line);
             var now=Touch(p,172,624,315,77,"Audio source",()=>dispatch("Dock · Open media"),Control.Ghost,!reversing);
-            Glyph(now,13,22,30,"audio",Muted);Live(now,64,3,245,33,()=>V("song"),25,Ink,true);Live(now,65,38,240,29,()=>V("mediaStatus"),21,Muted);
-            Round(p,493,631,64,"Dock · Play or pause",F("playing")?"pause":"play",null,!reversing);Round(p,572,631,64,"Dock · ›","next",null,!reversing);
+            bool onCall = F("callActive");
+            Glyph(now,13,22,30,onCall ? "phone" : "audio",onCall ? Aqua : Muted);
+            Live(now,64,3,245,33,()=>F("callActive") ? V("call") : V("song"),25,Ink,true);
+            Live(now,65,38,240,29,()=>F("callActive") ? "Call in progress" : AudioSummary(),19,Muted);
+            AudioPlaybackProgress(now,65,69,227);
+            if (onCall)
+                Key(p,493,631,143,64,"Dock · Play or pause","Open call",null,Control.Soft,null,!reversing);
+            else
+            {
+                Round(p,493,631,64,"Dock · Play or pause",V("source")=="FM radio" ? "power" : F("playing") ? "pause" : "play",null,!reversing)
+                    .tooltip = V("source")=="FM radio" ? (F("playing") ? "Radio off" : "Radio on") : V("playText");
+                Round(p,572,631,64,"Dock · ›","next",null,!reversing)
+                    .tooltip = V("source")=="FM radio" ? "Next preset" : "Next track";
+            }
             Panel(p,672,641,1,44,Line);
             {
                 var cc=Touch(p,695,620,229,86,"Dock · Open climate",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);
-                Glyph(cc,8,26,31,"fan",Muted);Text(cc,57,0,170,84,"Climate",25,Ink,true);
+                Glyph(cc,8,26,31,"fan",F("defrost") ? Aqua : Muted);
+                Text(cc,53,10,171,35,"Climate",25,Ink,true);
+                Text(cc,53,47,170,27,ClimateSummary(),18,F("defrost") ? Aqua : Muted);
                 Round(p,934,631,64,"Dock · −","minus",null,Reading(V("cabin"))>16);
-                var temp=Touch(p,1000,625,123,74,"Cabin temperature",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);Text(temp,0,2,122,68,V("tempDisplay"),37,Ink,true,TextAnchor.MiddleCenter,true);
+                var temp=Touch(p,1000,625,123,74,"Cabin temperature",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);
+                ClimateTemperatureFeedback(Text(temp,0,2,122,68,V("tempDisplay"),37,Ink,true,TextAnchor.MiddleCenter,true));
                 Round(p,1130,631,64,"Dock · +","plus",null,Reading(V("cabin"))<28);
             }
             Panel(p,1232,641,1,44,Line);
