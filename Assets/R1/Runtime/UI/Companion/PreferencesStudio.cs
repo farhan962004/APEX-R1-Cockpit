@@ -51,36 +51,7 @@ namespace Apex.R1
 
         void SoundPreferences(VisualElement p)
         {
-            if(!CanConfigure){ParkedSettings(p,"Sound");return;}
-            ServiceHeading(p,"Sound");
-            var eq=SurfaceCard(p,ServiceX,ServiceTop,944,ServiceHeight,true);
-            Kicker(eq,28,21,875,"EQUALIZER");
-            string[] fields={"bass","mid","treble"},controls={"Bass","Midrange","Treble"};
-            for(int i=0;i<fields.Length;i++)
-            {
-                float y=73+i*94;
-                string action=controls[i];
-                int level=(int)Reading(V(fields[i]),0);
-                Text(eq,30,y,213,62,action,27,Ink,true);
-                Text(eq,206,y,99,62,(level>0?"+":"")+(2*level)+" dB",26,Muted,true,TextAnchor.MiddleRight,true);
-                Round(eq,337,y,61,action+" −","minus",null,level> -3);
-                for(int j=0;j<7;j++)
-                {
-                    bool selected=j==level+3;
-                    Panel(eq,429+j*48,y+(selected?18:24),31,selected?26:14,selected?Accent:C("#445354"),3);
-                }
-                Round(eq,814,y,61,action+" +","plus",null,level<3);
-                if(i!=2)Panel(eq,31,y+78,878,1,Line);
-            }
-            var balance=SurfaceCard(p,1180,ServiceTop,673,ServiceHeight);
-            Kicker(balance,29,21,612,"STEREO BALANCE");
-            var car=Original(balance,17,73,246,228,"a006");
-            car.tintColor=C("#b1c2c1");
-            string side=V("balance");
-            Text(balance,264,86,374,78,side,48,Ink,true,TextAnchor.MiddleLeft,true);
-            Text(balance,266,163,371,49,"Listening position",23,Muted);
-            Round(balance,268,239,65,"Balance −","back",null,side!="Left");
-            Round(balance,365,239,65,"Balance +","right",null,side!="Right");
+            SoundDesk(p);
         }
 
         void SystemPage(VisualElement p)

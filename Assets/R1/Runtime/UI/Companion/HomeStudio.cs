@@ -39,17 +39,21 @@ namespace Apex.R1
             bool confirming = state.Scene == "stop";
             Text(parent, 181, 80, 223, 74, confirming ? "Stop engine?" : "Home", confirming ? 45 : 58,
                 Ink, true, TextAnchor.MiddleLeft, true);
-            var tabs = Panel(parent, 1268, 87, 604, 61, C("#101719"), 10);
-            Border(tabs, Line);
+            var tabs = Box(parent, 1230, 83, 646, 69);
+            Panel(tabs, 9, 65, 627, 1, Line);
             for (int i = 0; i < HomePageTitles.Length; i++)
             {
                 int index = i;
                 bool current = index == homePageIndex;
-                var tab = Touch(tabs, 4 + 199 * index, 4, 198, 53, "Home page " + HomePageTitles[index],
-                    () => SelectHomePage(index, Math.Sign(index - homePageIndex) * 88),
-                    current ? Control.Selected : Control.Ghost, !confirming, 7);
-                Text(tab, 0, 0, 198, 52, HomePageTitles[index], 25, current ? Ink : Muted,
-                    current, TextAnchor.MiddleCenter);
+                var tab = Touch(tabs, 3 + 213 * index, 1, 210, 63, "Home page " + HomePageTitles[index],
+                    () => SelectHomePage(index, Math.Sign(index - homePageIndex) * HomeWidth),
+                    Control.Overlay, !confirming, 8);
+                Text(tab, 0, 0, 207, 61, HomePageTitles[index], 25, current ? Ink : Muted, current, TextAnchor.MiddleCenter);
+                if (current)
+                {
+                    var line = Panel(tabs, 60 + 213 * i, 63, 95, 3, Accent, 2);
+                    animation.Add(_ => line.style.backgroundColor = Accent);
+                }
             }
 
             tabs.RegisterCallback<KeyDownEvent>(e =>
@@ -59,7 +63,7 @@ namespace Apex.R1
                 int next = Mathf.Clamp(homePageIndex + direction, 0, HomePageTitles.Length - 1);
                 if (next != homePageIndex)
                 {
-                    SelectHomePage(next, direction * 88);
+                    SelectHomePage(next, direction * HomeWidth);
                     Root.schedule.Execute(() => Root.Q<Button>("Home page " + HomePageTitles[next])?.Focus());
                 }
                 e.StopPropagation();
@@ -68,24 +72,8 @@ namespace Apex.R1
             DrawHomeDeck(parent, F("alerts") ? 366 : 420, confirming);
         }
 
-        void HomePower(VisualElement parent, bool confirming)
-        {
-            // Keep ignition on the driver-facing side as the passenger changes Home pages.
-            const float x = 412, y = 85, w = 322, h = 66;
-            if (confirming)
-            {
-                Key(parent, 753, y, 258, h, "Keep engine running", "Keep running", null, Control.Soft);
-                Key(parent, x, y, w, h, "Stop engine", "Confirm stop", "power", Control.Primary);
-                return;
-            }
-            bool running = F("engine"), parked = F("park");
-            bool available = !state.Starting && F("core") && parked && (running || !F("redFault"));
-            string label = state.Starting ? "Starting…" : !F("core") ? "Data unavailable" :
-                running ? (parked ? "Stop engine" : "Park to stop") : F("redFault") ? "Start inhibited" : "Start engine";
-            var ignition = Key(parent, x, y, w, h, "Engine control", label, "power",
-                available && !running ? Control.Primary : Control.Soft, null, available);
-            if (!available) ignition.style.opacity = .68f;
-        }
+        void HomePower(VisualElement parent, bool confirming) =>
+            IgnitionSwitch(parent, confirming, 412, 83, 322, 74);
 
         void SelectHomePage(int index, float offset)
         {
@@ -104,54 +92,67 @@ namespace Apex.R1
             float topHeight = Mathf.Round(h * .55f);
             float lowerY = topHeight + HomeColumnGap;
             float lowerHeight = h - lowerY;
-            bool route = F("guide") || F("gpsLost") || F("arrived");
+            bool arrived = F("arrived");
 
-            switch (index)
+            if (index == 2)
             {
-                case 0:
-                    if (F("redFault") || !F("core"))
-                    {
-                        HomeAttentionCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeWeatherCard(body, sideX, 0, sideWidth, topHeight);
-                        HomeCompactAudio(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    else if (route)
-                    {
-                        HomeMapCard(body, 0, 0, HomeLeadWidth, h, false);
-                        HomeCompactAudio(body, sideX, 0, sideWidth, topHeight);
-                        HomeComfortCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    else if (F("trackMode") && V("session") is "Armed" or "Timing" or "Finished")
-                    {
-                        HomeTrackCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeWeatherCard(body, sideX, 0, sideWidth, topHeight);
-                        HomeVehicleReadings(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    else if (F("playing") && F("engine"))
-                    {
-                        HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeMapCard(body, sideX, 0, sideWidth, topHeight, true);
-                        HomeWeatherCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    else
-                    {
-                        HomeDepartureCard(body, 0, 0, HomeLeadWidth, h);
-                        HomeMapCard(body, sideX, 0, sideWidth, topHeight, true);
-                        HomeCompactAudio(body, sideX, lowerY, sideWidth, lowerHeight);
-                    }
-                    break;
-                case 1:
-                    HomeMapCard(body, 0, 0, HomeLeadWidth, h, false);
-                    HomeWeatherCard(body, sideX, 0, sideWidth, topHeight);
-                    HomeVehicleReadings(body, sideX, lowerY, sideWidth, lowerHeight);
-                    break;
-                case 2:
-                    HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
-                    HomeComfortCard(body, sideX, 0, sideWidth, topHeight);
-                    if (route) HomeRouteGlance(body, sideX, lowerY, sideWidth, lowerHeight);
-                    else if (F("callActive")) HomeWeatherCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    else HomePhoneCard(body, sideX, lowerY, sideWidth, lowerHeight);
-                    break;
+                HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
+                HomeComfortCard(body, sideX, 0, sideWidth, topHeight);
+                if (F("callActive")) HomeLightingCard(body, sideX, lowerY, sideWidth, lowerHeight);
+                else
+                {
+                    float quickWidth = (sideWidth - HomeColumnGap) / 2;
+                    HomeLightingCard(body, sideX, lowerY, quickWidth, lowerHeight);
+                    HomePhoneCard(body, sideX + quickWidth + HomeColumnGap, lowerY, quickWidth, lowerHeight);
+                }
+            }
+            else if (index == 1)
+            {
+                const float mapWidth = 1084, infoX = mapWidth + HomeColumnGap;
+                const float infoWidth = HomeWidth - infoX;
+                HomeMapCard(body, 0, 0, mapWidth, h, false, true);
+                if (state.ShowJourneyConditions)
+                {
+                    HomeRouteDetails(body, infoX, 0, infoWidth, topHeight);
+                    HomeWeatherCard(body, infoX, lowerY, infoWidth, lowerHeight);
+                }
+                else HomeRouteDetails(body, infoX, 0, infoWidth, h);
+            }
+            else if (F("redFault") || !F("core"))
+            {
+                HomeAttentionCard(body, 0, 0, HomeLeadWidth, h);
+                HomeMapCard(body, sideX, 0, sideWidth, h, false);
+            }
+            else if (F("callActive"))
+            {
+                if (arrived && state.VerifiedPark) HomeTripCard(body, 0, 0, HomeLeadWidth, h, true);
+                else if (F("guide") || arrived) HomeMapCard(body, 0, 0, HomeLeadWidth, h, false);
+                else if (F("engine") && !state.VerifiedPark) HomeTripCard(body, 0, 0, HomeLeadWidth, h, false);
+                else HomeDepartureCard(body, 0, 0, HomeLeadWidth, h);
+                HomeCallCard(body, sideX, 0, sideWidth, h);
+            }
+            else if (arrived && state.VerifiedPark)
+            {
+                HomeTripCard(body, 0, 0, HomeLeadWidth, h, true);
+                HomeRouteDetails(body, sideX, 0, sideWidth, h);
+            }
+            else if (F("guide") || arrived)
+            {
+                HomeActiveGuidance(body, HomeWidth, h);
+            }
+            else if (F("trackMode") && V("session") is "Armed" or "Timing" or "Finished")
+            {
+                HomeTrackCard(body, 0, 0, HomeLeadWidth, h);
+                HomeVehicleReadings(body, sideX, 0, sideWidth, state.ShowJourneyConditions ? topHeight : h);
+                if (state.ShowJourneyConditions) HomeWeatherCard(body, sideX, lowerY, sideWidth, lowerHeight);
+            }
+            else
+            {
+                const float vehicleWidth = 1066, nextX = vehicleWidth + HomeColumnGap;
+                if (F("engine") && (!state.VerifiedPark || state.TripMetres > 0))
+                    HomeTripCard(body, 0, 0, vehicleWidth, h, false);
+                else HomeDepartureCard(body, 0, 0, vehicleWidth, h);
+                HomeMapCard(body, nextX, 0, HomeWidth - nextX, h, false);
             }
             return body;
         }
@@ -322,13 +323,15 @@ namespace Apex.R1
                     homeWheelLatched = true;
                     int direction = homeWheelDistance > 0 ? 1 : -1;
                     int next = Mathf.Clamp(current + direction, 0, HomePageTitles.Length - 1);
-                    if (next != current) SelectHomePage(next, direction * 88);
+                    if (next != current) SelectHomePage(next, direction * HomeWidth);
                 }
                 e.StopPropagation();
             });
 
             if (offset != 0)
             {
+                float travel = offset, elapsed = 0;
+                float duration = Mathf.Lerp(.18f, .32f, Mathf.Abs(travel) / HomeWidth);
                 animation.Add(dt =>
                 {
                     if (dragging) return;
@@ -337,7 +340,9 @@ namespace Apex.R1
                         if (outgoing != null && captured < 0) RequestLayout();
                         return;
                     }
-                    offset = Mathf.Abs(offset) < 1 ? 0 : Mathf.Lerp(offset, 0, 1 - Mathf.Exp(-dt * 22));
+                    elapsed += dt;
+                    float remaining = 1 - Mathf.Clamp01(elapsed / duration);
+                    offset = travel * remaining * remaining * remaining;
                     active.style.left = offset;
                     if (outgoing != null)
                     {

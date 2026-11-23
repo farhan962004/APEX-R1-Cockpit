@@ -26,15 +26,25 @@ namespace Apex.R1
         public double? SpeedTarget { get; private set; }
         bool approaching;
         GroundsStop lastCompletedStop;
-        public bool CanPark => Flag("core") && !Flag("park") && Number("speed") == 0 && !Flag("moving");
+        public bool CanPark => Flag("core") && !Flag("park") && Get("speed") == "0" && !Flag("moving");
+        internal bool OnMappedRoadNetwork => positionCircuit == null || positionCircuit.RoadDestination != null;
         public bool SelectDestination(GroundsStop stop)
         {
-            if (!Flag("park") || Flag("guide") || stop == null || Array.IndexOf(GroundsStop.Places, stop) < 0) return false;
+            if (!VerifiedPark || Flag("guide") || stop == null || Array.IndexOf(GroundsStop.Places, stop) < 0) return false;
             Destination = stop; RouteMetres = 0; Flag("arrived", false); Refresh(); return true;
         }
         public string RouteDistance(double metres) => Get("distanceUnit") == "Miles"
             ? (metres / 1609.344).ToString("0.0", Invariant) + " mi"
             : (metres / 1000).ToString("0.0", Invariant) + " km";
+
+        public string NavigationDistance(double metres)
+        {
+            bool imperial = Get("distanceUnit") == "Miles";
+            if (metres >= (imperial ? 160.9344 : 1000)) return RouteDistance(metres);
+            double value = imperial ? metres / .3048 : metres;
+            double rounded = 10 * Math.Round(Math.Max(0,value) / 10, MidpointRounding.AwayFromZero);
+            return rounded.ToString("0",Invariant) + (imperial ? " ft" : " m");
+        }
 
         // The operator can change vehicle signals without navigating the companion away from its current app.
         bool ApplySignal(string source, string command)
@@ -42,7 +52,8 @@ namespace Apex.R1
             var page = Scene;
             Scene = source;
             ApplyInteraction(command);
-            Scene = command=="Park vehicle" && page=="reverse" ? "home" : page;
+            Scene = page;
+            if (page == "reverse" && command == "Park vehicle" && VerifiedPark) ReturnFromReverse();
             if (command == "Restore GPS" && page == "gps") Scene = Flag("guide") ? "follow" : "nav";
             Refresh();
             return true;
@@ -53,15 +64,17 @@ namespace Apex.R1
             switch (command)
             {
                 case "Start":
-                    if (Starting || Flag("engine") || !Flag("park") || !Flag("core") || Flag("redFault")) return false;
+                    if (Starting || Flag("engine") || !VerifiedPark || Flag("redFault")) return false;
                     return ApplySignal("home", "Engine control");
                 case "Drive":
-                    if (!Flag("park") || !Flag("engine") || Starting || !Flag("core") || Flag("redFault")) return false;
-                    if (Flag("lampTest")) ApplySignal("lampTest", "Release lamps");
+                    if (!VerifiedPark || !Flag("engine") || Starting || Flag("redFault")) return false;
                     BeginDrive(false); return true;
                 case "Reverse":
-                    if(!Flag("park") || !Flag("engine") || !Flag("core") || Flag("redFault") || Starting)return false;
-                    Scene="vehicleBench";ApplyInteraction("R");return Scene=="reverse";
+                    if(!VerifiedPark || !Flag("engine") || Flag("redFault") || Starting)return false;
+                    string task = Scene;
+                    Scene="vehicleBench"; ApplyInteraction("R");
+                    if (ParkingActive) RememberReverseTask(task);
+                    return ParkingActive;
                 case "Park":
                     if (!CanPark) return false;
                     return ApplySignal("roadBench", "Park vehicle");
@@ -72,14 +85,18 @@ namespace Apex.R1
                     if (!LiveDrive || Flag("redFault") || Flag("pause")) return false;
                     double current = SpeedTarget ?? roadSpeed;
                     SpeedTarget = command == "Hold" ? (SpeedTarget.HasValue ? (double?)null : roadSpeed)
-                        : Math.Clamp(current + (command == "Faster" ? 10 : -10), 0, GearLimitKph[8]);
+                        : Math.Clamp(current + (command == "Faster" ? 10 : -10), 0, V8Longitudinal.TopSpeedKph);
                     approaching = false; return true;
                 case "Timing pulse": return EmitTimingPulse();
+                case "Toggle driver door":
+                    if (!VerifiedPark && !Flag("door")) return false;
+                    return ApplySignal("lighting", command);
                 case "Approach":
-                    if (!LiveDrive || !Flag("guide") || !Flag("nav") || Flag("redFault") || Flag("pause")) return false;
+                    if (!LiveDrive || !Flag("guide") || !PositionAvailable || Flag("redFault") || Flag("pause")) return false;
+                    if (approaching) return true;
                     // Shorten the route for a rehearsal only. Vehicle speed and gear remain continuous.
                     double distanceToBrake = Math.Max(65, roadSpeed * roadSpeed / (2 * 2.2 * 12.96) + 15);
-                    RouteMetres = Math.Max(RouteMetres, Destination.Metres - distanceToBrake);
+                    StageRouteAt(Destination.Metres - distanceToBrake);
                     approaching = true; SpeedTarget = Math.Clamp(roadSpeed, 28, 65); Refresh(); return true;
                 case "Oil temp 132°C": case "Oil pressure low": case "Restore oil signals":
                 case "GPS unavailable": case "Restore GPS": case "Oil sensor lost":
@@ -87,7 +104,7 @@ namespace Apex.R1
                     if (command == "Oil pressure low") { SpeedTarget = null; approaching = false; }
                     return ApplySignal("faults", command);
                 case "Command test": case "Release lamps":
-                    if (!Flag("park") || !Flag("core")) return false;
+                    if (!VerifiedPark) return false;
                     return ApplySignal("lampTest", command);
                 case "Left": case "Right": case "Off": case "Hazards": case "High beam": case "Seat belt":
                     return ApplySignal("lighting", command);
@@ -96,10 +113,26 @@ namespace Apex.R1
             }
         }
 
+        // These are simulated vehicle movements. Stage only the untravelled part and keep the trip and odometer together.
+        void StageRouteAt(double targetMetres)
+        {
+            if (!PositionAvailable) return;
+            double target = Math.Min(targetMetres, Destination.Metres);
+            if (target <= RouteMetres) return;
+            trip.StagedDistance += target - RouteMetres;
+            AddTripDistance(target - RouteMetres);
+            RouteMetres = target;
+            LocateOnRoadRoute();
+            SamplePosition();
+        }
+
         void FinishRoute()
         {
             lastCompletedStop = Destination;
-            RouteMetres = Destination.Metres;
+            trip.LastArrival = Destination;
+            StageRouteAt(Destination.Metres);
+            LocateOnRoadRoute();
+            MapMetres = RouteMetres;
             approaching = false;
             if (SpeedTarget.HasValue) SpeedTarget = null;
             Flag("guide", false); Flag("arrived", true); Flag("hasTrip", true);

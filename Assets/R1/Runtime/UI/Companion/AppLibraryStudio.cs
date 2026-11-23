@@ -52,41 +52,48 @@ namespace Apex.R1
 
         void Apps(VisualElement p)
         {
-            Text(p,199,81,720,74,"App library",57,Ink,true);
-            Key(p,1570,88,289,62,"Simulation","Simulation","demo",Control.Soft,()=>SetSimOpen(true));
-            void Feature(int index,string id,string title,string sub,string art,Action<VisualElement> preview){
-                const float w=400,h=168;
-                var card=SurfaceCard(p,194+index*422,165,w,h,true);
-                var previewArea=Box(card,190,9,183,100);previewArea.style.overflow=Overflow.Hidden;
-                preview(previewArea);
-                Glyph(card,21,18,36,art,index==3?Track:Aqua);
-                Text(card,19,66,246,50,title,33,Ink,true);
-                Panel(card,20,118,354,1,Line);Text(card,20,124,301,34,sub,21,Muted);
-                Glyph(card,351,136,17,"chevron",Quiet);
-                Touch(card,0,0,w-1,h-1,id,()=>dispatch(id),Control.Overlay);
-            }
-            Feature(0,"Navigation","Navigation",F("guide")?V("dRoute")+" remaining":"Test grounds","map",
-                host=>GroundMap(host,0,0,183,100,F("guide"),false,false,true));
-            Feature(1,"Media","Audio",V("song"),"audio",host=>{
-                AlbumCover(host,78,3,92,V("song"),V("source")=="FM radio");
-            });
-            Feature(2,"Climate","Climate",V("tempDisplay")+"    ·    "+V("automatic"),"fan",
-                host=>Picture(host,0,0,181,99,"Studio/cabin",Color.white));
-            Feature(3,"Track","Track",V("session")=="Idle"?"Lap timing":V("session"),"track",
-                host=>CircuitTrace(host,0,0,183,99,false));
+            Text(p, 184, 80, 675, 73, "Apps", 58, Ink, true, TextAnchor.MiddleLeft, true);
+            var library = Box(p, 177, 158, 1710, 385);
+            library.name = "App launcher";
+            Panel(library, 11, 190, 1679, 1, C("#2b383b"));
 
-            Kicker(p,200,351,1060,"VEHICLE & SERVICES");
-            void Service(int index,string id,string title,string glyph,Action action=null){
-                const float w=225;
-                var tile=SurfaceCard(p,194+index*241,400,w,117);
-                Glyph(tile,17,13,36,glyph,Muted);
-                Text(tile,17,59,w-31,43,title,24,Ink,true);
-                Touch(tile,0,0,w-2,114,id,action??(()=>dispatch(id)),Control.Overlay);
+            void App(int column, int row, string action, string title, string glyph, Color color)
+            {
+                const float step = 284, width = 256, height = 174, plate = 96;
+                var target = Touch(library, 12 + column * step, row * 192 + 1, width, height, action,
+                    () => dispatch(action == "Weather app" ? "Outside conditions" : action), Control.Overlay, true, 18);
+                target.tooltip = title;
+                float x = (width - plate) / 2;
+                var socket = Panel(target, x, 13, plate, plate, Color.Lerp(Base, color, .21f), 21);
+                socket.style.overflow = Overflow.Hidden;
+                Border(socket, A(color, .55f));
+                Drawing(socket, 0, 0, plate, plate, pen => {
+                    Shape(pen, A(color, .10f), P(0, 0), P(95, 0), P(95, 23), P(0, 74));
+                    Stroke(pen, A(color, .5f), 1.3f, P(16, 2), P(80, 2));
+                    Stroke(pen, A(Color.black, .37f), 2, P(18, 93), P(78, 93));
+                });
+                if (action == "Cabin lighting") AmbientMark(socket, 21, 21, 54, color);
+                else Glyph(socket, 23, 23, 50, glyph, color);
+                if (action == "Warnings" && F("alerts"))
+                {
+                    var alert = Panel(target, x + 78, 8, 23, 23, F("redFault") ? Danger : Amber, 12);
+                    Border(alert, Base, 3);
+                }
+                Text(target, 2, 119, width - 4, 47, title, 28, Ink, true, TextAnchor.MiddleCenter);
             }
-            Service(0,"Phone","Phone","phone");Service(1,"Vehicle","Vehicle","vehicle");
-            Service(2,"Driver view","Driver display","driver");Service(3,"Trip summary","Trip","trip");
-            Service(4,"Weather app","Weather",IsRain?"rain":"light",()=>dispatch("Outside conditions"));
-            Service(5,"Assistance","Roadside","help");Service(6,"Settings","Settings","settings");
+
+            App(0, 0, "Navigation", "Navigation", "nav", C("#8fd7ec"));
+            App(1, 0, "Media", "Audio", "audio", C("#c7c0f2"));
+            App(2, 0, "Phone", "Phone", "phone", C("#a4d8b5"));
+            App(3, 0, "Climate", "Climate", "fan", C("#92d7d4"));
+            App(4, 0, "Weather app", "Weather", "light", C("#edcf88"));
+            App(5, 0, "Track", "Track", "flag", Track);
+            App(0, 1, "Vehicle", "Vehicle", "vehicle", C("#d0dbb8"));
+            App(1, 1, "Driver view", "Instruments", "driver", C("#bbcbd6"));
+            App(2, 1, "Trip summary", "Trip", "trip", C("#a5cbce"));
+            App(3, 1, "Warnings", "Warnings", "hazard", C("#e9c78a"));
+            App(4, 1, "Assistance", "Roadside", "help", C("#c5bed4"));
+            App(5, 1, "Cabin lighting", "Lighting", "light", C("#f2b3a4"));
         }
     }
 }

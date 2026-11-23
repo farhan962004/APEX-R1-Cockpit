@@ -15,48 +15,47 @@ namespace Apex.R1
             {"volume","volume"},{"profile","user"},{"clock","timer"},{"sun","light"},{"lock","lock"},{"lap","timer"},
             {"help","help"},{"phone","phone"}
         };
-        internal bool ThrottleTouch {get;private set;}
-        internal bool BrakeTouch {get;private set;}
-        internal void ReleasePedals(){ThrottleTouch=BrakeTouch=false;state.SetPedals(false,false);}
-
         void DriveBench(VisualElement p)
         {
             Text(p,211,85,1170,78,"Driving simulator",55,Ink,true);
+            Key(p,741,state.LiveDrive ? 466 : 403,357,state.LiveDrive ? 66 : 85,"Simulated engine sound",
+                "Engine sound · "+(state.DriveSoundEnabled ? "On" : "Off"),"audio",Control.Soft);
             if(!state.LiveDrive){
                 Kicker(p,226,173,950,"VEHICLE INPUTS");Text(p,219,209,1003,74,"Live V8 and eight-speed gearbox",49,Ink,true,TextAnchor.MiddleLeft,true);
                 Text(p,226,298,1050,58,"Start in Park. Hold the accelerator, then shift at the redline.",26,Muted);
-                Key(p,226,403,500,85,"Start driving simulator","Start driving simulator","power",Control.Primary,null,F("park")&&F("core")&&!F("redFault"));
+                Key(p,226,403,500,85,"Start driving simulator","Start driving simulator","power",Control.Primary,null,state.VerifiedPark&&!state.Starting&&!F("redFault"));
                 Panel(p,1203,175,1,358,Line);Kicker(p,1259,166,561,"FIXED INPUTS");
                 int i=0;foreach(var gear in new[]{"P","R","N","D"})Key(p,1258+i++*126,217,106,70,gear,gear,null,V("gear")==gear?Control.Selected:Control.Soft);
                 Key(p,1259,315,251,65,"Speed −","Speed −",null);Key(p,1532,315,251,65,"Speed +","Speed +",null);
                 Key(p,1259,405,248,65,"Park vehicle","Park vehicle",null);Key(p,1532,405,251,65,"Fuel sample","Fuel sample","fuel");
                 return;
             }
-            Kicker(p,225,174,700,"PEDAL INPUT");Text(p,224,216,1007,56,"Hold a pedal or use W / S on the keyboard.",29,Muted);
+            Kicker(p,225,174,700,"PEDAL INPUT");Text(p,224,216,1007,56,"Hold for full pressure. Drag down to ease off.",29,Muted);
             Pedal(p,228,317,342,110,"Brake pedal","Brake",false);Pedal(p,588,317,400,110,"Accelerator pedal","Accelerator",true);
             Key(p,230,466,382,66,"Stop driving simulator","End simulation","power",Control.Ghost);
             Panel(p,1134,176,1,355,Line);
             Kicker(p,1194,169,620,"GEARBOX");Live(p,1190,211,562,67,()=>V("transmission")+"   ·   Gear "+V("gear"),39,Ink,true,TextAnchor.MiddleLeft,true);
-            Key(p,1193,315,266,80,"Shift down","Shift −  /  Q",null,Control.Soft,null,V("transmission")=="Manual");
-            Key(p,1482,315,266,80,"Shift up","Shift +  /  E",null,Control.Soft,null,V("transmission")=="Manual");
+            var down=Key(p,1193,315,266,80,"Shift down","Shift −  /  Q",null,Control.Soft);
+            var up=Key(p,1482,315,266,80,"Shift up","Shift +  /  E",null,Control.Soft);
+            readings.Add(()=>{
+                Available(down,state.CanShiftDown);
+                Available(up,state.CanShiftUp);
+                down.tooltip=state.DownshiftHint;
+                up.tooltip=state.UpshiftHint;
+            });
+            Live(p,1194,397,615,33,()=>V("transmission")!="Manual" ? "" :
+                !state.CanShiftUp ? state.UpshiftHint : !state.CanShiftDown ? state.DownshiftHint : "",21,Muted);
             Key(p,1194,436,347,72,"Change gearbox","Change gearbox","settings",Control.Ghost);
             Key(p,1542,436,279,72,"Fuel sample","Fuel sample","fuel",Control.Ghost);
         }
         void Pedal(VisualElement p,float x,float y,float w,float h,string id,string title,bool throttle)
         {
             var b=Touch(p,x,y,w,h,id,()=>{},throttle?Control.Selected:Control.Soft);
-            var lamp=Panel(b,25,23,9,h-46,throttle?Road:Muted,3);Text(b,69,0,w-82,h,title,33,Ink,true);
-            bool keyHeld=false;
-            void Hold(bool down){
-                if(throttle)ThrottleTouch=down;else BrakeTouch=down;
-                state.SetPedals(ThrottleTouch,BrakeTouch);lamp.style.backgroundColor=down?(throttle?Accent:Danger):Muted;
-            }
-            b.RegisterCallback<PointerDownEvent>(e=>{if(e.button==0)Hold(true);},TrickleDown.TrickleDown);
-            b.RegisterCallback<PointerUpEvent>(_=>Hold(false),TrickleDown.TrickleDown);
-            b.RegisterCallback<PointerCancelEvent>(_=>Hold(false));b.RegisterCallback<PointerCaptureOutEvent>(_=>Hold(false));
-            b.RegisterCallback<DetachFromPanelEvent>(_=>Hold(false));
-            b.RegisterCallback<KeyDownEvent>(e=>{if(e.keyCode==KeyCode.Space||e.keyCode==KeyCode.Return){keyHeld=true;Hold(true);}});
-            b.RegisterCallback<KeyUpEvent>(_=>{keyHeld=false;Hold(false);});b.RegisterCallback<FocusOutEvent>(_=>{if(keyHeld){keyHeld=false;Hold(false);}});
+            Text(b,28,6,w-54,h-27,title,33,Ink,true);
+            var rail=Panel(b,28,h-24,w-56,5,Line,2);
+            var meter=Panel(rail,0,0,0,5,throttle ? Road : Danger,2);
+            readings.Add(()=>meter.style.width=(w-56)*(float)(throttle ? state.AppliedThrottle : state.AppliedBrake));
+            WirePedal(b,throttle);
         }
         // Imported controls arrive as a face, optional icon, label and invisible hit region.
         // Group the parts into one button so keyboard focus and press feedback move together.

@@ -21,7 +21,12 @@ public static class R1Build
     [MenuItem("APEX R1/Verify simulation")]
     public static void Verify()
     {
-        var model=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
+        var layout=JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text);
+        Apex.R1.Editor.InstallationDimensions.VerifyGeometry();
+        Debug.Log(DriveDynamicsProof.Verify(layout));
+        Debug.Log(TrackPerformanceProof.Verify(layout));
+        Debug.Log(TripReadingsProof.Verify(layout));
+        var model=new CockpitState(layout);
         void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);}
         void Tap(params string[] keys){foreach(var key in keys)model.Press(key);}
         model.Ready();Tap("Engine control");Check(model.Starting&&!model.Flag("engine"),"Cranking before idle");model.Advance(.7);Tap("Plan route","Start route");Check(model.Flag("engine")&&model.Flag("guide")&&model.Flag("driverNav"),"Ignition and automatic driver handoff");
@@ -84,6 +89,16 @@ public static class R1Build
         Directory.CreateDirectory(notices);
         foreach(string source in Directory.GetFiles("Licences", "*.txt"))
             File.Copy(source, Path.Combine(notices,Path.GetFileName(source)),true);
+        File.WriteAllLines("Builds/Windows/Open in-car preview.cmd", new[]
+        {
+            "@echo off",
+            "start \"\" \"%~dp0APEX R1.exe\" -r1-window -r1-interior -screen-fullscreen 0 -screen-width 1280 -screen-height 720"
+        });
+        File.WriteAllLines("Builds/Windows/Open side-by-side preview.cmd", new[]
+        {
+            "@echo off",
+            "start \"\" \"%~dp0APEX R1.exe\" -r1-window -r1-side-by-side -screen-fullscreen 0"
+        });
         Debug.Log("APEX R1 WINDOWS BUILD VERIFIED");
     }
 }

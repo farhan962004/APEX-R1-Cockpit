@@ -23,7 +23,7 @@ namespace Apex.R1
         string previous="", detail="";
         int lastStructure=-1;
         bool rebuild=true;
-        float entering=1,modeBlend;
+        float modeBlend;
         VisualElement page;
         bool Reduced=>V("motion")=="Reduced";
         Color Accent=>Color.Lerp(Road,Track,modeBlend);
@@ -89,7 +89,7 @@ namespace Apex.R1
             b.style.marginTop=0;b.style.marginLeft=0;b.style.marginRight=0;b.style.marginBottom=0;b.style.paddingLeft=0;b.style.paddingRight=0;b.style.paddingTop=0;b.style.paddingBottom=0;
             b.style.backgroundImage=new StyleBackground(StyleKeyword.None);b.style.unityBackgroundImageTintColor=Color.white;Corners(b,radius);
             bool pressed=false,focus=false,hover=false;
-            float compression=0;
+            float compression=0,submitFeedback=0;
             Color face=Color.clear,rim=Color.clear;float rimWidth=1;
             bool cut=kind==Control.Primary;
             VisualElement cutFace=null;
@@ -120,12 +120,16 @@ namespace Apex.R1
             b.RegisterCallback<PointerUpEvent>(_=>{pressed=false;Paint();},TrickleDown.TrickleDown);
             b.RegisterCallback<PointerCancelEvent>(_=>{pressed=false;Paint();});b.RegisterCallback<PointerCaptureOutEvent>(_=>{pressed=false;Paint();});
             b.RegisterCallback<FocusInEvent>(_=>{focus=true;Paint();});b.RegisterCallback<FocusOutEvent>(_=>{focus=false;Paint();});
+            b.RegisterCallback<NavigationSubmitEvent>(_ => submitFeedback = .09f, TrickleDown.TrickleDown);
             if(kind!=Control.Overlay)animation.Add(dt=>{
-                float target=pressed&&!Reduced?1:0;
+                submitFeedback=Mathf.Max(0,submitFeedback-dt);
+                float target=!Reduced && (pressed || submitFeedback>0) ? 1 : 0;
                 if(compression==target)return;
-                compression=Mathf.MoveTowards(compression,target,dt/(pressed?.065f:.11f));
-                float scale=1-.035f*compression;
-                b.style.scale=new Scale(new Vector3(scale,scale,1));
+                compression=Mathf.Lerp(compression,target,1-Mathf.Exp(-dt*(target>0?36:23)));
+                if(Reduced || Mathf.Abs(compression-target)<.007f)compression=target;
+                float travel=Mathf.Min(2,Mathf.Min(w,h)*.024f)*compression;
+                b.style.scale=new Scale(new Vector3(1-2*travel/w,1-travel/h,1));
+                b.style.translate=new Translate(0,travel*.6f);
             });
             b.clicked+=()=>{if(enabled)action();};b.SetEnabled(enabled);if(!enabled)b.style.opacity=.4f;
             Paint();p.Add(b);
@@ -141,40 +145,63 @@ namespace Apex.R1
         }
         Button Round(VisualElement p,float x,float y,float size,string id,string glyph,Action action=null,bool enabled=true)
         {
-            var b=Touch(p,x,y,size,size,id,action??(()=>dispatch(id)),Control.Soft,enabled,10);
+            bool fixedDock = id.StartsWith("Dock ·",StringComparison.Ordinal);
+            float w = fixedDock ? Mathf.Max(76,size) : size;
+            float h = fixedDock ? Mathf.Max(80,size) : size;
+            var b=Touch(p,x-(w-size)/2,y-(h-size)/2,w,h,id,action??(()=>dispatch(id)),Control.Soft,enabled,10);
             b.tooltip=id.Replace("Dock · ","");
-            Glyph(b,(size-31)/2,(size-31)/2,31,glyph,Ink);return b;
+            Glyph(b,(w-31)/2,(h-31)/2,31,glyph,Ink);return b;
         }
         internal void RequestLayout(){rebuild=true;}
-        void OpenDetail(string name){detail=name;RequestLayout();}
+        void OpenDetail(string name)
+        {
+            if (name != detail) SetPageDirection(string.IsNullOrEmpty(name) ? -1 : 1, true);
+            detail=name;
+            RequestLayout();
+        }
         internal void Refresh()
         {
             string id=Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene;
             int structure=Instrument?0:(F("alerts")?1:0)|(F("redFault")?2:0)|(F("passenger")?4:0)|(F("trackMode")?8:0)|
-                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|(id=="home"&&F("playing")?256:0)|(F("park")?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0);
+                (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|
+                (state.VerifiedPark?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0)|
+                (state.WeatherFresh?8192:0)|(state.SurfaceReportFresh?16384:0);
             if(previous!=id||rebuild||lastStructure!=structure)
             {
                 bool changed=previous!=id;
                 string focused=(Root.panel?.focusController?.focusedElement as Button)?.name;
                 bool wasFocused=focused!=null&&Root.Q<Button>(focused)!=null;
-                if(changed)detail="";
+                if(changed)
+                {
+                    if (previous=="reverse") ResetParkingView();
+                    detail="";
+                }
+                BeginPageChange(id, changed, lastStructure != structure);
                 previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();contentRoot.Clear();
+                if (departingSurface != null) contentRoot.Add(departingSurface);
                 page=Box(contentRoot,0,0,1920,720);
                 if(id=="boot"||id=="startup")Boot(page);
                 else if(Instrument)DrawInstruments(page);
                 else{MaterialBackdrop(page);DrawCabin(page,id);Shell(contentRoot,id);}
-                if(changed&&!Instrument)entering=Reduced||In(id,"home","stop","navActive","follow","endRoute","arrived","gps")?1:0;
+                if (!Instrument) PaintPageChange(0);
                 if(wasFocused&&!changed)Root.Q<Button>(focused)?.Focus();
             }
             foreach(var read in readings)read();
             if(!Instrument){ApplyDisplayBrightness();SyncStrip();}
+            SyncDisplayFit();
         }
         internal void Animate(float dt)
         {
+            if (!Instrument)
+            {
+                AdvanceClimateFeedback(dt);
+                AdvanceAudioFeedback(dt);
+            }
             if(rebuild||previous!=(Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene))Refresh();
             float target=F("trackMode")?1:0;
             modeBlend=Reduced?target:Mathf.MoveTowards(modeBlend,target,dt/.32f);
-            if(!Instrument&&entering<1&&page!=null){entering=Reduced?1:Mathf.Min(1,entering+dt/.18f);float left=(1-entering)*(1-entering);page.style.translate=new Translate(0,4*left);page.style.opacity=1-.08f*left;}
+            if (!Instrument) PaintPageChange(dt);
+            if (fitLayer != null || state.DisplayFitOpen) SyncDisplayFit();
             foreach(var draw in animation)draw(dt);
         }
         void Boot(VisualElement p)

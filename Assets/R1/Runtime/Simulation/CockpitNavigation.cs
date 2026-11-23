@@ -5,9 +5,29 @@ namespace Apex.R1
     public sealed partial class CockpitState
     {
         readonly List<string> returnPages=new List<string>();
+        internal static bool OpensClimate(string action) => action is "Climate" or "Open climate" or "Dock · Open climate";
         static bool ParkedSetup(string page) => page is "devices" or "discover" or "noDevices" or "pairCode" or "pairFail" or "managePhone" or "forget" or "profile" or "valet" or "valetEnd" or "screen" or "audio" or "tripReport";
         static bool Dialog(string page) => page is "endRoute" or "stop" or "finish" or "newSession" or "reset" or "forget" or "valetEnd";
         static bool Notice(string page) => page is "parkOnly" or "routeBlocked" or "demistInfo" or "trackGate" or "warningRules" or "arrivalGate" or "selectorGate" or "speedGate" or "valetBlock";
+
+        void RememberReverseTask(string page)
+        {
+            // Only resume driver-facing tasks. Pairing, confirmations and operator menus expire.
+            if (IsMusicPage(page) && page.StartsWith("music", System.StringComparison.Ordinal)) page = "media";
+            taskBeforeReverse = page switch {
+                "nav" or "navActive" or "follow" or "arrived" or "gps" or
+                "track" or "trackArmed" or "trackLive" or "results" or
+                "climate" or "cabinLighting" or "weather" or "media" or "collection" or "radio" or "phone" or "call" or
+                "apps" or "settings" or "vehicle" or "alerts" => page,
+                _ => "home"
+            };
+        }
+
+        void ReturnFromReverse()
+        {
+            Scene = CurrentVersionOf(taskBeforeReverse ?? "home");
+            taskBeforeReverse = null;
+        }
 
         string CurrentVersionOf(string previous)
         {
@@ -15,9 +35,11 @@ namespace Apex.R1
                 return Flag("gpsLost")?"gps":Flag("guide")?(Flag("mapFollow")?"follow":"navActive"):Flag("arrived")?"arrived":"nav";
             if(previous is "track" or "trackArmed" or "trackLive" or "results")
                 return Get("session")=="Timing"?"trackLive":Get("session")=="Armed"?"trackArmed":Get("session")=="Finished"?"results":"track";
+            if (Flag("callActive") && (previous == "phone" || IsMusicPage(previous))) return "call";
+            if (ParkedMusicPage(previous) && !CanExploreMusic) return "media";
             if(previous=="call" && !Flag("callActive"))return "phone";
             if(previous=="reverse" && Get("gear")!="R")return "home";
-            if(ParkedSetup(previous) && (!Flag("park") || !Flag("core")))return "settings";
+            if(ParkedSetup(previous) && !VerifiedPark)return "settings";
             if(Flag("valet") && (previous is "devices" or "discover" or "managePhone" or "phone"))return "settings";
             if(previous is "discover" or "pairCode" or "pairFail" or "noDevices")return "devices";
             if(previous=="managePhone" && !Flag("paired"))return "devices";
@@ -28,7 +50,9 @@ namespace Apex.R1
         {
             if(name=="Cockpit back"){ReturnToPreviousPage();return;}
             if(Scene=="reverse" && Get("gear")=="R" &&
+                !name.StartsWith("Park ",System.StringComparison.Ordinal) &&
                 name!="Select Park" && name!="Camera signal" && name!="Dock · Hazard flashers" &&
+                !(!Flag("callActive") && (name=="Dock · Play or pause" || name=="Dock · ›")) &&
                 name!="Dock · Toggle front max defrost" && name!="Dock · −" && name!="Dock · +")return;
             string from=Scene;
             ApplyInteraction(name);
@@ -40,8 +64,10 @@ namespace Apex.R1
                 return;
             }
             if(Scene=="home" || Scene=="startup"){returnPages.Clear();return;}
+            if(from=="reverse" && Get("gear")!="R")return;
             if(returnPages.Count>0 && returnPages[returnPages.Count-1]==Scene) {
-                returnPages.RemoveAt(returnPages.Count-1);return;
+                returnPages.RemoveAt(returnPages.Count-1);
+                if (Scene != "climate" || !OpensClimate(name)) return;
             }
             if(Dialog(from) || Notice(from) || from=="startup")return;
             int repeated=returnPages.LastIndexOf(from);

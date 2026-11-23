@@ -79,7 +79,8 @@ namespace Apex.R1
             Kicker(choices,31,23,830,"SAVED DEVICE");
             ServiceRow(choices,61,950,"Connect / disconnect",connected?"Disconnect phone":"Connect phone",connected?"Connected":"Offline","bluetooth");
             Panel(choices,31,137,887,1,Line);
-            ServiceRow(choices,145,950,"Use for audio","Use for audio",connected?"Bluetooth":"Connect first","audio",connected);
+            bool onCall=F("callActive");
+            ServiceRow(choices,145,950,"Use for audio","Use for audio",onCall?"Available after call":connected?"Bluetooth":"Connect first","audio",connected&&!onCall);
             Panel(choices,31,223,887,1,Line);
             ServiceRow(choices,233,950,"Forget phone","Forget saved phone","Remove…","close");
         }

@@ -40,6 +40,12 @@ namespace Apex.R1
         {
             var button=Find(id);
             using(var ev=NavigationSubmitEvent.GetPooled()){ev.target=button;button.SendEvent(ev);}
+            if (id=="Engine control" && !player.State.Flag("engine") && !player.State.Starting)
+            {
+                // The accessible switch path asks for a second activation. Touch timing is exercised separately.
+                using var confirm=NavigationSubmitEvent.GetPooled();
+                confirm.target=button;button.SendEvent(confirm);
+            }
             player.Cabin.Refresh();player.Instruments.Refresh();
         }
         void PathThrough(params string[] actions){foreach(string action in actions)Tap(action);}
@@ -143,7 +149,17 @@ namespace Apex.R1
             Tap("Cockpit back");
             Check(model.Scene=="home" && player.Cabin.Root.Q<VisualElement>("Home content Cabin")!=null,
                 "One Back returns from the music shortcut to its widget page");
+            Tap("Widget Climate");Check(model.Scene=="climate" && player.Cabin.Root.Q<Button>("Warmer")!=null,"Home cabin tile opens Climate comfort");
+            PathThrough("Air settings","Open apps","Climate");
+            Check(player.Cabin.Root.Q<Button>("Warmer")!=null,"An explicit app visit reopens Comfort after a prior Airflow visit");
+            Tap("Cockpit back");Check(model.Scene=="apps","Back returns to the launcher that opened Climate");
+            PathThrough("Climate","Air settings","Home","Home page Cabin","Widget Climate");
+            Check(player.Cabin.Root.Q<Button>("Warmer")!=null,"An explicit Home visit reopens Comfort");
+            Tap("Cockpit back");Check(model.Scene=="home","Climate returns to the cabin tile");
             Tap("Home page Overview");Tap("Dock · Open media");
+            PathThrough("APEX Sessions","Night Vector","Next");
+            Check(model.Get("song")=="Coastline","Next skips to the next local recording");
+            Tap("Previous");Check(model.Get("song")=="Night Vector","Previous returns to the preceding recording");
             PathThrough("APEX Sessions","Coastline");
             yield return new WaitForEndOfFrame();
             Check(model.Scene=="media"&&model.Get("song")=="Coastline"&&model.Flag("playing"),"Playing selected local recording");
@@ -165,11 +181,18 @@ namespace Apex.R1
             Pointer(scrub,EventType.MouseDown,at);Pointer(scrub,EventType.MouseUp,at);
             yield return new WaitForSecondsRealtime(.16f);
             Check(model.PlaybackPosition>.5f && model.PlaybackPosition<.8f,"Scrubbing moves the actual playhead");
+            PathThrough("FM radio","93.9 FM","Next");
+            Check(model.Get("song")=="98.7 FM","Next tunes the next preset");
+            Tap("Previous");Check(model.Get("song")=="93.9 FM","Previous tunes the preceding preset");
+            PathThrough("FM radio","104.3 FM","Dock · ›");
+            Check(model.Get("song")=="93.9 FM","Dock next wraps through FM presets");
+            Tap("Play or pause");Check(!model.Flag("playing"),"Radio power turns audio off");
+            Tap("Dock · Play or pause");Check(model.Flag("playing"),"Dock power enables the current station");
             PathThrough("FM radio","98.7 FM");yield return new WaitForEndOfFrame();Shot(1,"19 FM tuner");
             PathThrough("APEX Sessions","Afterglow","Home","Engine control");
             while(model.Starting)yield return null;
             yield return new WaitForEndOfFrame();Shot(1,"20 Music on Home");
-            PathThrough("Plan route","Search places","Find R","Find I");
+            PathThrough("Plan route","Search places","Destination query","Find R","Find I");
             yield return new WaitForEndOfFrame();Shot(1,"21 Destination search");
             PathThrough("Place Ridge Overlook","Route back to results","Place Ridge Overlook","Route details");
             yield return new WaitForEndOfFrame();Shot(1,"27 Route itinerary");
@@ -180,7 +203,15 @@ namespace Apex.R1
             Check(model.LiveDrive,"Touch selects Drive");
             Pedal(true,"Sim Throttle");Check(model.ThrottleHeld,"Strip accelerator captures touch");
             for(int i=0;i<22;i++)yield return null;
-            Pedal(false,"Sim Throttle");Check(!model.ThrottleHeld,"Strip accelerator releases");
+            var engineSpeaker=player.transform.Find("Simulated V8")?.GetComponent<AudioSource>();
+            Check(engineSpeaker && engineSpeaker.isPlaying, "The independent engine channel follows the live drive");
+            var throttleButton=Find("Sim Throttle");
+            var lighterTouch=throttleButton.LocalToWorld(throttleButton.layout.size*.5f+new Vector2(0,71));
+            Pointer(throttleButton,EventType.MouseDrag,lighterTouch);
+            model.StepDrive(.15);
+            Check(Math.Abs(model.AppliedThrottle-.4)<.025,"A captured drag feathers the actual accelerator to 40 percent");
+            Pointer(throttleButton,EventType.MouseUp,lighterTouch);
+            Check(!model.ThrottleHeld,"Releasing beyond the strip clears the pedal");
             PathThrough("Sim Gearbox","Sim Shift up");Check(model.Get("transmission")=="Manual"&&model.Get("gear")=="2","Manual gear from strip");
             PathThrough("Sim Gearbox","Sim Faster","Sim Faster","Dock · Open climate");
             Check(model.LiveDrive&&model.SpeedTarget>15&&model.Get("transmission")=="Automatic","Target survives app change");
@@ -217,14 +248,106 @@ namespace Apex.R1
             var img=Read(displayTargets[display]);var bytes=img.EncodeToPNG();Destroy(img);
             Check(bytes.Length>26000,"Empty display capture: "+name);File.WriteAllBytes(System.IO.Path.Combine(directory,name+".png"),bytes);
         }
+        IEnumerator AudioJourney()
+        {
+            var model = player.State;
+            bool Visible(string name) => player.Instruments.Root.Q<VisualElement>(name).style.display.value == DisplayStyle.Flex;
+            PathThrough("Dock · Open media", "Audio sound settings");
+            Check(model.Scene == "audio", "Sound opens the equalizer from the player in Park");
+            PathThrough("Cockpit back", "APEX Sessions", "Coastline");
+            Check(model.Scene == "media" && model.Flag("playing"), "Selecting a recording opens Now Playing");
+            yield return new WaitForEndOfFrame();
+            Shot(1, "Audio menu");
+            ActivateAtCentre("Play next recording");
+            Check(model.Get("song") == "Afterglow", "Up next plays the displayed recording");
+            Tap("Repeat recording");
+            player.SeekLocalRecording(.99f);
+            yield return new WaitForSecondsRealtime(.7f);
+            Check(model.Get("song") == "Afterglow" && model.PlaybackPosition < .5f, "Repeat one loops the real clip");
+            Tap("Repeat recording");
+            player.SeekLocalRecording(.99f);
+            Tap("FM radio");
+            float timeout = Time.realtimeSinceStartup + 4;
+            while (model.Get("song") == "Afterglow" && Time.realtimeSinceStartup < timeout) yield return null;
+            Check(model.Get("song") == SessionRecording.Following("Afterglow").Title && model.Scene == "radio", "Natural completion advances the local programme while browsing FM");
+            PathThrough("98.7 FM", "Home", "Engine control");
+            while (model.Starting) yield return null;
+            Check(Visible("Driver outside weather") && !Visible("Driver now playing"), "Park keeps weather");
+            PathThrough("Simulation strip", "Sim Drive", "Sim Faster", "Sim Faster", "Sim Close");
+            Check(Visible("Driver now playing") && !Visible("Driver outside weather") &&
+                player.Instruments.Root.Q<VisualElement>("Driver now playing").Query<Label>().ToList().Exists(label => label.text == "98.7 FM"),
+                "Drive with FM displays the selected frequency");
+            PathThrough("Dock · Open media", "APEX Sessions", "Coastline");
+            timeout = Time.realtimeSinceStartup + 5;
+            while (!model.Flag("moving") && Time.realtimeSinceStartup < timeout) yield return null;
+            Check(model.Flag("moving"), "Road simulation is moving during playback");
+            yield return new WaitForSecondsRealtime(.8f);
+            yield return new WaitForEndOfFrame();
+            Shot(0, "Driver now playing");
+            Tap("Play or pause");
+            Check(Visible("Driver outside weather") && !Visible("Driver now playing"), "Pausing restores weather");
+            PathThrough("Dock · Play or pause", "Dock · Open climate");
+            Check(Visible("Driver now playing"), "Music remains on the cluster in Climate");
+            PathThrough("Simulation strip", "Sim Signals", "Sim Oil pressure low");
+            Check(Visible("Driver warning") && !Visible("Driver now playing"), "Warning has priority over audio");
+            PathThrough("Sim Signals", "Sim Restore oil signals", "Sim Close");
+            Check(Visible("Driver now playing"), "Clearing the fault restores the playing session");
+        }
+
+        IEnumerator CallPlaybackJourney()
+        {
+            var model=player.State;
+            PathThrough("Settings","System information","Demo controls","Reset simulation","Reset",
+                "Open apps","Phone","Manage devices","Pair new device","R1 demo phone","Codes match");
+            PathThrough("Dock · Open media","APEX Sessions","Coastline","Repeat recording");
+            player.SeekLocalRecording(.25f);
+            yield return new WaitForSecondsRealtime(.2f);
+            PathThrough("APEX Sessions","Open apps","Phone","Call circuit desk");
+            yield return new WaitForSecondsRealtime(.18f);
+            float pausedAt=model.PlaybackSeconds;
+            Check(model.Flag("wasPlaying")&&!model.Flag("playing")&&pausedAt>0,"Call holds the interrupted recording's playhead");
+
+            PathThrough("Open apps","Media");
+            Check(model.Scene=="call","Audio in Apps returns to the active call");
+            Tap("Cockpit back");
+            Check(model.Scene=="apps","Back returns to Apps after opening the call from its Audio tile");
+            Tap("Cockpit back");
+            Check(model.Scene!="collection" && model.Scene!="media","History keeps interrupted audio behind the call");
+            PathThrough("Home","Dock · Open media");
+            Check(model.Scene=="call" && player.Cabin.Root.Q<Button>("Dock · ›")==null,"The audio rail opens the active call without skip transport");
+            PathThrough("Settings","Wireless devices","Manage phone");
+            Check(!player.Cabin.Root.Q<Button>("Use for audio").enabledInHierarchy,"An active hands-free call owns the Bluetooth audio route");
+            Tap("Dock · Play or pause");
+            Check(model.Scene=="call","The dock returns to Call from device settings");
+            foreach(string action in new[]{"Next","Dock · ›","Repeat recording","Play next recording","Afterglow","104.3 FM"})model.Press(action);
+            yield return new WaitForSecondsRealtime(.25f);
+            Check(model.Get("source")=="Library" && model.Get("song")=="Coastline" && model.Flag("repeatOne") &&
+                !model.Flag("playing") && Mathf.Abs(model.PlaybackSeconds-pausedAt)<.1f,"Call keeps source, queue policy and real playback position");
+            Tap("End call");
+            yield return new WaitForSecondsRealtime(.35f);
+            Check(model.Flag("playing") && model.Get("song")=="Coastline" && model.PlaybackSeconds>pausedAt,
+                "Hanging up resumes the original clip from its interrupted position");
+            PathThrough("Dock · Play or pause","Call circuit desk","End call");
+            Check(!model.Flag("playing"),"Ending a call preserves music that was already paused");
+            PathThrough("Call circuit desk","Settings","Wireless devices","Manage phone","Connect / disconnect");
+            Check(!model.Flag("phone") && !model.Flag("callActive") && !model.Flag("playing"),
+                "Disconnecting the phone ends the call and leaves the cabin quiet");
+        }
+
         IEnumerator SavedProfile(bool save)
         {
             if(save){
-                PathThrough("Settings","System information","Demo controls","Reset simulation","Reset","Open driver profile","Home start Journey","Home");
+                PathThrough("Settings","System information","Demo controls","Reset simulation","Reset","Open apps","Cabin lighting","Ambient preset Ultraviolet","Ambient doors",
+                    "Open driver profile","Home start Journey","Home");
             }
             yield return new WaitForEndOfFrame();
             Check(player.State.HomeStartupPage=="Journey" && player.Cabin.Root.Q<VisualElement>("Home content Journey")!=null,
                 save ? "Choosing Journey applies it to Home" : "Relaunch opens the owner's chosen Home page");
+            Check(player.State.Get("ambientPreset")=="Ultraviolet" && !player.State.Flag("ambientDoors"),
+                "The owner's cabin palette and zones persist across player launches");
+            if(save)PathThrough("Dock · Open media","APEX Sessions","Recording options Blue Hour","Save to favourites","Save to my mix","Home");
+            Check(player.State.Get("musicFavourites")=="Blue Hour" && player.State.Get("musicMix")=="Blue Hour",
+                "Both personal music lists persist with the owner across player launches");
             if(!save)PathThrough("Open driver profile","Home start Overview");
         }
         IEnumerator Run()
@@ -237,7 +360,12 @@ namespace Apex.R1
             if(flow!=null){
                 player.FilmClock=true;
                 IEnumerator selected=flow.Substring(9) switch {
-                    "home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
+                    "audio"=>AudioJourney(),"calls"=>CallPlaybackJourney(),"conditions"=>ConditionsJourney(),"navigation"=>MapJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
+                    "interaction"=>InteractionJourney(),
+                    "music-library"=>MusicLibraryJourney(),
+                    "soundstage"=>SoundstageJourney(),
+                    "fit"=>DisplayFitJourney(),"trip"=>TripJourney(),
+                    "lighting"=>CabinLightJourney(),
                     "profile-save"=>SavedProfile(true),"profile-load"=>SavedProfile(false),
                     _=>throw new ArgumentException("Unknown cockpit flow "+flow)
                 };
@@ -246,7 +374,7 @@ namespace Apex.R1
             }
             Check(player.State.Scene=="home","Parked home");Shot(1,"01 Parked home");Shot(0,"02 Parked instruments");
             PathThrough("Engine control","Open apps");yield return new WaitForSecondsRealtime(.23f);yield return new WaitForEndOfFrame();
-            CheckMapFrame(player.Cabin.Root,true);Shot(1,"03 App library");
+            CheckAppGrid();Shot(1,"03 App library");
             PathThrough("Climate","Warmer","Auto");Check(player.State.Get("cabin")=="22"&&player.State.Get("automatic")=="Auto","Climate temperature and Auto");
             yield return new WaitForSecondsRealtime(.24f);yield return new WaitForEndOfFrame();Shot(1,"04 Climate");
             PathThrough("Air settings","Fan +","Feet");Check(player.State.Get("vent")=="Feet","Air direction");
@@ -278,12 +406,15 @@ namespace Apex.R1
             bool crossed=false,drop=false;double before=0;
             for(int f=0;f<182;f++){
                 if(f==11){Pedal(true);Check(player.State.ThrottleHeld,"Native accelerator press");}
-                if(f==91){before=double.Parse(player.State.Get("rpm").Replace(",",""));Check(before>=CockpitState.RedlineRpm,"Reached calibrated redline");Shot(0,"10 Redline");Tap("Shift up");}
-                if(f==112){double now=double.Parse(player.State.Get("rpm").Replace(",",""));drop=now<before-450;}
                 if(f==142){Pedal(false);Check(!player.State.ThrottleHeld,"Released throttle");}
                 yield return new WaitForEndOfFrame();
-                if(player.State.Get("rpm")=="8,000")crossed=true;
                 WriteFrame(47+f);
+                if(!crossed && player.State.Get("gear")=="1" && player.State.Get("rpm")=="8,000" &&
+                    player.State.EngineSpeedRpm>=CockpitState.LimiterRpm-1 && player.State.ExactSpeedKph>63.99){
+                    crossed=true;before=player.State.EngineSpeedRpm;
+                    Shot(0,"10 Redline");Tap("Shift up");
+                }else if(crossed && !drop && player.State.Get("gear")=="2" && player.State.CanShiftUp &&
+                    player.State.ExactSpeedKph>0 && player.State.EngineSpeedRpm<before-450)drop=true;
             }
             Check(crossed&&drop&&player.State.Get("gear")=="2","Limiter and post-shift speed response");
             Shot(0,"11 Track instruments");
@@ -317,7 +448,7 @@ namespace Apex.R1
             yield return new WaitForEndOfFrame();Shot(1,"17 Stopped");
             var touch=TouchJourney();
             while(touch.MoveNext())yield return touch.Current;
-            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),ParkingJourney()})
+            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),CabinLightJourney(),ParkingJourney(),CallPlaybackJourney(),ConditionsJourney(),MapJourney(),InteractionJourney(),DisplayFitJourney(),TripJourney(),MusicLibraryJourney(),SoundstageJourney()})
                 while(journey.MoveNext())yield return journey.Current;
             player.FilmClock=false;small.Release();Destroy(small);
         }

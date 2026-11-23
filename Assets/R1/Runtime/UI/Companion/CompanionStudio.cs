@@ -8,65 +8,76 @@ namespace Apex.R1
     {
         void DestinationSearch(VisualElement p)
         {
-            Text(p, 183, 81, 982, 73, "Find a destination", 57, Ink, true, TextAnchor.MiddleLeft, true);
-            Key(p, 1540, 88, 318, 60, "Close search", "Back to map", "back", Control.Ghost, () => OpenDetail(""));
-
-            var places = SurfaceCard(p, 180, 160, 754, 374);
-            var field = Touch(places, 19, 16, 714, 62, "Destination query", () => {}, Control.Soft);
-            Glyph(field, 18, 15, 31, "map", Aqua);
-            Text(field, 69, 1, 619, 59, placeQuery.Length == 0 ? "Search name or area" : placeQuery,
-                29, placeQuery.Length == 0 ? Muted : Ink);
+            bool typing = detail == "typing";
+            float h = F("alerts") ? 483 : 539;
+            const float paneX = 146, paneWidth = 727, mapX = paneX + paneWidth, rightWidth = 1920 - mapX;
+            var places = Panel(p, paneX, 69, paneWidth, h, C("#162228"));
+            Text(places, 32, 11, 448, 66, "Find a place", 50, Ink, true, TextAnchor.MiddleLeft, true);
+            Key(places, 499, 15, 199, 56, "Close search", "Map", "back", Control.Ghost, () => OpenDetail(""));
+            var field = Touch(places, 30, 92, paneWidth - 60, 69, "Destination query", () => OpenDetail("typing"), Control.Soft);
+            Glyph(field, 15, 19, 30, "map", Aqua);
+            Text(field, 64, 2, 558, 60, placeQuery.Length == 0 ? "Search name or area" : placeQuery,
+                28, placeQuery.Length == 0 ? Muted : Ink);
             field.RegisterCallback<KeyDownEvent>(OnDestinationKey);
             int matches = 0;
             foreach (var stop in GroundsStop.Places) if (stop.Matches(placeQuery)) matches++;
-            string heading = placeQuery.Length == 0 ? "SAVED PLACES" : matches == 1 ? "1 MATCH" : matches + " MATCHES";
-            Kicker(places, 27, 88, 510, heading);
+            Kicker(places, 34, 180, 660, placeQuery.Length == 0 ? "SAVED PLACES" : matches == 1 ? "1 MATCH" : matches + " MATCHES");
             int row = 0;
             foreach (var stop in GroundsStop.Places)
             {
                 if (!stop.Matches(placeQuery)) continue;
-                float y = 123 + 80 * row++;
-                var result = Touch(places, 13, y, 725, 77, "Place " + stop.Name, () => {
+                float y = 224 + 82 * row++;
+                var result = Touch(places, 23, y, paneWidth - 46, 77, "Place " + stop.Name, () => {
                     if (state.SelectDestination(stop))
                     {
                         returnToResults = true; zoom = 1; mapPan = Vector2.zero; OpenDetail("");
                     }
-                }, Control.Ghost);
-                Glyph(result, 17, 22, 29, stop == GroundsStop.Places[0] ? "track" : "pin", Aqua);
-                Text(result, 68, 1, 475, 42, stop.Name, 29, Ink, true);
-                Text(result, 69, 42, 495, 30, stop.Area, 21, Muted);
-                Text(result, 548, 8, 112, 59, state.RouteDistance(stop.Metres), 22, Muted, false, TextAnchor.MiddleRight);
-                Glyph(result, 681, 25, 23, "chevron", Muted);
-                if (row < matches) Panel(places, 84, y + 76, 617, 1, Line);
+                }, Control.Overlay);
+                var stamp = Panel(result, 7, 13, 50, 50, C("#22363d"), 10);
+                Glyph(stamp, 12, 12, 26, stop == GroundsStop.Places[0] ? "flag" : "pin", Aqua);
+                Text(result, 74, 0, 372, 42, stop.Name, 28, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(result, 75, 41, 383, 31, stop.Area, 20, Muted);
+                Text(result, 469, 8, 155, 56, state.RouteDistance(stop.Metres), 22, Muted, false, TextAnchor.MiddleRight);
+                Glyph(result, 648, 26, 21, "chevron", Muted);
+                if (row < matches) Panel(places, 96, y + 79, paneWidth - 132, 1, Line);
             }
             if (matches == 0)
             {
-                Text(places, 27, 143, 691, 66, "No places found", 41, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(places, 29, 218, 690, 44, "Try a shorter name or a different area.", 25, Muted);
-                Key(places, 25, 286, 275, 60, "Clear no matches", "Clear search", "reset", Control.Soft, () => SetQuery(""));
+                Text(places, 32, 234, 660, 62, "No places found", 42, Ink, true, TextAnchor.MiddleLeft, true);
+                Text(places, 34, 307, 650, 47, "Try a shorter name or another area.", 24, Muted);
+                Key(places, 30, 376, 270, 61, "Clear no matches", "Clear search", "reset", Control.Soft, () => SetQuery(""));
+            }
+            if (!typing)
+            {
+                GroundMap(p, mapX, 69, rightWidth, h, true, false);
+                return;
             }
 
-            var keys = SurfaceCard(p, 951, 160, 907, 374, true);
+            var keys = Panel(p, mapX, 69, rightWidth, h, C("#111c21"));
+            Panel(keys, 0, 0, 1, h, Line);
+            Kicker(keys, 39, 28, 619, "ON-SCREEN KEYBOARD");
+            Key(keys, rightWidth - 231, 15, 195, 56, "Hide keyboard", "Hide keys", null, Control.Ghost, () => OpenDetail("search"));
+            const float pitch = 96, keyWidth = 87;
             string[] rows = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
             for (int i = 0; i < rows.Length; i++)
             {
                 string letters = rows[i];
-                float start = 20 + (10 - letters.Length) * 43.5f;
+                float start = (rightWidth - pitch * letters.Length + pitch - keyWidth) / 2;
                 for (int j = 0; j < letters.Length; j++)
                 {
                     string key = letters[j].ToString();
-                    Key(keys, start + j * 87, 22 + i * 77, 78, 64, "Find " + key, key, null, Control.Soft,
+                    Key(keys, start + j * pitch, 96 + i * 81, keyWidth, 70, "Find " + key, key, null, Control.Soft,
                         () => SetQuery(placeQuery + key));
                 }
             }
-            Key(keys, 93, 270, 178, 64, "Clear query", "Clear", null, Control.Ghost, () => SetQuery(""), placeQuery.Length > 0);
-            Key(keys, 285, 270, 299, 64, "Space query", "Space", null, Control.Soft, () => SetQuery(placeQuery + " "), placeQuery.Length > 0);
-            Key(keys, 598, 270, 215, 64, "Delete letter", "Backspace", null, Control.Soft, DeleteLastCharacter, placeQuery.Length > 0);
+            Key(keys, 88, 354, 185, 65, "Clear query", "Clear", null, Control.Ghost, () => SetQuery(""), placeQuery.Length > 0);
+            Key(keys, 286, 354, 410, 65, "Space query", "Space", null, Control.Soft, () => SetQuery(placeQuery + " "), placeQuery.Length > 0);
+            Key(keys, 711, 354, 245, 65, "Delete letter", "Backspace", null, Control.Soft, DeleteLastCharacter, placeQuery.Length > 0);
         }
 
         void SetQuery(string text)
         {
-            if (text.Length > 26 || text == placeQuery) return;
+            if (!state.VerifiedPark || text.Length > 26 || text == placeQuery) return;
             placeQuery = text;
             RequestLayout();
         }

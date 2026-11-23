@@ -66,6 +66,102 @@ namespace Apex.R1
             });
         }
 
+        VisualElement DriverAudio(VisualElement p)
+        {
+            var card = Box(p, 1347, 310, 513, 168);
+            card.name = "Driver now playing";
+            Drawing(card, 0, 0, 513, 160, pen => {
+                Shape(pen, C("#101d22"), P(23, 0), P(513, 0), P(496, 135), P(469, 159), P(0, 159));
+                Shape(pen, C("#16282c"), P(22, 0), P(137, 0), P(115, 159), P(0, 159));
+                Stroke(pen, C("#52757a"), 1.5f, P(24, 1), P(511, 1), P(495, 134));
+                Stroke(pen, Aqua, 3, P(2, 156), P(22, 16));
+            });
+            var art = Picture(card, 35, 39, 80, 80, "Art/a009", Color.white, ScaleMode.ScaleAndCrop);
+            Kicker(card, 145, 15, 342, "NOW PLAYING");
+            Live(card, 142, 48, 344, 58, () => V("song"), 42, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(card, 145, 107, 326, 35, () => V("source") switch {
+                "FM radio" => "Windsor FM",
+                "Bluetooth" => "Bluetooth audio",
+                _ => SessionRecording.For(V("song"))?.Artist ?? V("artist")
+            }, 24, Muted);
+            string previousResource = null;
+            readings.Add(() => {
+                string resource = V("source") == "FM radio" ? "Studio/signal" : CoverResource(V("song"));
+                if (previousResource == resource) return;
+                previousResource = resource;
+                art.image = Load(resource);
+                art.scaleMode = resource == "Studio/signal" ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop;
+            });
+            return card;
+        }
+
+        VisualElement DriverGuidanceProgress(VisualElement p)
+        {
+            var box = Box(p, 1380, 311, 468, 166);
+            box.name = "Driver route progress";
+            Kicker(box, 0, 0, 453, "TO DESTINATION");
+            Live(box, -2, 32, 442, 64, () => state.PositionAvailable ? V("dRoute") : "Waiting for GPS",
+                43, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(box, 0, 98, 445, 37, () => state.Destination.Name, 24, Muted);
+            var rail = Panel(box, 0, 149, 430, 5, Line, 2);
+            var progress = Panel(rail, 0, 0, 0, 5, Aqua, 2);
+            readings.Add(() => {
+                progress.style.width = 430 * Mathf.Clamp01((float)(state.RouteMetres / state.Destination.Metres));
+                progress.style.backgroundColor = state.PositionAvailable ? Aqua : Quiet;
+            });
+            return box;
+        }
+
+        VisualElement DriverParkingSectors(VisualElement p)
+        {
+            var card=Box(p,1370,309,484,172);
+            card.name="Driver parking sectors";
+            const float cx=249,cy=88;
+            int Level(ParkingSide side)
+            {
+                float range=state.ParkingClearance(side);
+                if (float.IsNaN(range)||float.IsPositiveInfinity(range)) return 0;
+                return range<CockpitState.ParkingStopRange ? 3 : range<=CockpitState.ParkingChimeRange ? 2 : 1;
+            }
+            var diagram=Drawing(card,0,0,484,172,pen=>{
+                Shape(pen,C("#101b20"),P(16,1),P(482,1),P(482,143),P(459,169),P(1,169),P(1,19));
+                Stroke(pen,C("#35464a"),1.5f,P(16,1),P(482,1),P(482,142));
+                // Driver's view: the nose is up. The windshield, headlamps and each sensing sector stay fixed.
+                Vector2 At(float x,float y)=>P(cx+x,cy+y);
+                Shape(pen,C("#586c72"),At(-13,-42),At(13,-42),At(22,-32),At(23,27),At(17,39),At(-17,39),At(-23,27),At(-22,-32));
+                Shape(pen,C("#183038"),At(-16,-20),At(16,-20),At(13,-7),At(-13,-7));
+                Shape(pen,C("#283d42"),At(-13,8),At(13,8),At(16,22),At(-16,22));
+                Stroke(pen,Ink,2.2f,At(-16,-34),At(-7,-37)); Stroke(pen,Ink,2.2f,At(7,-37),At(16,-34));
+                foreach(var side in ParkingViews)
+                {
+                    int level=Level(side);
+                    float sign=side is ParkingSide.Front or ParkingSide.Left ? -1 : 1;
+                    Color active=level==3?Danger:level==2?Amber:Aqua;
+                    for(int band=0;band<3;band++)
+                    {
+                        bool lit=band>=3-level;
+                        Color color=lit?active:C("#34464b");
+                        float width=lit?4.6f:1.6f;
+                        if(side is ParkingSide.Front or ParkingSide.Rear){
+                            float y=sign*(48+band*6);
+                            Stroke(pen,color,width,At(-32,y-5*sign),At(-20,y),At(20,y),At(32,y-5*sign));
+                        }else{
+                            float x=sign*(30+band*7);
+                            Stroke(pen,color,width,At(x-5*sign,-29),At(x,-20),At(x,20),At(x-5*sign,29));
+                        }
+                    }
+                }
+            });
+            Text(card,16,9,138,29,"SURROUND",19,Muted,true);
+            Text(card,cx-54,1,108,24,"FRONT",16,Muted,true,TextAnchor.MiddleCenter);
+            int previous=-1;
+            readings.Add(()=>{
+                int sectors=Level(ParkingSide.Front)|(Level(ParkingSide.Rear)<<2)|(Level(ParkingSide.Left)<<4)|(Level(ParkingSide.Right)<<6);
+                if(sectors!=previous){previous=sectors;diagram.MarkDirtyRepaint();}
+            });
+            return card;
+        }
+
         void DrawInstruments(VisualElement p)
         {
             InstrumentHousing(p);
@@ -73,7 +169,16 @@ namespace Apex.R1
             var mode=Live(p,1470,22,342,54,()=>F("trackMode")?"TRACK":"ROAD",32,Accent,true,TextAnchor.MiddleRight,true);
             var modeLine=Panel(p,1831,35,8,31,Accent);animation.Add(_=>{mode.style.color=Accent;modeLine.style.backgroundColor=Accent;});
             OriginalLamp(p,"left",581,32,52,true);OriginalLamp(p,"right",1291,32,52,true);OriginalLamp(p,"high",1217,33,48,false);
-            var engineLine=Live(p,737,26,445,40,()=>!F("core")?"INSTRUMENT FEED LOST":!F("redFault")&&Reading(V("rpm"))>=CockpitState.RedlineRpm?(V("transmission")=="Manual"?"UPSHIFT":"HIGH ENGINE SPEED"):state.Starting?"V8   /   IGNITION":F("engine")?"V8   /   ENGINE RUNNING":"V8   /   ENGINE OFF",20,Muted,true,TextAnchor.MiddleCenter);
+            string EngineStatus()
+            {
+                if (!F("core")) return "INSTRUMENT FEED LOST";
+                float rpm = Reading(V("rpm"));
+                if (!F("redFault") && rpm >= CockpitState.RedlineRpm)
+                    return state.CanShiftUp ? "UPSHIFT" : rpm >= CockpitState.LimiterRpm ? "RPM LIMIT" : "HIGH ENGINE SPEED";
+                return state.Starting ? "V8   /   IGNITION" : F("engine") ? "V8   /   ENGINE RUNNING" : "V8   /   ENGINE OFF";
+            }
+            var engineLine=Live(p,737,26,445,40,EngineStatus,20,Muted,true,TextAnchor.MiddleCenter);
+            engineLine.name="Driver engine status";
             readings.Add(()=>engineLine.style.color=F("core")&&!F("redFault")&&Reading(V("rpm"))>=CockpitState.RedlineRpm?Danger:Muted);
             Panel(p,65,85,1790,1,Line);
             Kicker(p,206,100,680,"ENGINE SPEED    /    RPM × 1,000");Live(p,1380,95,350,41,()=>F("core")?V("rpm")+" rpm":"— rpm",25,Muted,true,TextAnchor.MiddleRight,true);
@@ -108,14 +213,14 @@ namespace Apex.R1
                 const float radius=125;
                 Text(p,836+radius*Mathf.Cos(a)-24,432+radius*Mathf.Sin(a)-11,48,22,(k*80).ToString(),17,Muted,false,TextAnchor.MiddleCenter,true);
             }
-            Live(p,647,306,376,204,()=>F("core")?V("speed"):"—",178,Ink,true,TextAnchor.MiddleCenter,true);
+            Live(p,647,306,376,204,()=>F("core")?V("speed"):"—",178,Ink,true,TextAnchor.MiddleCenter,true).name="Cluster road speed";
             Text(p,686,503,296,53,"km/h",36,Muted,true,TextAnchor.MiddleCenter,true);
             var secondary=Live(p,680,546,308,42,()=>V("secondarySpeed"),23,Muted,false,TextAnchor.MiddleCenter);
             Show(secondary,()=>F("core")&&!string.IsNullOrWhiteSpace(V("secondarySpeed")));
             Panel(p,1044,334,1,177,C("#354247"));
             var shiftLights=Drawing(p,1090,315,154,15,pen=>{
-                float value=Reading(V("rpm"),0);bool manual=V("transmission")=="Manual";
-                if(!F("core")||F("redFault")||!manual||!F("engine"))return;
+                float value=Reading(V("rpm"),0);
+                if(!state.CanShiftUp||F("redFault"))return;
                 for(int i=0;i<5;i++){
                     float x=i*29;
                     Color c=value>=CockpitState.RedlineRpm-800+i*200?(i>=3?Danger:Amber):C("#344145");
@@ -124,59 +229,128 @@ namespace Apex.R1
             });
             int lastShiftLevel=-2;
             readings.Add(()=>{
-                bool canShift=F("core")&&!F("redFault")&&F("engine")&&V("transmission")=="Manual";
+                bool canShift=state.CanShiftUp&&!F("redFault");
                 int level=canShift?Mathf.Clamp(Mathf.FloorToInt((Reading(V("rpm"))-CockpitState.RedlineRpm+800)/200)+1,0,5):-1;
                 if(level!=lastShiftLevel){lastShiftLevel=level;shiftLights.MarkDirtyRepaint();}
             });
-            Live(p,1095,328,163,146,()=>F("core")?V("gear"):"—",113,Ink,true,TextAnchor.MiddleCenter,true);
+            Live(p,1095,328,163,146,()=>F("core")?V("gear"):"—",113,Ink,true,TextAnchor.MiddleCenter,true).name="Cluster selected gear";
             Live(p,1059,467,254,40,()=>!F("core")?"GEAR":V("gearLabel")=="DRIVE"?(V("transmission")=="Manual"?"MANUAL   ·   D":"AUTO   ·   D"):V("gearLabel"),22,Muted,true,TextAnchor.MiddleCenter);
             var context=Box(p,68,313,490,227);
             var icon=Glyph(context,0,0,49,"trip",Aqua);
-            bool Untimed()=>F("trackMode")&&state.LiveDrive&&!F("trackInstrument");
-            string Distance()=>state.RunMetres<1000?Math.Floor(state.RunMetres)+" m":(state.RunMetres/1000).ToString("0.0",CultureInfo.InvariantCulture)+" km";
-            Live(context,70,2,401,44,()=>Untimed()?"RUN DISTANCE":F("trackMode")?"LAP TIMING":F("driverNav")?(F("guide")?"NEXT TURN":"NAVIGATION"):F("powerView")?"POWERTRAIN":"TRIP DISTANCE",20,Quiet,true);
-            Live(context,0,66,548,67,()=>Untimed()?Distance():F("trackMode")?(F("trackInstrument")?V("trackReading"):"Standby"):F("driverNav")?V("nextTurn"):F("powerView")?state.PinnedReading:state.LiveDrive?state.RouteDistance(state.RunMetres):V("tripDistance"),49,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(context,1,143,520,51,()=>Untimed()?"Untimed run":F("trackMode")?(F("trackInstrument")?V("trackSub"):"Session not armed"):F("driverNav")?V("leg"):F("powerView")?V("pinMetric"):V("trip"),25,Muted);
-            readings.Add(()=>{string id=Untimed()?"track":F("trackMode")?"timer":F("driverNav")?(V("nextTurn").StartsWith("Left")?"routeLeft":V("nextTurn").StartsWith("Right")?"routeRight":"nav"):F("powerView")?"driver":"trip";icon.image=Load("Studio/"+id);});
-            var ambient=Box(p,1380,312,466,172);
-            Show(ambient,()=>F("core")&&!F("redFault")&&!F("caution")&&!(F("trackMode")&&state.LiveDrive));
-            bool rain=V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase);
-            var weatherGlyph=Glyph(ambient,0,0,39,rain?"rain":"light",Muted);
-            Kicker(ambient,55,2,331,"OUTSIDE");
-            Live(ambient,0,61,443,68,()=>{
-                string weather=V("weather");int split=weather.IndexOf('·');
-                return split>=0?weather.Substring(split+1).Trim():weather;
-            },48,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(ambient,0,137,440,39,()=>V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase)?"Rain":"Clear skies",23,Muted);
+            var contextTitle=Text(context,70,2,401,44,"",20,Quiet,true);
+            var contextValue=Text(context,0,57,512,74,"",49,Ink,true,TextAnchor.MiddleLeft,true);
+            var contextDetail=Text(context,1,133,509,55,"",25,Muted);
+            contextTitle.name="Driver context title"; contextValue.name="Driver context value"; contextDetail.name="Driver context detail";
+            bool WarningOwnsSlot()=>F("redFault")||F("caution")||!F("core");
+            bool HasDrivingCue()=>F("trackMode") && state.TrackStartCue.Length>0 && !WarningOwnsSlot() && !state.ShowRoadGuidance && !state.ParkingActive;
+            var cueLine=Panel(context,1,201,221,4,Track,2);
+            Show(cueLine,HasDrivingCue);
+            readings.Add(()=>cueLine.style.opacity=Reduced?1:.45f+.55f*state.TrackCueStrength);
+            (string title,string value,string detail,string glyph) Context()
+            {
+                if (state.Scene=="reverse") return ("PARKING ASSIST",ParkingHeadline(),ParkingDetail(),"locate");
+                if (state.ShowRoadGuidance || (!F("trackMode") && F("driverNav")))
+                {
+                    string turn=V("nextTurn");
+                    string glyph=turn.StartsWith("Left") ? "routeLeft" : turn.StartsWith("Right") ? "routeRight" : "nav";
+                    return (F("guide")&&!F("gpsLost") ? "NEXT TURN" : "NAVIGATION",turn,V("leg"),glyph);
+                }
+                if (HasDrivingCue())
+                {
+                    string cue=state.TrackStartCue switch {
+                        "ROLLING START ARMED"=>"Rolling start armed",
+                        "TIMER STARTED"=>"Timer started",
+                        "START LINE CROSSED"=>"Start line crossed",
+                        "LAP RECORDED"=>"Lap recorded",
+                        _=>state.TrackStartCue
+                    };
+                    return ("CIRCUIT TIMING",cue,state.SelectedCircuit.Name,"timer");
+                }
+                if (F("trackInstrument")) return ("LAP TIMING",V("trackReading"),V("trackSub"),"timer");
+                if (F("trackMode") && state.LiveDrive)
+                {
+                    string distance=state.RunMetres<1000 && V("distanceUnit")!="Miles"
+                        ? Math.Floor(state.RunMetres).ToString(CultureInfo.InvariantCulture)+" m" : state.RouteDistance(state.RunMetres);
+                    return ("RUN DISTANCE",distance,"Untimed run","track");
+                }
+                if (F("trackMode")) return ("LAP TIMING","Standby",state.AtSelectedCircuit?state.SelectedCircuit.Name:"Away from selected circuit","timer");
+                if (F("powerView")) return ("POWERTRAIN",F("core") ? V("pressure") : "—","Oil pressure","driver");
+                bool live=F("engine");
+                var trip=live?state.CurrentTrip:state.PreviousTrip.GetValueOrDefault();
+                string subtitle=trip.HasSpeed ? CockpitState.TripDuration(trip.DisplaySeconds.Moving)+" moving   ·   "+state.TripSpeed(trip.AverageKph)+" avg" :
+                    live?"Since ignition":"Starts at ignition";
+                return (live?"THIS DRIVE":state.PreviousTrip.HasValue?"LAST DRIVE":"TRIP DISTANCE",
+                    live||state.PreviousTrip.HasValue?state.TripDistanceText(trip.Distance):"—",subtitle,"trip");
+            }
+            string currentGlyph=null;
             readings.Add(()=>{
-                bool wet=V("weather").StartsWith("Rain",StringComparison.OrdinalIgnoreCase);
-                if(wet!=rain){rain=wet;weatherGlyph.image=Load(wet?"Studio/rain":"Studio/light");}
+                var info=Context();
+                contextTitle.text=info.title; contextValue.text=info.value; contextDetail.text=info.detail;
+                contextValue.style.color=state.Scene=="reverse" && state.ParkingBlocked ? Danger : Ink;
+                contextValue.style.fontSize=HasDrivingCue()?42:49;
+                if(currentGlyph!=info.glyph){currentGlyph=info.glyph;icon.image=Load("Studio/"+currentGlyph);}
             });
-            var warning=Box(p,1370,305,485,284);Show(warning,()=>F("redFault")||F("caution")||!F("core"));
+            bool TrackPedals()=>F("trackMode") && state.LiveDrive && !state.ShowRoadGuidance;
+            bool RightSlotAvailable() => !WarningOwnsSlot() && state.Scene!="reverse" && !TrackPedals() && !state.ShowRoadGuidance;
+            bool DrivingWithMusic() => !F("park") && V("gearLabel") == "DRIVE" && F("playing") && !F("callActive");
+            var nowPlaying = DriverAudio(p);
+            Show(nowPlaying, () => RightSlotAvailable() && DrivingWithMusic());
+            var routeProgress=DriverGuidanceProgress(p);
+            Show(routeProgress,()=>state.ShowRoadGuidance && state.Scene!="reverse" && !WarningOwnsSlot());
+            var ambient=Box(p,1380,312,466,172);
+            ambient.name = "Driver outside weather";
+            Show(ambient,()=>RightSlotAvailable() && !DrivingWithMusic());
+            string SkyGlyph()=>!state.WeatherFresh ? "signal" : state.Raining ? "rain" : "light";
+            string currentSky=SkyGlyph();
+            var weatherGlyph=Glyph(ambient,0,0,39,currentSky,Muted);
+            Kicker(ambient,55,2,331,"OUTSIDE");
+            Live(ambient,0,61,443,68,()=>state.AmbientText,48,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(ambient,0,137,440,39,()=>state.SkyText,23,Muted);
+            readings.Add(()=>{
+                string glyph=SkyGlyph();
+                if(glyph!=currentSky){currentSky=glyph;weatherGlyph.image=Load("Studio/"+glyph);}
+            });
+            var sectors=DriverParkingSectors(p);
+            Show(sectors,()=>state.ParkingActive&&!WarningOwnsSlot());
+            var warning=Box(p,1370,305,485,284);warning.name="Driver warning";Show(warning,WarningOwnsSlot);
             var severityFace=Panel(warning,-15,-8,498,197,C("#251b1e"),10);
             var stripe=Panel(warning,0,5,4,178,Danger);
             var severity=Live(warning,26,1,444,41,()=>F("redFault")?"STOP SAFELY":!F("core")?"DATA UNAVAILABLE":"CAUTION",20,Danger,true);
-            Live(warning,24,53,456,71,()=>F("redFault")?"Low oil pressure":!F("core")?"Instrument feed":"Oil temperature high",45,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(warning,24,132,459,49,()=>F("redFault")?"Switch off engine when stopped.":!F("core")?"Wait for vehicle data.":"Reduce engine load.",24,Muted);
+            Live(warning,24,53,456,71,()=>F("redFault")?"Low oil pressure":!F("core")?"Instrument feed":F("oilUnknown")?"Oil signal lost":"Oil temperature high",45,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(warning,24,132,459,49,()=>F("redFault")?"Switch off engine when stopped.":!F("core")?"Speed and gear unavailable.":F("oilUnknown")?"Last reading high. Ease engine load.":"Reduce engine load.",24,Muted);
             readings.Add(()=>{
                 bool red=F("redFault");stripe.style.backgroundColor=severity.style.color=red?Danger:Amber;
                 severityFace.style.backgroundColor=red?C("#281c20"):C("#241f17");
             });
             var pedals=Box(p,1380,312,470,168);
-            Show(pedals,()=>F("trackMode")&&F("core")&&state.LiveDrive&&!F("redFault")&&!F("caution"));
-            Kicker(pedals,0,0,460,"PEDAL INPUT");
-            Text(pedals,0,52,155,34,"Throttle",23,Muted);Text(pedals,0,101,155,34,"Brake",23,Muted);
-            var th=Panel(pedals,163,66,263,9,Line,3);var br=Panel(pedals,163,114,263,9,Line,3);
-            var thFill=Panel(th,0,0,0,9,Track,3);var brFill=Panel(br,0,0,0,9,Aqua,3);
-            readings.Add(()=>{thFill.style.width=state.ThrottleHeld?263:0;brFill.style.width=state.BrakeHeld?263:0;});
+            pedals.name="Driver track pedals";
+            Show(pedals,()=>state.Scene!="reverse"&&TrackPedals()&&!WarningOwnsSlot());
+            Live(pedals,0,0,224,30,()=>V("session")=="Timing"?"SESSION":"PEDAL INPUT",20,Quiet,true);
+            var timer=Live(pedals,0,32,210,49,()=>CockpitState.TripDuration(state.TrackElapsedSeconds),32,Ink,true,TextAnchor.MiddleLeft,true);
+            timer.name="Driver session elapsed";
+            Show(timer,()=>V("session")=="Timing");
+            var peakLabel=Text(pedals,240,0,210,30,"PEAK SPEED",20,Quiet,true);
+            var peak=Live(pedals,240,32,214,49,()=>state.TrackTopText,32,Ink,true,TextAnchor.MiddleLeft,true);
+            peak.name="Driver session top speed";
+            Show(peakLabel,()=>V("session")=="Timing"); Show(peak,()=>V("session")=="Timing");
+            var input=Live(pedals,0,32,439,49,()=>V("transmission")+"   ·   "+(V("session")=="Armed"?"Start line ahead":"Untimed run"),
+                27,Muted,false);
+            Show(input,()=>V("session")!="Timing");
+            Text(pedals,0,87,151,34,"Throttle",22,Muted);Text(pedals,0,125,151,34,"Brake",22,Muted);
+            var th=Panel(pedals,145,102,263,8,Line,3);var br=Panel(pedals,145,140,263,8,Line,3);
+            var thFill=Panel(th,0,0,0,8,Track,3);var brFill=Panel(br,0,0,0,8,Aqua,3);
+            readings.Add(()=>{thFill.style.width=263*(float)state.AppliedThrottle;brFill.style.width=263*(float)state.AppliedBrake;});
             string[] lamps={"belt","brake","parkLamp","abs","esc","airbag","passenger","tpms","battery","oil","mil","door","hot","lowFuel","caution"};
             for(int i=0;i<lamps.Length;i++)OriginalLamp(p,lamps[i],1390+i%8*55,490+i/8*51,42,false);
             Panel(p,66,594,1788,1,Line);
             Kicker(p,69,610,460,"ODOMETER");Live(p,66,642,460,59,()=>V("odo"),40,Ink,true,TextAnchor.MiddleLeft,true);
-            Kicker(p,688,610,484,"DRIVER METRIC");
-            Live(p,687,643,160,57,()=>state.PinnedReading,41,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(p,855,650,376,45,()=>V("pinMetric"),23,Muted);
+            bool FuelPinned()=>V("pinMetric")=="Fuel level";
+            Live(p,688,610,484,32,()=>FuelPinned()?"POWERTRAIN":"DRIVER METRIC",21,Quiet,true);
+            Live(p,687,643,160,57,()=>FuelPinned()?(F("core")?V("oilTemp"):"—"):state.PinnedReading,41,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(p,855,650,376,45,()=>FuelPinned()?"Oil temperature":V("pinMetric"),23,Muted);
             Glyph(p,1336,623,36,"fuel",Muted);
+            var pinnedFuel=Text(p,1505,605,345,30,"PINNED  /  FUEL LEVEL",18,Quiet,true);
+            Show(pinnedFuel,FuelPinned);
             Live(p,1384,615,105,63,()=>F("core")?V("fuel"):"—",39,Ink,true,TextAnchor.MiddleLeft,true);
             var fuel=Drawing(p,1506,638,349,25,pen=>{
                 for(int i=0;i<16;i++){float x=i*21;float amount=F("core")?Mathf.Clamp01(displayFuel/100f*16-i):0;Shape(pen,C("#374043"),P(x,4),P(x+16,4),P(x+13,15),P(x-2,15));if(amount>0)Shape(pen,F("lowFuel")?Amber:Accent,P(x,4),P(x+16*amount,4),P(x+16*amount-2,15),P(x-2,15));}
@@ -196,13 +370,15 @@ namespace Apex.R1
             var art=Array.Find(state.View("driver").nodes,n=>n.t=="art"&&n.show==key);
             if(art==null)return;
             var image=Original(p,x,y,size,size,art.texture);
-            Show(image,()=>F(key));if(blinks)animation.Add(_=>image.style.opacity=Time.unscaledTime%1f<.5f?1:0);
+            image.name="Cluster telltale "+key;
+            Show(image,()=>state.IsTelltaleLit(key));if(blinks)animation.Add(_=>image.style.opacity=Time.unscaledTime%1f<.5f?1:0);
         }
         void Ribbon(VisualElement p)
         {
             const float w=1490,step=w/8f;
             float rpm=Mathf.Max(0,Reading(V("rpm"))),blend=-1;bool valid=F("core");
             var strip=Drawing(p,211,142,w+22,86,pen=>{
+                bool hasSignal=F("core");
                 for(int i=0;i<8;i++)
                 {
                     float x=i*step;
@@ -213,7 +389,7 @@ namespace Apex.R1
                     for(int j=0;j<6;j++)for(int row=0;row<3;row++)
                     {
                         float l=x+28+j*21-row*2.6f,top=15+row*12;
-                        bool lit=valid&&rpm>=(i+(j+.5f)/6f)*1000;
+                        bool lit=hasSignal&&rpm>=(i+(j+.5f)/6f)*1000;
                         bool red=(i+(j+.5f)/6f)*1000>=CockpitState.RedlineRpm;
                         bool check=(i+j+row)%2==0;
                         Color c=lit?(red?Danger:Accent):(red?C("#733f41"):C("#354445"));
@@ -223,11 +399,15 @@ namespace Apex.R1
                 }
                 float threshold=w*CockpitState.RedlineRpm/CockpitState.LimiterRpm;
                 Stroke(pen,C("#de6b70"),3,P(threshold,65),P(w-14,65));
-                if(valid){float x=Mathf.Clamp01(rpm/CockpitState.LimiterRpm)*w;var edge=rpm>=CockpitState.RedlineRpm?Danger:Ink;
+                if(hasSignal){float x=Mathf.Clamp01(rpm/CockpitState.LimiterRpm)*w;var edge=rpm>=CockpitState.RedlineRpm?Danger:Ink;
                     Stroke(pen,A(edge,.55f),2,P(x+6,12),P(x-6,58));Shape(pen,edge,P(x,67),P(x-5,78),P(x+5,78));}
             });
             for(int i=0;i<=8;i++)Text(p,195+i*step,227,39,37,i.ToString(),24,i<7?Muted:Ink,false,TextAnchor.MiddleCenter,true);
-            animation.Add(dt=>{float before=rpm;float goal=F("core")?Mathf.Max(0,Reading(V("rpm"))):0;rpm=Reduced?goal:Mathf.Lerp(rpm,goal,1-Mathf.Exp(-dt*18));if(!Mathf.Approximately(rpm,before)||blend!=modeBlend||valid!=F("core")){valid=F("core");strip.MarkDirtyRepaint();}blend=modeBlend;});
+            readings.Add(()=>{
+                if(valid==F("core"))return;
+                valid=F("core");rpm=valid?Mathf.Max(0,Reading(V("rpm"))):0;strip.MarkDirtyRepaint();
+            });
+            animation.Add(dt=>{float before=rpm;float goal=valid?Mathf.Max(0,Reading(V("rpm"))):0;rpm=Reduced?goal:Mathf.Lerp(rpm,goal,1-Mathf.Exp(-dt*18));if(!Mathf.Approximately(rpm,before)||blend!=modeBlend)strip.MarkDirtyRepaint();blend=modeBlend;});
         }
     }
 }

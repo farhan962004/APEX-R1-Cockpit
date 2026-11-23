@@ -1,109 +1,292 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Apex.R1
 {
-    // Opt-in visual smoke test for a built desktop player. Normal launches never start this component.
+    // Opt-in native desktop test. It picks the scaled UI on the photographed glass just like a finger.
     public sealed class CockpitPlayProof : MonoBehaviour
     {
-        private string output;
+        string output;
+        CockpitPlayer player;
+        UIDocument document;
+        RenderTexture capture;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void StartIfRequested()
+        static void StartIfRequested()
         {
-            string[] args=Environment.GetCommandLineArgs();
-            int i=Array.IndexOf(args,"-r1-verify-output");
-            if(i<0 || i+1>=args.Length)return;
-            Application.runInBackground=true;
-            new GameObject("APEX playback verification").AddComponent<CockpitPlayProof>().output=args[i+1];
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-r1-verify-output");
+            if (i < 0 || i + 1 >= args.Length) return;
+            Application.runInBackground = true;
+            new GameObject("APEX desktop verification").AddComponent<CockpitPlayProof>().output = args[i + 1];
         }
-        private IEnumerator Start()
+
+        IEnumerator Start()
         {
-            var player = FindAnyObjectByType<CockpitPlayer>();
-            float deadline = Time.realtimeSinceStartup + 12;
-            while (player && player.State?.Scene != "home" && Time.realtimeSinceStartup < deadline)
-                yield return null;
-            yield return new WaitForEndOfFrame();
-            var doc = player ? player.GetComponentInChildren<UIDocument>() : null;
-            var labels = player?.Cabin?.Root.Query<Label>().ToList();
-            if (!doc || labels == null || !labels.Exists(l => l.text == "Ready to start"))
+            var run = Walk();
+            while (true)
             {
-                Debug.LogError($"APEX desktop smoke failed to locate parked Home. Scene: {player?.State?.Scene}.");
-                Application.Quit(2);
-                yield break;
-            }
-            if(doc.rootVisualElement.Q("Desktop preview controls")!=null){
-                foreach(int mode in new[]{1,2,0}){
-                    var control=doc.rootVisualElement.Q<Button>("Preview "+mode);
-                    using(var ev=NavigationSubmitEvent.GetPooled()){ev.target=control;control.SendEvent(ev);}
-                    yield return new WaitForEndOfFrame();
-                    bool driver=player.Instruments.Root.resolvedStyle.display!=DisplayStyle.None;
-                    bool cabin=player.Cabin.Root.resolvedStyle.display!=DisplayStyle.None;
-                    if(driver!=(mode!=2)||cabin!=(mode!=1)){Debug.LogError("Desktop preview focus failed for mode "+mode);Application.Quit(4);yield break;}
-                }
-            }
-            bool Submit(string name)
-            {
-                var button = player.Cabin.Root.Q<Button>(name);
-                if (button == null || !button.enabledInHierarchy) return false;
-                using var input = NavigationSubmitEvent.GetPooled();
-                input.target = button;
-                button.SendEvent(input);
-                return true;
-            }
-            bool Has(StudioSurface surface, string value) =>
-                surface.Root.Query<Label>().ToList().Exists(label => label.text == value);
-            var steps = new (string button, string scene)[]
-            {
-                ("Engine control", "home"), ("Plan route", "nav"), ("Start route", "navActive"),
-                ("Home","home"), ("Engine control","stop"), ("Keep engine running","home"), ("Navigation","navActive"), ("End route", "endRoute"), ("Keep route", "navActive"),
-                ("End route", "endRoute"), ("End route", "nav"), ("Home", "home"),
-                ("Engine control","stop"), ("Stop engine","home"),
-                ("Dock · Open climate", "climate"), ("Warmer", "climate"), ("Home", "home"),
-                ("Dock · Play or pause", "home"), ("Dock · Open media", "media")
-            };
-            foreach (var (button, scene) in steps)
-            {
-                bool submitted = Submit(button);
-                yield return new WaitForSecondsRealtime(button=="Engine control"?.85f:.18f);
-                var model = player.State;
-                bool valid = button switch
+                object next = null;
+                bool more;
+                try { more = run.MoveNext(); if (more) next = run.Current; }
+                catch (Exception error)
                 {
-                    "Engine control" => model.Flag("engine"),
-                    "Stop engine" => !model.Flag("engine") && Has(player.Cabin,"Start engine"),
-                    "Start route" => model.Flag("driverNav") &&
-                        Has(player.Instruments, model.Get("nextTurn")) && Has(player.Cabin, "APEX Test Circuit"),
-                    "End route" when scene == "nav" => !model.Flag("guide") &&
-                        !model.Flag("driverNav") && !Has(player.Instruments, "Right in 900 m"),
-                    "Warmer" => model.Get("tempDisplay") == "22°C" && Has(player.Cabin, "22°C"),
-                    "Home" when model.Get("cabin") == "22" => player.Cabin.Root.Query<Label>().ToList().Exists(label => label.text.Contains("22°C")),
-                    "Dock · Open media" => model.Flag("playing") && Has(player.Cabin, model.Get("song")),
-                    _ => true
-                };
-                if (!submitted || model.Scene != scene || !valid)
-                {
-                    Debug.LogError($"APEX interaction failed at {button}: expected {scene}, got {model.Scene}, submitted {submitted}.");
+                    Debug.LogError("APEX DESKTOP PLAYBACK FAILED " + error);
                     Application.Quit(5);
                     yield break;
                 }
+                if (!more) break;
+                yield return next;
             }
-            // An explicit panel target can be inspected even when the host hides the player window.
-            var outputSurface=new RenderTexture(1920,800,24,RenderTextureFormat.ARGB32);
-            outputSurface.Create();doc.panelSettings.targetTexture=outputSurface;
-            yield return new WaitForSecondsRealtime(1);
+            Debug.Log("APEX DESKTOP PLAYBACK VERIFIED");
+            Application.Quit();
+        }
+
+        static void Require(bool pass, string reason)
+        {
+            if (!pass) throw new InvalidOperationException(reason);
+        }
+
+        IEnumerable SelectPreview(int mode)
+        {
+            var control = document.rootVisualElement.Q<Button>("Preview " + mode);
+            Require(control != null, "Desktop mode " + mode + " is available");
+            Submit(control);
             yield return new WaitForEndOfFrame();
-            var previous=RenderTexture.active;RenderTexture.active=outputSurface;
-            var image=new Texture2D(outputSurface.width,outputSurface.height,TextureFormat.RGB24,false);
-            image.ReadPixels(new Rect(0,0,outputSurface.width,outputSurface.height),0,0);image.Apply();
-            RenderTexture.active=previous;doc.panelSettings.targetTexture=null;outputSurface.Release();Destroy(outputSurface);
-            var colors=new System.Collections.Generic.HashSet<Color32>();
-            var pixels=image.GetPixels32();
-            for(int i=0;i<pixels.Length;i+=29)colors.Add(pixels[i]);
-            File.WriteAllBytes(output,image.EncodeToPNG());Destroy(image);
-            if(colors.Count<120){Debug.LogError("APEX desktop smoke captured an empty surface.");Application.Quit(3);yield break;}
-            Debug.Log("APEX DESKTOP PLAYBACK VERIFIED");Application.Quit();
+            yield return null;
+            Require((player.Instruments.Root.resolvedStyle.display != DisplayStyle.None) == (mode != 2) &&
+                (player.Cabin.Root.resolvedStyle.display != DisplayStyle.None) == (mode != 1), "Visible native surfaces match mode " + mode);
+            var backdrop = document.rootVisualElement.Q("R1 photographed cockpit");
+            Require((backdrop.resolvedStyle.display != DisplayStyle.None) == (mode == 3), "Cockpit photograph belongs to the In car view");
+            if (mode == 0)
+            {
+                var left=player.Instruments.Root.worldBound;
+                var right=player.Cabin.Root.worldBound;
+                Require(left.xMax < right.xMin && Mathf.Abs(left.yMin-right.yMin)<1 &&
+                    Mathf.Abs(left.height-right.height)<1 && Mathf.Abs(left.width/left.height-8f/3)<.01f,
+                    "Both displays keep their native proportions in one horizontal OI housing");
+            }
+        }
+
+        static void Submit(Button button)
+        {
+            using var input = NavigationSubmitEvent.GetPooled();
+            input.target = button;
+            button.SendEvent(input);
+        }
+
+        Button Find(string name)
+        {
+            var button = player.Cabin.Root.Q<Button>(name);
+            Require(button != null && button.enabledInHierarchy, "Available button in " + player.State.Scene + ": " + name);
+            return button;
+        }
+
+        IEnumerable Use(string name)
+        {
+            Submit(Find(name));
+            yield return new WaitForSecondsRealtime(.27f);
+            yield return new WaitForEndOfFrame();
+        }
+
+        static void Pointer(VisualElement target, Vector2 point, bool down)
+        {
+            var input = new Event { type = down ? EventType.MouseDown : EventType.MouseUp, button = 0, mousePosition = point };
+            if (down)
+            {
+                using var press = PointerDownEvent.GetPooled(input);
+                press.target = target;
+                target.SendEvent(press);
+            }
+            else
+            {
+                using var release = PointerUpEvent.GetPooled(input);
+                release.target = target;
+                target.SendEvent(release);
+            }
+        }
+
+        IEnumerable HoldOnGlass(string name, float seconds)
+        {
+            var button = Find(name);
+            var point = button.worldBound.center;
+            var hit = button.panel.Pick(point);
+            Require(hit == button || (hit != null && button.Contains(hit)), "Actual contact picks " + name + " on the glass");
+            Pointer(hit, point, true);
+            yield return new WaitForSecondsRealtime(seconds);
+            // The starter may already have replaced its pressed button when it catches.
+            var released = document.rootVisualElement.panel.Pick(point);
+            Pointer(released ?? document.rootVisualElement, point, false);
+            yield return new WaitForEndOfFrame();
+        }
+
+        void CheckGlass(StudioSurface surface, string name)
+        {
+            Rect aperture = document.rootVisualElement.Q(name).worldBound;
+            Rect actual = surface.Root.worldBound;
+            float scale = Mathf.Min(aperture.width / 1920, aperture.height / 720);
+            Require(aperture.width > 100 && Mathf.Abs(actual.width - 1920 * scale) < 1.5f &&
+                Mathf.Abs(actual.height - 720 * scale) < 1.5f && Vector2.Distance(actual.center, aperture.center) < 1.5f,
+                name + " contains a centered 8:3 native HMI: " + actual + " in " + aperture);
+        }
+
+        IEnumerator Walk()
+        {
+            player = FindAnyObjectByType<CockpitPlayer>();
+            float deadline = Time.realtimeSinceStartup + 15;
+            while (player && player.State?.Scene != "home" && Time.realtimeSinceStartup < deadline) yield return null;
+            Require(player && player.State?.VerifiedPark == true, "Desktop starts in verified Park");
+            document = player.GetComponentInChildren<UIDocument>();
+            Require(document && document.rootVisualElement.Q("Desktop preview controls") != null, "Desktop preview exists");
+            capture = new RenderTexture(InteriorPreview.Width, InteriorPreview.Height + 54, 24, RenderTextureFormat.ARGB32);
+            capture.Create();
+            document.panelSettings.targetTexture = capture;
+            yield return new WaitForSecondsRealtime(.45f);
+            foreach (int mode in new[] { 1, 2, 0 })
+                foreach (var frame in SelectPreview(mode)) yield return frame;
+            bool startedInCar = Array.IndexOf(Environment.GetCommandLineArgs(), "-r1-interior") >= 0;
+            Require(startedInCar || document.rootVisualElement.Q("R1 interior lighting") == null, "F1–F3 have no cabin emission artwork to load");
+            foreach (var frame in SelectPreview(3)) yield return frame;
+            var photo = document.rootVisualElement.Q<Image>("R1 interior photograph");
+            Require(photo?.image && photo.worldBound.width > 500, "In car has its full cockpit photograph");
+            CheckGlass(player.Instruments, "Driver glass");
+            CheckGlass(player.Cabin, "Companion glass");
+            Require(player.Instruments.Root.worldBound.xMax < player.Cabin.Root.worldBound.xMin, "Separate driver and companion on the same housing");
+            var state = player.State;
+            foreach (var frame in CheckInteriorLighting(photo)) yield return frame;
+            foreach (var frame in HoldOnGlass("Engine control", .12f)) yield return frame;
+            Require(!state.Starting && !state.Flag("engine"), "A short touch on the dashboard preserves parked ignition");
+            foreach (var frame in HoldOnGlass("Engine control", .72f)) yield return frame;
+            yield return new WaitForSecondsRealtime(.85f);
+            Require(state.Flag("engine") && state.Scene == "home", "A deliberate hold on the actual glass starts the V8");
+
+            foreach (var frame in SelectPreview(2)) yield return frame;
+            foreach (var frame in Use("Navigation")) yield return frame;
+            foreach (var frame in Use("Start route")) yield return frame;
+            string routeScene = state.Scene, turn = state.Get("nextTurn");
+            Require(state.Flag("guide") && state.ShowRoadGuidance, "Companion hands the next turn to the cluster");
+            foreach (var frame in SelectPreview(3)) yield return frame;
+            Require(player.State == state && state.Scene == routeScene && state.Get("nextTurn") == turn, "F2 to F4 keeps the same route and vehicle");
+            CheckGlass(player.Instruments, "Driver glass");
+            CheckGlass(player.Cabin, "Companion glass");
+            foreach (var frame in Use("End route")) yield return frame;
+            foreach (var frame in Use("Keep route")) yield return frame;
+            Require(state.Flag("guide"), "Return from route-end confirmation retains guidance");
+            foreach (var frame in Use("Dock · Open climate")) yield return frame;
+            foreach (var frame in Use("Warmer")) yield return frame;
+            Require(state.Get("cabin") == "22", "Cabin temperature changes on the scaled display");
+            foreach (var frame in Use("Home")) yield return frame;
+            foreach (var frame in Use("Engine control")) yield return frame;
+            Require(state.Scene == "stop" && state.Flag("engine"), "A running engine opens the shutdown confirmation");
+            foreach (var frame in Use("Keep engine running")) yield return frame;
+            foreach (var frame in Use("Simulation strip")) yield return frame;
+            foreach (var frame in Use("Sim Drive")) yield return frame;
+            foreach (var frame in HoldOnGlass("Sim Throttle", 1.45f)) yield return frame;
+            Require(state.LiveDrive && state.ExactSpeedKph > 15 && !state.ThrottleHeld, "Touch pedal drives and releases inside the photographed cockpit");
+            foreach (var frame in Use("Sim Close")) yield return frame;
+            foreach (var frame in Use("Home")) yield return frame;
+            yield return new WaitForSecondsRealtime(.35f);
+            yield return new WaitForEndOfFrame();
+            CaptureFrame();
+
+            foreach (var frame in SelectPreview(2)) yield return frame;
+            foreach (var frame in Use("Dock · Open media")) yield return frame;
+            foreach (var frame in Use("APEX Sessions")) yield return frame;
+            foreach (var frame in Use("Blue Hour")) yield return frame;
+            foreach (var frame in SelectPreview(0)) yield return frame;
+            yield return new WaitForSecondsRealtime(.35f);
+            yield return new WaitForEndOfFrame();
+            var pairedShot=ReadFrame();
+            string pairPath=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output)),"Both displays.png");
+            File.WriteAllBytes(pairPath, pairedShot.EncodeToPNG());
+            Destroy(pairedShot);
+
+            // Finish the journey with the same controls after the presentation photograph is saved.
+            foreach (var frame in Use("Simulation strip")) yield return frame;
+            foreach (var frame in HoldOnGlass("Sim Brake", 3)) yield return frame;
+            Require(state.CanPark, "The on-glass brake brings the drive to rest");
+            foreach (var frame in Use("Sim Drive")) yield return frame;
+            foreach (var frame in Use("Sim Close")) yield return frame;
+            foreach (var frame in Use("Home")) yield return frame;
+            foreach (var frame in Use("Engine control")) yield return frame;
+            foreach (var frame in Use("Stop engine")) yield return frame;
+            Require(state.VerifiedPark && !state.Flag("engine") && Find("Engine control") != null, "Parked shutdown restores the native starter");
+        }
+
+        IEnumerable CheckInteriorLighting(Image photo)
+        {
+            foreach (var frame in Use("Open apps")) yield return frame;
+            foreach (var frame in Use("Cabin lighting")) yield return frame;
+            foreach (var frame in Use("Ambient preset Ember")) yield return frame;
+            yield return new WaitForSecondsRealtime(.55f);
+            yield return new WaitForEndOfFrame();
+            var ember = ReadFrame();
+            foreach (var frame in Use("Ambient preset Glacier")) yield return frame;
+            yield return new WaitForSecondsRealtime(.55f);
+            yield return new WaitForEndOfFrame();
+            var glacier = ReadFrame();
+            Color Sample(Texture2D image, float x, float y)
+            {
+                var point = photo.LocalToWorld(new Vector2(x,y));
+                Rect panel = document.rootVisualElement.worldBound;
+                int px = Mathf.RoundToInt((point.x - panel.xMin) * image.width / panel.width);
+                int py = image.height - 1 - Mathf.RoundToInt((point.y - panel.yMin) * image.height / panel.height);
+                Color sum = Color.clear;
+                for (int row = -2; row <= 2; row++)
+                    for (int col = -2; col <= 2; col++) sum += image.GetPixel(px+col,py+row);
+                return sum / 25;
+            }
+            var warm = Sample(ember,1010,454);
+            var cool = Sample(glacier,1010,454);
+            Require(warm.r - cool.r > .045f && cool.b - warm.b > .045f,
+                "Switching Ember to Glacier changes the photographed R1 dash strip");
+            foreach (var clean in new[] { new Vector2(650,319), new Vector2(1090,238), new Vector2(1110,158) })
+            {
+                Color a = Sample(ember, clean.x, clean.y), b = Sample(glacier, clean.x, clean.y);
+                Require(Mathf.Max(Mathf.Abs(a.r-b.r),Mathf.Abs(a.g-b.g),Mathf.Abs(a.b-b.b)) < .018f,
+                    "Ambient light stays off both display surfaces and the windshield at " + clean);
+            }
+            string directory = Path.GetDirectoryName(Path.GetFullPath(output));
+            Directory.CreateDirectory(directory);
+            File.WriteAllBytes(Path.Combine(directory,"In car - Ember.png"),ember.EncodeToPNG());
+            File.WriteAllBytes(Path.Combine(directory,"In car - Glacier.png"),glacier.EncodeToPNG());
+            Destroy(ember); Destroy(glacier);
+            foreach (var frame in Use("Ambient preset Apex")) yield return frame;
+            foreach (var frame in Use("Home")) yield return frame;
+        }
+
+        Texture2D ReadFrame()
+        {
+            var previous = RenderTexture.active;
+            RenderTexture.active = capture;
+            var image = new Texture2D(capture.width, capture.height, TextureFormat.RGB24, false);
+            image.ReadPixels(new Rect(0, 0, capture.width, capture.height), 0, 0);
+            image.Apply();
+            RenderTexture.active = previous;
+            return image;
+        }
+
+        void CaptureFrame()
+        {
+            var image = ReadFrame();
+            var colors = new HashSet<Color32>();
+            var pixels = image.GetPixels32();
+            for (int i = 0; i < pixels.Length; i += 97) colors.Add(pixels[i]);
+            Require(colors.Count > 1500, "The native cockpit capture includes the lit cabin and both working HMIs");
+            string path = Path.GetFullPath(output);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path, image.EncodeToPNG());
+            Destroy(image);
+        }
+
+        void OnDestroy()
+        {
+            if (document && document.panelSettings) document.panelSettings.targetTexture = null;
+            if (capture) { capture.Release(); Destroy(capture); }
         }
     }
 }

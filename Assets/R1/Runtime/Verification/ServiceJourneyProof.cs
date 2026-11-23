@@ -13,6 +13,113 @@ namespace Apex.R1
             Shot(1,title);
         }
 
+        void VerifyRestrictedControlsAndSignalRecovery()
+        {
+            var model = player.State;
+            model.Present(CockpitState.PresentationStep.Reset);
+            model.Operate("Start");
+            Check(model.IsTelltaleLit("abs") && model.IsTelltaleLit("airbag") && model.IsTelltaleLit("battery") &&
+                model.IsTelltaleLit("oil") && model.IsTelltaleLit("mil") &&
+                model.IsTelltaleLit("passenger") == model.Flag("passenger") &&
+                model.IsTelltaleLit("door") == model.Flag("door") && model.IsTelltaleLit("lowFuel") == model.Flag("lowFuel"),
+                "Ignition proves five warning lamps while occupant, door and fuel retain their actual state");
+            model.Advance(.61); model.Advance(1.2);
+            player.Cabin.Refresh();
+            PathThrough("Navigation","Search places");
+            Check(player.Cabin.Root.Q("Destination query") != null, "Search is available in verified Park");
+            model.Set("core","false"); model.Refresh(); player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q("Destination query") == null && !model.SelectDestination(GroundsStop.Places[1]),
+                "Losing instrument data dismisses the keyboard and rejects destination edits");
+            model.Set("core","true"); model.Refresh(); player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q("Destination query") == null, "Restoring Park does not reopen a dismissed editor");
+
+            PathThrough("Home","Engine control");
+            Check(model.Scene == "stop" && model.Operate("Drive"), "Start in the parked shutdown confirmation");
+            model.Press("Stop engine");
+            Check(model.Scene == "home" && model.Flag("engine") && !model.VerifiedPark, "Selecting Drive at zero revokes shutdown immediately");
+            Check(model.Operate("Park") && model.Operate("Command test") && model.IsTelltaleLit("oil") && !model.Flag("oil"),
+                "A lamp check illuminates the display without creating an oil fault");
+            model.Operate("Left"); model.Operate("Reverse");
+            Check(!model.Flag("lampTest") && !model.IsTelltaleLit("oil") && model.IsTelltaleLit("left"),
+                "Reverse clears test illumination and retains a live indicator received during the test");
+            model.Press("Select Park"); player.Cabin.Refresh();
+
+            PathThrough("Navigation","Start route","Follow");
+            model.Operate("Drive"); model.SetPedals(true,false);
+            for (int i=0;i<100;i++) { model.StepDrive(.02); model.Advance(.02); }
+            double fix = model.MapMetres, trip = model.TripMetres;
+            var fixTime = model.LastValidFixUtc;
+            model.Operate("GPS unavailable"); player.Cabin.Refresh();
+            Tap("Navigation");
+            Check(fixTime.HasValue, "The simulator supplied a timestamped position before losing GPS");
+            var localFix = fixTime.Value.ToLocalTime();
+            model.Set("clockMode","12 hour"); player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q<Label>("Last GPS fix").text.EndsWith(localFix.ToString("h:mm tt",System.Globalization.CultureInfo.InvariantCulture)),
+                "The paused map shows the original fix in the driver's 12-hour clock");
+            model.Set("clockMode","24 hour"); player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q<Label>("Last GPS fix").text.EndsWith(localFix.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture)),
+                "Changing to a 24-hour clock reformats the same fix");
+            PathThrough("End route","Keep route","End route","End route");
+            model.Advance(.1);
+            model.Press("Start route");
+            Check(fix > 0 && model.MapMetres == fix && model.LastValidFixUtc == fixTime && model.Flag("gpsLost") && !model.Flag("nav") && !model.Flag("guide"),
+                "Cancelling guidance preserves the last GPS fix, including its timestamp");
+            model.Operate("Restore GPS");
+            Check(model.Scene == "nav" && !model.Flag("guide") && model.Get("nextTurn") == "Plan on companion" && model.TripMetres >= trip,
+                "Only receiver recovery restores the map; an ended route stays ended and trip distance survives");
+            model.SetPedals(false,true);
+            for (int i=0;i<200;i++) { model.StepDrive(.02); model.Advance(.02); }
+            Check(model.Operate("Park"), "Park the car after its measured drive");
+            double completed = model.TripMetres;
+            Tap("Home");
+            model.Press("Home trip summary");
+            Check(model.Scene == "tripReport", "The verified-Park Home shortcut opens the measured trip");
+            model.Press("Cockpit back");
+            Check(model.Scene == "home", "Back from the parked Home trip shortcut returns directly Home");
+            player.Cabin.Refresh();
+            PathThrough("Engine control","Stop engine");
+            Check(model.PreviousDriveMetres == completed && model.TripMetres == completed, "Shutdown preserves the completed drive");
+            model.Operate("Start");
+            Check(model.TripMetres == completed, "Cranking does not reset the trip");
+            model.Advance(.61);
+            Check(model.TripMetres == 0 && model.PreviousDriveMetres == completed, "New ignition begins a fresh trip and retains the previous drive");
+        }
+
+        void VerifyStagedRouteDistance()
+        {
+            var model = player.State;
+            model.Present(CockpitState.PresentationStep.Reset);
+            void RoadFixture(string action)
+            {
+                model.Press("Demo"); model.Press("Road scenario"); model.Press(action);
+            }
+            model.SelectDestination(GroundsStop.Places[1]);
+            model.Press("Navigation"); model.Press("Start route");
+            RoadFixture("Drive · 60 km/h"); RoadFixture("Drive · 60 km/h");
+            Check(model.RouteMetres == 600 && model.TripMetres == 600, "A repeated drive sample stages its 600 metres once");
+            model.Advance(6);
+            RoadFixture("Drive · 60 km/h");
+            Check(model.RouteMetres == 700 && model.TripMetres == 700, "A later sample cannot rewind the route or bill its distance twice");
+            model.Operate("GPS unavailable");
+            var fix = model.LastValidFixUtc;
+            RoadFixture("Drive · 60 km/h");
+            Check(!model.PositionAvailable && model.RouteMetres == 700 && model.TripMetres == 700 && model.LastValidFixUtc == fix,
+                "A sample cannot fast-forward a route or refresh its missing GPS fix");
+            model.Operate("Restore GPS");
+            RoadFixture("Reach destination"); model.Advance(6);
+            Check(model.Flag("arrived") && model.CanPark && model.TripMetres == 900 && model.Get("tripDistance") == "0.9 km",
+                "The Ridge sample accounts for the full 0.9 km and stops adding distance at arrival");
+            model.Operate("Park"); model.SelectDestination(GroundsStop.Places[1]);
+            model.Press("Navigation"); model.Press("Start route"); model.Operate("Drive");
+            model.Operate("Approach");
+            double staged = model.TripMetres;
+            Check(staged == 900 + model.RouteMetres && model.RouteMetres > 600 && model.Operate("Approach") &&
+                model.TripMetres == staged, "A repeated live approach counts only the skipped distance");
+            for (int tick=0; tick<3000 && !model.Flag("arrived"); tick++) { model.StepDrive(.02); model.Advance(.02); }
+            Check(model.Flag("arrived") && System.Math.Abs(model.TripMetres-1800) < .01 && model.Get("odo") == "12,481 km",
+                "Two Ridge drives total 1.8 km on the trip and advance the simulated odometer");
+        }
+
         IEnumerator ServiceJourney()
         {
             var model=player.State;
@@ -49,6 +156,11 @@ namespace Apex.R1
             Check(player.Cabin.Root.Q<VisualElement>("Companion brightness preview").style.backgroundColor.value.a==0,
                 "Full brightness restores the app surface");
             foreach(var frame in ServiceFrame("33 Display and units"))yield return frame;
+            PathThrough("Navigation","Start route");
+            var scale = player.Cabin.Root.Q<Label>("Map distance scale");
+            Check(model.Get("nextTurn") == "Right in 0.6 mi" && scale != null && scale.text.EndsWith(" ft") &&
+                model.NavigationDistance(30) == "100 ft", "Miles use miles and feet for guidance and the map scale");
+            PathThrough("End route","End route");
             PathThrough("Settings","Sound","Bass +","Treble −","Balance +");
             Check(model.Get("bass")=="1"&&model.Get("treble")=="-1"&&model.Get("balance")=="Right","Tone and balance controls");
             foreach(var frame in ServiceFrame("34 Cabin equalizer"))yield return frame;
@@ -90,6 +202,8 @@ namespace Apex.R1
             Check(model.Scene=="home"&&model.Flag("park")&&!model.Flag("hazard")&&!model.Flag("engine")&&
                 model.Flag("phone")&&model.Get("pinMetric")=="Fuel level"&&model.Get("tempUnit")=="°F",
                 "Ending the drive preserves device, display and vehicle selections");
+            VerifyRestrictedControlsAndSignalRecovery();
+            VerifyStagedRouteDistance();
         }
     }
 }
