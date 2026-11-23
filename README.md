@@ -31,9 +31,15 @@ On a keyboard, click the Game view, start the engine and select **Sim → Drive*
 
 ## Try parking assist
 
-Start the engine in Park, open **Sim**, then tap **Select Reverse**. Tap **Rear**, **Front**, **Left** or **Right** to change the simulated camera. The top view and four clearance readings stay visible. Choose a steering direction and hold **Hold to move** to creep backward. Camera and steering changes keep the held pedal active. Release it to slow down, or hold **Brake** to stop faster. At a stop, **Reset** restores the starting position, the bay control switches the obstacle layout, and **Select Park** returns Home.
+Start the engine in Park. Open **Sim → Select Reverse**, then close the strip to see the full parking view. Choose **Rear**, **Front**, **Left** or **Right**. Hold **Hold to reverse**, steer or press **Brake**. The driver display, surround view and chime use the same nearest obstacle. In the lined bay both sides come within about **0.6 m** even while the rear sensor has no detection.
 
-**Cut camera** tests feed loss while the independent clearance display and chimes remain available. **Restore** returns the camera. The camera views, position and obstacles come from the local parking exercise.
+Open **Sim → Parking tests** to cut or restore the camera feed. A camera outage leaves valid proximity readings available. When stationary you can reset the position or load offset cones. **Select Park** restores the last driving app. A setup dialog or simulator menu returns to Home.
+
+## Try the new drive rules
+
+- In Park, start a route. Select the Track preset and watch the next turn stay on the cluster. **Arm timing** offers **Keep route** or **End route & arm**. A lost GPS fix pauses guidance. Use **Restore GPS** in the simulator to recover.
+- On Home, **Overview** leads with departure, the current turn or the completed drive. **Journey** opens destination search in Park. **Cabin** holds music, climate and phone. Open **Apps → Conditions** to see the station observation and the independent track surface report. Try fresh, expired and offline observations under **Settings → System information → Demo controls → Road conditions**.
+- Stop after an unguided drive and select Park. **View trip** keeps the distance you drove. The next successful engine start begins a new drive. To run the native walkthrough or a focused exercise, launch the Windows player with `-r1-gallery "C:\Temp\R1-full"`. Add `-r1-flow=audio`, `calls`, `conditions`, `parking`, `services` or `track` using the same `-r1-flow=` prefix to exercise one path.
 
 ## Where to edit
 
@@ -51,7 +57,17 @@ The screens are native UI Toolkit elements built in C#. Open a script from the P
 
 ## Work together
 
-Pull the latest **main**, create a short feature branch, and commit each asset with its adjacent **.meta** file. Move assets in Unity's Project window to preserve their IDs. The repository includes the scene, text-serialized settings, packages and lockfile. Unity recreates Library, Temp, IDE files and local preferences on each workstation. Built players stay in **Builds/**.
+The integrated cockpit is on **feature/drive-experience**. To build on it, run these commands in your local clone. Replace `feature/cabin-audio` with a short name for your change.
+
+```sh
+git fetch origin
+git switch -c feature/cabin-audio origin/feature/drive-experience
+git push -u origin feature/cabin-audio
+```
+
+Make and test your change in Unity, commit it, then run `git push`. Open a pull request with **feature/drive-experience** as its base while the team is integrating this drive. Once it lands on **main**, start new branches from **origin/main**.
+
+Commit each asset with its adjacent **.meta** file. Move assets in Unity’s Project window to preserve their IDs. The repository includes the scene, text-serialized settings, packages and lockfile. Unity recreates Library, Temp, IDE files and local preferences on each workstation. Built players stay in **Builds/**.
 
 Before merging, run **APEX R1 → Verify simulation**, then play through the matching story in the journey map. **APEX R1 → Build Windows demonstration** creates `Builds/Windows/APEX R1.exe` and copies the asset notices. The same build can be run headless with the installed Editor executable followed by `-batchmode -nographics -quit -buildTarget Win64 -projectPath "<project folder>" -executeMethod R1Build.BuildDesktop -logFile "<build log>"`.
 
