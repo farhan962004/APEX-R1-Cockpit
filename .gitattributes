@@ -1,6 +1,7 @@
 * text=auto
 *.cs text eol=lf
-*.meta text eol=lf
+# Unity serializes a trailing space on empty YAML fields in texture and audio importers.
+*.meta text eol=lf whitespace=-blank-at-eol
 *.unity text eol=lf
 *.asset text eol=lf
 *.png binary
