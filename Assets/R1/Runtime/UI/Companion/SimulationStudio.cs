@@ -90,23 +90,5 @@ namespace Apex.R1
                 Key(card,37+i*450,258,426,72,cmd,cmd,null,i==0?Control.Primary:Control.Soft);
             }
         }
-        void RearCamera(VisualElement p)
-        {
-            var monitor=SurfaceCard(p,189,85,1169,449,true);
-            bool valid=F("cameraOK")&&F("core");
-            if(valid) Picture(monitor,5,5,1157,436,"Studio/rear-paddock",Color.white,ScaleMode.ScaleAndCrop);
-            else{
-                Glyph(monitor,537,118,77,"driver",Muted);
-                Text(monitor,30,207,1100,69,"Rear camera unavailable",53,Ink,true,TextAnchor.MiddleCenter,true);
-                Text(monitor,35,278,1094,48,"Check your surroundings",27,Muted,false,TextAnchor.MiddleCenter);
-            }
-            var card=SurfaceCard(p,1378,85,484,449);
-            Kicker(card,24,19,430,"REAR CAMERA");
-            Text(card,23,63,434,78,"Reverse",56,Ink,true,TextAnchor.MiddleLeft,true);
-            Text(card,25,147,432,43,valid?"Simulated paddock view":"Camera signal lost",25,valid?Muted:Amber);
-            Panel(card,25,213,430,1,Line);
-            Key(card,24,245,435,73,"Select Park","Select Park","vehicle",Control.Primary);
-            Key(card,24,339,435,67,"Camera signal",valid?"Test signal loss":"Restore camera","demo");
-        }
     }
 }

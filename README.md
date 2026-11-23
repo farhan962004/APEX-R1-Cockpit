@@ -29,6 +29,12 @@ For a Windows demonstration, extract the entire Windows player folder and double
 
 On a keyboard, click the Game view, start the engine and select **Sim → Drive** first. Hold **W / S** for accelerator and brake. In manual, **E / Q** shift up and down. In the desktop preview **F1 / F2 / F3** select instruments, companion or both. With a started engine and active route in Park, **Shift+1** selects Drive and accelerates towards 60 km/h, **Shift+2** stages a final approach, and **Shift+3** parks after the car stops.
 
+## Try parking assist
+
+Start the engine in Park, open **Sim**, then tap **Select Reverse**. Tap **Rear**, **Front**, **Left** or **Right** to change the simulated camera. The top view and four clearance readings stay visible. Choose a steering direction and hold **Hold to move** to creep backward. Camera and steering changes keep the held pedal active. Release it to slow down, or hold **Brake** to stop faster. At a stop, **Reset** restores the starting position, the bay control switches the obstacle layout, and **Select Park** returns Home.
+
+**Cut camera** tests feed loss while the independent clearance display and chimes remain available. **Restore** returns the camera. The camera views, position and obstacles come from the local parking exercise.
+
 ## Where to edit
 
 | Work on | Location |

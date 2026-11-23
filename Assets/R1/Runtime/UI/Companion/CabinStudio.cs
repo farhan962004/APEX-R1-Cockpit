@@ -52,6 +52,7 @@ namespace Apex.R1
                 },selected?Control.Selected:Control.Rail,!reversing,10);
                 var g=Glyph(b,41,10,40,icon,selected?Accent:Muted);
                 Text(b,1,52,117,39,title,25,selected?Ink:Muted,selected,TextAnchor.MiddleCenter);
+                if(reversing)b.tooltip="Select Park to open " + title;
                 if(selected){var mark=Panel(b,0,26,3,46,Accent);animation.Add(_=>{g.tintColor=Accent;mark.style.backgroundColor=Accent;});}
             }
             Rail(100,"Home","Home","house",In(id,"home","stop"));Rail(212,"Navigation","Map","map",map);
@@ -70,7 +71,7 @@ namespace Apex.R1
             Text(modes,96,0,222,55,F("trackMode")?"Track mode":"Road mode",23,Ink,true);Glyph(modes,248,20,16,"chevron",Quiet);
             animation.Add(_=>iconMode.tintColor=Accent);
             if(F("passenger")){
-                var occupant=Touch(p,1245,3,349,61,"Passenger airbag status",()=>dispatch("Passenger airbag status"));
+                var occupant=Touch(p,1245,3,349,61,"Passenger airbag status",()=>dispatch("Passenger airbag status"),Control.Ghost,!reversing);
                 Original(occupant,3,10,43,40,"a183");Text(occupant,55,0,291,59,"Passenger airbag OFF",21,Amber,true);
             }else{
                 var outside=Touch(p,1358,5,250,55,"Outside conditions",()=>dispatch("Outside conditions"),Control.Ghost,!reversing);
@@ -79,9 +80,10 @@ namespace Apex.R1
             Live(p,1632,5,230,54,()=>V("time"),31,Ink,true,TextAnchor.MiddleRight,true);
             if(F("alerts")){
                 Panel(p,146,552,1774,56,F("redFault")?C("#49252a"):C("#3c3420"));
-                var warn=Touch(p,146,552,1774,56,"Read warning details",()=>dispatch("Read warning details"),Control.Overlay,true,0);
+                var warn=reversing ? Box(p,146,552,1774,56) :
+                    Touch(p,146,552,1774,56,"Read warning details",()=>dispatch("Read warning details"),Control.Overlay,true,0);
                 var sym=F("redFault")?"a024":"a029";Original(warn,50,8,40,37,sym);
-                Text(warn,111,0,1270,55,V("banner"),25,Ink,true);Text(warn,1410,0,295,55,"Warning details   ›",23,Ink,true,TextAnchor.MiddleRight);
+                Text(warn,111,0,1270,55,V("banner"),25,Ink,true);Text(warn,1340,0,365,55,reversing ? "Park for warning details" : "Warning details   ›",23,Ink,true,TextAnchor.MiddleRight);
             }
             Panel(p,146,608,1774,112,C("#121a1c"));Panel(p,146,608,1774,1,Line);
             var now=Touch(p,172,624,315,77,"Audio source",()=>dispatch("Dock · Open media"),Control.Ghost,!reversing);
@@ -94,9 +96,9 @@ namespace Apex.R1
                 Key(p,493,631,143,64,"Dock · Play or pause","Open call",null,Control.Soft,null,!reversing);
             else
             {
-                Round(p,493,631,64,"Dock · Play or pause",V("source")=="FM radio" ? "power" : F("playing") ? "pause" : "play",null,!reversing)
+                Round(p,493,631,64,"Dock · Play or pause",V("source")=="FM radio" ? "power" : F("playing") ? "pause" : "play")
                     .tooltip = V("source")=="FM radio" ? (F("playing") ? "Radio off" : "Radio on") : V("playText");
-                Round(p,572,631,64,"Dock · ›","next",null,!reversing)
+                Round(p,572,631,64,"Dock · ›","next")
                     .tooltip = V("source")=="FM radio" ? "Next preset" : "Next track";
             }
             Panel(p,672,641,1,44,Line);

@@ -140,7 +140,10 @@ namespace Apex.R1
                 PlayerPrefs.Save();
             }
             // UITK must finish dispatching pointer-up before a pressed element is replaced.
-            if(rebuildCabin && !(state.LiveDrive&&(action=="Shift up"||action=="Shift down")))Cabin?.RequestLayout();
+            bool preservePedal = state.LiveDrive && (action=="Shift up" || action=="Shift down") ||
+                before == "reverse" && state.ParkingActive && (action.StartsWith("Park ",StringComparison.Ordinal) ||
+                    action == "Camera signal");
+            if (rebuildCabin && !preservePedal) Cabin?.RequestLayout();
         }
         void SetVolume(float value,bool commit)
         {
@@ -180,13 +183,14 @@ namespace Apex.R1
                 else if(Input.GetKeyDown(KeyCode.Alpha3))Presenter(CockpitState.PresentationStep.Park);
                 else if(Input.GetKeyDown(KeyCode.Backspace))Presenter(CockpitState.PresentationStep.Reset);
             }
-            if(state.LiveDrive&&!proofRun){
+            if((state.LiveDrive||state.ParkingActive)&&!proofRun){
                 bool w=Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow),b=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow);
                 state.SetPedals(w||Cabin.AcceleratorHeld,b||Cabin.ServiceBrakeHeld);
                 if(Input.GetKeyDown(KeyCode.E))Dispatch("Sim/Shift up");
                 if(Input.GetKeyDown(KeyCode.Q))Dispatch("Sim/Shift down");
             }
             state.StepDrive(dt);
+            UpdateParkingChime(dt);
             if(state.Scene=="startup"&&(reveal-=dt)<=0)state.Ready();
             elapsed+=dt;
             if(elapsed>=(state.LiveDrive?.032f:.1f)){state.Advance(elapsed);elapsed=0;Refresh();}
@@ -202,7 +206,7 @@ namespace Apex.R1
             SyncOutput("Presenter","demo");
             Refresh();
         }
-        void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);if(starterClip)Destroy(starterClip);}
+        void OnDestroy(){foreach(var p in panels) if(p)Destroy(p);if(starterClip)Destroy(starterClip);if(parkingClip)Destroy(parkingClip);}
         void OnApplicationFocus(bool focused){if(!focused){Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);}}
     }
 }
