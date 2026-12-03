@@ -10,11 +10,12 @@ namespace Apex.R1
 
         void MountGlassEdges()
         {
+            if(Instrument)return;
             glassEdges=Drawing(Root,0,0,1920,720,pen=>{
                 float pulse=Mathf.Max(Illumination.ModeLight,Illumination.StarterLight);
                 Color enamel=Accent;
                 Color light=Illumination.ModeLight>0?Color.Lerp(Road,Track,Illumination.HighlightMix):enamel;
-                if(!Instrument && pulse>.002f && state.Scene!="startup")
+                if(pulse>.002f && state.Scene!="startup")
                 {
                     // Wash the header and dock's stamped flanges. The body, reading faces and touch targets stay clear.
                     for(int layer=0;layer<6;layer++)
@@ -31,62 +32,52 @@ namespace Apex.R1
                 for(int side=0;side<2;side++)
                 {
                     Vector2 At(float x,float y)=>P(side==0?x:1920-x,y);
-                    if(Instrument)
-                    {
-                        // Anodised side flanges are outboard of the flag, telltales and speed aperture.
-                        Shape(pen,C("#19252a"),At(0,88),At(11,97),At(37,161),At(26,238),At(10,269),At(10,499),At(31,539),At(25,579),At(0,600));
-                        Shape(pen,C("#253237"),At(0,100),At(8,109),At(29,165),At(19,236),At(4,267),At(4,504),At(23,542),At(17,574),At(0,583));
-                        for(int row=0;row<12;row++)
-                        {
-                            float y=137+row*8;
-                            float depth=10+8*Mathf.Sin(row*Mathf.PI/11);
-                            Stroke(pen,row%2==0?C("#405057"):C("#34444a"),1.5f,At(3,y+5),At(depth,y));
-                        }
-                        Stroke(pen,C("#566166"),1.3f,At(10,99),At(37,160),At(26,238));
-                    }
-                    // Keep the companion reveal on the edge of the glass. It never crosses the app or its tap targets.
-                    float outer=Instrument?9:4, inner=Instrument?22:8;
-                    var rim=new[]{At(outer,Instrument?279:95),At(inner,Instrument?304:119),
-                        At(inner,Instrument?472:560),At(outer,Instrument?493:584)};
-                    Stroke(pen,Color.Lerp(C("#28383c"),enamel,Instrument?.19f:.12f),Instrument?3.5f:2,rim);
+                    var rim=new[]{At(4,95),At(8,119),At(8,560),At(4,584)};
+                    Stroke(pen,Color.Lerp(C("#28383c"),enamel,.12f),2,rim);
                     if(pulse>.002f)
                     {
-                        Stroke(pen,A(light,.16f*pulse),Instrument?12:9,rim);
-                        Stroke(pen,A(light,.86f*pulse),Instrument?4.5f:3.4f,rim);
+                        Stroke(pen,A(light,.16f*pulse),9,rim);
+                        Stroke(pen,A(light,.86f*pulse),3.4f,rim);
                     }
                 }
             });
-            glassEdges.name=Instrument?"Driver inset glass edges":"Companion inset glass edges";
+            glassEdges.name="Companion inset glass edges";
         }
 
-        void DriverModeFascia(VisualElement p)
+        void DriverGrain(VisualElement parent)
         {
-            var finish=Drawing(p,0,0,1920,720,pen=>{
-                float level=Mathf.Max(Illumination.ModeLight,Illumination.StarterLight*.46f);
-                if(level<.002f)return;
-                Color c=Color.Lerp(Road,Track,Illumination.HighlightMix);
-                // These are physical faces behind the content; the ribbon, speed, gear, alerts and lamps are painted above them.
-                Shape(pen,A(c,.20f*level),P(48,291),P(522,291),P(546,312),P(520,341),P(360,322),P(219,305),P(48,314));
-                Shape(pen,A(c,.20f*level),P(1356,292),P(1830,292),P(1866,309),P(1866,335),P(1750,314),P(1491,327),P(1347,339));
-                Shape(pen,A(c,.135f*level),P(43,102),P(1836,102),P(1877,128),P(1851,124),P(1717,110),P(228,110),P(45,130));
-                Shape(pen,A(c,.16f*level),P(653,281),P(1240,281),P(1290,318),P(1288,338),P(1232,292),P(666,292),P(588,359),P(586,346));
-                Shape(pen,A(c,.19f*level),P(54,600),P(1860,600),P(1830,609),P(1449,607),P(1262,614),P(572,614),P(355,607),P(54,611));
-                Stroke(pen,A(c,.75f*level),3,P(47,129),P(67,102),P(505,102));
-                Stroke(pen,A(c,.75f*level),3,P(1414,102),P(1836,102),P(1874,128));
-                Stroke(pen,A(c,.75f*level),3,P(586,349),P(652,283),P(805,283));
-                Stroke(pen,A(c,.75f*level),3,P(1081,283),P(1240,283),P(1289,320));
-            });
-            finish.name="Driver illuminated castings";
-            float old=-1,oldHue=-1;
+            var grain=Picture(parent,0,0,1920,720,"Studio/forged-carbon",Color.white,ScaleMode.StretchToFill);
+            grain.name="Driver forged carbon";
+            Color charcoal=C("#2c393e"), silver=C("#525f62"), bronze=C("#62594f");
+            Color32 previous=default;
+            void Expose()
+            {
+                Color idle=Color.Lerp(charcoal,Color.Lerp(silver,bronze,modeBlend*.7f),Illumination.EngineBreath);
+                float glint=Mathf.Max(Illumination.ModeLight*.64f,Illumination.StarterLight*.38f);
+                Color32 current=Color.Lerp(idle,Color.Lerp(silver,bronze,Illumination.HighlightMix),glint);
+                if(previous.Equals(current))return;
+                previous=current;grain.tintColor=current;
+            }
+            Expose();
+            animation.Add(_=>Expose());
+        }
+
+        void DriverModeFascia(VisualElement parent)
+        {
+            var light=Panel(parent,65,82,1790,4,Color.clear);
+            light.name="Driver mode illumination";
+            Color32 previous=default;
             animation.Add(_=>{
-                float now=Mathf.Max(Illumination.ModeLight,Illumination.StarterLight*.46f);
-                if(now==old && Illumination.HighlightMix==oldHue)return;
-                old=now;oldHue=Illumination.HighlightMix;finish.MarkDirtyRepaint();
+                float intensity=Mathf.Max(Illumination.ModeLight,Illumination.StarterLight*.45f);
+                Color32 color=A(Color.Lerp(Road,Track,Illumination.HighlightMix),intensity*.80f);
+                if(previous.Equals(color))return;
+                previous=color;light.style.backgroundColor=(Color)color;
             });
         }
 
         void UpdateGlassEdges()
         {
+            if(glassEdges==null)return;
             float level=Mathf.Max(Illumination.ModeLight,Illumination.StarterLight);
             if(previousEdgeMix==modeBlend && previousEdgeLight==level)return;
             previousEdgeMix=modeBlend;previousEdgeLight=level;

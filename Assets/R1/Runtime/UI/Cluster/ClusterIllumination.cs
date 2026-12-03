@@ -6,6 +6,9 @@ namespace Apex.R1
     internal sealed class ClusterIllumination
     {
         internal const float ModeSeconds = 1.05f;
+        internal const float BreathSeconds = 5.2f;
+        float breathTime;
+        internal float EngineBreath { get; private set; }
         const float CatchFade = .56f;
         bool initialized, track, wasStarting;
         float from, inheritedLight, fromHue, modeTime = ModeSeconds, catchTime = CatchFade;
@@ -27,7 +30,7 @@ namespace Apex.R1
             Prime(state);
             dt = Mathf.Max(0, dt);
             bool selected = state.Flag("trackMode");
-            bool quiet = state.Get("motion") == "Reduced" || state.ClusterInterruption.HasValue;
+            bool quiet = state.Get("motion") == "Reduced" || state.ClusterInterruption.HasValue || !state.InstrumentFeedAvailable;
             if (selected != track)
             {
                 track = selected;
@@ -49,6 +52,21 @@ namespace Apex.R1
             catchTime = quiet ? CatchFade : Mathf.Min(CatchFade, catchTime + dt);
             StarterLight = quiet ? 0 : state.Starting ? Mathf.SmoothStep(0, 1, state.IgnitionProgress) :
                 state.Flag("engine") ? 1 - Mathf.SmoothStep(0, 1, catchTime / CatchFade) : 0;
+
+            // An oblique light catches the carbon at idle. Keep the instrument face steady.
+            bool engineLit = !quiet && state.Flag("engine") && !state.Starting && !state.Flag("pause") &&
+                !state.Flag("lampTest") && !state.ParkingActive && state.Get("gear") != "R";
+            if (engineLit)
+            {
+                breathTime = Mathf.Repeat(breathTime + dt, BreathSeconds);
+                float cycle = .5f - .5f * Mathf.Cos(2f * Mathf.PI * breathTime / BreathSeconds);
+                EngineBreath = cycle * (state.VerifiedPark ? 1f : .22f);
+            }
+            else
+            {
+                breathTime = 0;
+                EngineBreath = 0;
+            }
         }
     }
 }

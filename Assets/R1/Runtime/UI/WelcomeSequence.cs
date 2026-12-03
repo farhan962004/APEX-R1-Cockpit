@@ -7,71 +7,132 @@ namespace Apex.R1
     {
         internal const float WelcomeDuration = CockpitState.WelcomeLength;
 
+        static float OpeningEase(float from, float to, float time)
+        {
+            return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from, to, time));
+        }
+
+        string OpeningProfile()
+        {
+            if (!state.VerifiedPark) return "";
+            return (F("valet") ? "Valet" : F("guest") ? "Guest" : V("account") ?? "").Trim();
+        }
+
+        float OpeningSignature(float time)
+        {
+            return Reduced ? (time < 3.86f ? 1 : 0) : 1 - OpeningEase(3.42f, 3.82f, time);
+        }
+
+        float OpeningGreeting(float time, bool holdAtEnd = false)
+        {
+            float arrival = Reduced ? (time >= 3.86f ? 1 : 0) : OpeningEase(3.86f, 4.18f, time);
+            if (holdAtEnd) return arrival;
+            float departure = Reduced ? (time >= WelcomeDuration ? 1 : 0) : OpeningEase(5.55f, 5.92f, time);
+            return arrival * (1 - departure);
+        }
+
+        Image OpeningBadge(VisualElement parent, float x, float y, float visibleWidth, string surface)
+        {
+            // The team's a001 export has 1440 x 144 px of lettering on a 1560 x 192 px transparent canvas.
+            float width = visibleWidth * 1560 / 1440, height = visibleWidth * 192 / 1440;
+            var badge = Original(parent, x, y, width, height, "a001");
+            badge.name = "Opening " + surface + " badge";
+            badge.tintColor = C("#b9c1bc");
+            var texture = badge.image;
+            var pass = Box(parent, x, y, width, height);
+            pass.name = "Opening " + surface + " optical pass";
+            float centre = 0;
+
+            // The reflectance samples the same RGBA lettering. Transparent counters and gaps never catch light.
+            pass.generateVisualContent += context =>
+            {
+                if (!texture) return;
+                const int columns = 48;
+                var mesh = context.Allocate(2 * (columns + 1), 6 * columns, texture);
+                for (int column = 0; column <= columns; column++)
+                {
+                    float u = column / (float)columns;
+                    for (int row = 0; row < 2; row++)
+                    {
+                        float distance = Mathf.Abs(u - centre + (row - .5f) * .043f);
+                        float intensity = 1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01(distance / .126f));
+                        mesh.SetNextVertex(new Vertex
+                        {
+                            position = new Vector3(width * u, height * row, Vertex.nearZ),
+                            uv = new Vector2(u, 1 - row),
+                            tint = new Color32(255, 255, 255, (byte)(255 * intensity))
+                        });
+                    }
+                }
+                for (int column = 0; column < columns; column++)
+                {
+                    ushort top = (ushort)(2 * column), bottom = (ushort)(top + 1);
+                    ushort nextTop = (ushort)(top + 2), nextBottom = (ushort)(top + 3);
+                    mesh.SetNextIndex(top); mesh.SetNextIndex(nextTop); mesh.SetNextIndex(nextBottom);
+                    mesh.SetNextIndex(top); mesh.SetNextIndex(nextBottom); mesh.SetNextIndex(bottom);
+                }
+            };
+
+            float lastTime = -1;
+            bool lastReduced = !Reduced;
+            void Reflect()
+            {
+                float time = state.WelcomePosition;
+                if (lastTime == time && lastReduced == Reduced) return;
+                lastTime = time;
+                lastReduced = Reduced;
+                bool lit = !Reduced && time > .48f && time < 2.65f;
+                pass.style.display = lit ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!lit) return;
+                centre = Mathf.Lerp(-.17f, 1.10f, Mathf.InverseLerp(.48f, 2.65f, time));
+                pass.MarkDirtyRepaint();
+            }
+            Reflect();
+            animation.Add(_ => Reflect());
+            return badge;
+        }
+
         void WelcomeSequence(VisualElement parent)
         {
-            // The 3:1 photograph is centred on the car. Cropping the empty wall preserves both bumpers and the floor reflection.
-            const float scale=720f/724, origin=-170;
-            var frame=Box(parent,0,0,1920,720);
-            frame.name="Companion opening artwork";
-            frame.style.overflow=Overflow.Hidden;
-            var photo=Picture(frame,origin,0,2172*scale,720,R1CabinArtwork.Exterior,Color.white);
-            photo.name="APEX R1 garage photograph";
-            Vector2 Survey(float x,float y)=>P(origin+x*scale,y*scale);
-            var shoulder=new[]{Survey(955,412),Survey(986,373),Survey(1019,349),Survey(1063,323),
-                Survey(1104,314),Survey(1166,315),Survey(1201,291),Survey(1253,253),Survey(1306,232),
-                Survey(1361,220),Survey(1422,215),Survey(1486,220),Survey(1555,235),Survey(1632,245),Survey(1704,260)};
-            var sill=new[]{Survey(1200,482),Survey(1321,468),Survey(1417,461),Survey(1488,441)};
+            var frame = Box(parent, 0, 0, 1920, 720);
+            frame.name = "Companion opening artwork";
+            frame.style.overflow = Overflow.Hidden;
+            frame.style.backgroundColor = Base;
+            // Native photo aspect ratio, with the crop taken from the empty garage walls.
+            var photo = Picture(frame, -170, 0, 2172 * (720f / 724), 720, R1CabinArtwork.Exterior, Color.white);
+            photo.name = "APEX R1 garage photograph";
+            OpeningBadge(frame, 82, 84, 368, "companion");
 
-            float shine=-2, sillLight=0, floorLight=0;
-            var finish=Drawing(frame,0,0,1920,720,pen=>{
-                for(int i=0;i<34;i++)
-                {
-                    float x=i*28,alpha=.44f*(1-Mathf.SmoothStep(0,1,i/33f));
-                    Shape(pen,A(Base,alpha),P(x,0),P(x+28,0),P(x+28,720),P(x,720));
-                }
-                Stroke(pen,C("#4a5352"),1.4f,P(86,589),P(165,589),P(174,583),P(351,583));
-                if(floorLight>.005f)Stroke(pen,A(Road,floorLight*.74f),2.5f,P(87,589),P(163,589),P(173,583),P(219,583));
-                if(Reduced)return;
-                for(int i=1;i<shoulder.Length;i++)
-                {
-                    float strength=Mathf.Clamp01(1-Mathf.Abs(shine-i)/2.1f);
-                    if(strength>.01f)Stroke(pen,A(Ink,.55f*strength),2.6f,shoulder[i-1],shoulder[i]);
-                }
-                if(sillLight>.005f)Stroke(pen,A(Ink,.38f*sillLight),2,sill);
-            });
-            Original(frame,84,75,372,56,"a001");
-            Text(frame,88,158,480,46,"R1   /   V8",28,Muted,true,TextAnchor.MiddleLeft,true,2);
-            var title=Text(frame,79,257,740,126,"Precision",108,Ink,true,TextAnchor.MiddleLeft,true);
-            var subtitle=Text(frame,79,359,748,126,"creates power.",108,Ink,true,TextAnchor.MiddleLeft,true);
-            var welcome=Text(frame,79,257,726,123,"Welcome,",94,Ink,true,TextAnchor.MiddleLeft,true);
-            var identity=Text(frame,79,356,735,122,"",94,Ink,true,TextAnchor.MiddleLeft,true);
-            identity.name="Companion opening profile";
-            var profile=Text(frame,88,512,660,43,"",26,Muted);
-            float lastPosition=-1;bool lastReduced=!Reduced;string lastIdentity=null;
+            var precision = Text(frame, 78, 249, 734, 126, "Precision", 108, Ink, true, TextAnchor.MiddleLeft, true);
+            var power = Text(frame, 78, 353, 748, 126, "creates power.", 108, Ink, true, TextAnchor.MiddleLeft, true);
+            precision.name = "Companion opening signature";
+            var welcome = Text(frame, 80, 255, 726, 120, "", 94, Ink, true, TextAnchor.MiddleLeft, true);
+            var identity = Text(frame, 80, 351, 737, 123, "", 94, Ink, true, TextAnchor.MiddleLeft, true);
+            identity.name = "Companion opening profile";
+            float lastTime = -1;
+            bool lastReduced = !Reduced;
+            string lastName = null;
             void Paint()
             {
-                float t=state.WelcomePosition;
-                string account=state.VerifiedPark ? F("valet")?"Valet":F("guest")?"Guest":V("account") : "";
-                account=account??"";
-                if(t==lastPosition && lastReduced==Reduced && lastIdentity==account)return;
-                lastPosition=t;lastReduced=Reduced;lastIdentity=account;
-                bool anonymous=string.IsNullOrWhiteSpace(account);
-                welcome.text=anonymous?"Welcome.":"Welcome,";
-                identity.text=anonymous?"":account+".";
-                identity.style.fontSize=account.Length>14?64:94;
-                profile.text=F("valet")?"Valet profile":F("guest")?"Guest profile":"Driver profile";
-                float exchange=Reduced?(t>=4.45f?1:0):Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.78f,4.53f,t));
-                float exposure=Reduced?1:Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,2.1f,t));
-                photo.tintColor=Color.Lerp(C("#82919a"),Color.white,exposure);
-                title.style.opacity=subtitle.style.opacity=1-exchange;
-                welcome.style.opacity=identity.style.opacity=profile.style.opacity=exchange;
-                welcome.style.translate=identity.style.translate=new Translate(0,Reduced?0:9*(1-exchange));
-                shine=Reduced?-3:Mathf.InverseLerp(.4f,3.5f,t)*(shoulder.Length+3)-2;
-                sillLight=Reduced?0:Mathf.Clamp01(1-Mathf.Abs(t-3.35f)/.65f);
-                floorLight=Reduced?.5f:Mathf.SmoothStep(0,1,Mathf.InverseLerp(.1f,2,t))*(1-.58f*exchange);
-                finish.MarkDirtyRepaint();
+                float time = state.WelcomePosition;
+                string person = OpeningProfile();
+                if (time == lastTime && lastReduced == Reduced && lastName == person) return;
+                lastTime = time;
+                lastReduced = Reduced;
+                lastName = person;
+                welcome.text = person.Length == 0 ? "Welcome." : "Welcome,";
+                identity.text = person.Length == 0 ? "" : person + ".";
+                identity.style.fontSize = person.Length > 14 ? 66 : 94;
+                float signature = OpeningSignature(time);
+                float salutation = OpeningGreeting(time, holdAtEnd: true);
+                precision.style.opacity = power.style.opacity = signature;
+                welcome.style.opacity = identity.style.opacity = salutation;
+                precision.style.display = power.style.display = signature > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                welcome.style.display = identity.style.display = salutation > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
-            Paint();animation.Add(_=>Paint());
+            Paint();
+            readings.Add(Paint);
+            animation.Add(_ => Paint());
         }
     }
 }
