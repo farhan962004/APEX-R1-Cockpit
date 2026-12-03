@@ -47,7 +47,7 @@ namespace Apex.R1
             Row(cabin,2,810,"Wireless devices","Wireless devices",F("valet")?"Valet privacy active":V("phoneState"),"bluetooth");
             Row(vehicle,0,838,"Driver profile","Driver profile",V("account"),"user");
             Row(vehicle,1,838,"Vehicle & valet","Valet mode",V("valetState"),"lock");
-            Row(vehicle,2,838,"System information","System information","Software and simulation controls","settings");
+            Row(vehicle,2,838,"System information","System information","Software and device details","settings");
         }
 
         void Apps(VisualElement parent)

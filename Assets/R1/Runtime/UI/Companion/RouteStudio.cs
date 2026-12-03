@@ -17,10 +17,11 @@ namespace Apex.R1
         float pendingMapZoom = 1;
         Vector2 mapPan;
         string placeQuery = "";
+        string placeScope = "All places";
         bool returnToResults;
         internal void ResetPresentationView()
         {
-            zoom=1;pendingMapZoom=1;mapPan=Vector2.zero;detail="";placeQuery="";returnToResults=false;
+            zoom=1;pendingMapZoom=1;mapPan=Vector2.zero;detail="";placeQuery="";placeScope="All places";returnToResults=false;
             ResetHomePages();
             SetClimateTab(false);
             if(simLayer!=null)SetSimOpen(false);
@@ -375,7 +376,7 @@ namespace Apex.R1
             if (preview && detail != "itinerary" && canSearch)
             {
                 var search = Touch(p, mapX + 96, top + 13, 321, 58, "Search places", () => {
-                    placeQuery = ""; returnToResults = false; OpenDetail("search");
+                    placeQuery = "";placeScope="All places";returnToResults = false;OpenDetail("search");
                 }, Control.Soft, true, 10);
                 search.style.backgroundColor = C("#1b292a");
                 Border(search, C("#71847b"));
@@ -414,6 +415,16 @@ namespace Apex.R1
             string role = lost ? "GPS SIGNAL" : arrived ? "ARRIVAL" : preview ? "ROUTE PREVIEW" : "NEXT MANOEUVRE";
             var mast = Panel(card, 1, 0, cardW - 1, 217, lost ? C("#2d2820") : preview ? C("#1b2d34") : C("#1d343d"));
             Kicker(mast, 32, 24, 565, role);
+            if(preview && state.CanSaveDestination)
+            {
+                bool saved=state.SavedDestination(state.Destination);
+                var save=Touch(mast,439,14,165,52,"Save road destination",()=>dispatch("Save road destination"),Control.Overlay);
+                PhoneStar(save,9,13,25,saved?Road:Muted,saved);
+                Text(save,49,0,108,50,saved?"Saved":"Save",22,saved?Road:Ink,true);
+                save.tooltip=saved?"Remove from saved places":"Save this destination";
+            }
+            if(!lost && !arrived && !preview)
+                Live(mast,395,22,208,35,()=>state.RouteStepCaption,20,Muted,true,TextAnchor.MiddleRight).name="Roadbook step";
             var icon = Panel(mast, 32, 87, 78, 78, A(tint, .10f), 13);
             var symbol = Glyph(icon, 16, 16, 46, glyph, tint);
             if (!lost && !arrived && !preview)
@@ -427,7 +438,7 @@ namespace Apex.R1
                 arrived || preview ? state.Destination.Name : V("nextTurn"), 55, Ink, true, TextAnchor.MiddleLeft, true).name = "Roadbook instruction";
             var location = Live(mast, 132, 149, 475, 42, () => lost ?
                 (state.LastValidFixUtc.HasValue ? "Last fix  " + state.LastFixTime : "Waiting for a position fix") :
-                arrived || preview ? state.Destination.Area : V("leg"), 25, Muted);
+                arrived || preview ? state.Destination.Area : state.NextRoadCue, 25, Muted);
             if (lost) location.name = "Last GPS fix";
             Panel(card, 1, 217, cardW - 1, 2, A(tint, .60f));
             if (lost)
@@ -445,17 +456,21 @@ namespace Apex.R1
                 Key(card, 31, buttonY, 277, 67, circuit ? "Open track preparation" : "View completed trip", circuit ? "Track prep" : "View trip",
                     circuit ? "flag" : "trip", Control.Primary, null, state.VerifiedPark);
                 Key(card, 322, buttonY, 283, 67, "New destination", "New route", "map", Control.Soft, () => {
-                    dispatch("New destination"); Refresh(); placeQuery = ""; returnToResults = false; OpenDetail("search");
+                    dispatch("New destination"); Refresh(); placeQuery = "";placeScope="All places";returnToResults = false;OpenDetail("search");
                 }, state.VerifiedPark);
                 return;
             }
             if (preview)
             {
-                Text(card, 35, 242, 300, 39, "Route distance", 23, Muted);
-                Text(card, 32, 275, 303, 75, state.ForwardRouteIssue.Length==0?state.RouteDistance(state.PlannedMetres):"—", 57, Ink, true, TextAnchor.MiddleLeft, true);
-                Key(card, 356, 264, 251, 64, "Route details", "Itinerary", "list", Control.Ghost, () => OpenDetail("itinerary"), state.VerifiedPark && state.ForwardRouteIssue.Length==0);
+                Text(card, 35, 228, 300, 35, "From your position", 22, Muted);
+                Text(card, 32, 257, 303, 66, state.ForwardRouteIssue.Length==0?state.RouteDistance(state.PlannedMetres):"—", 52, Ink, true, TextAnchor.MiddleLeft, true);
+                Key(card, 356, 247, 251, 65, "Route details", "Itinerary", "trip", Control.Ghost, () => OpenDetail("itinerary"), state.VerifiedPark && state.ForwardRouteIssue.Length==0);
                 bool canStart = canSearch && state.ForwardRouteIssue.Length==0;
-                if (!canStart)
+                if(canStart)
+                {
+                    Text(card,35,325,570,51,state.PreviewFirstStep,23,Muted).name="Preview first step";
+                }
+                else
                 {
                     string reason = !F("core") ? "Vehicle data unavailable" : !state.VerifiedPark ? "Select Park to plan a route" :
                         state.ForwardRouteIssue.Length!=0 ? state.ForwardRouteIssue : "End lap timing to start guidance";
@@ -482,7 +497,7 @@ namespace Apex.R1
                 if(distance>state.RouteOrigin && state.PlannedMetres>0)
                     Panel(rail,progressWidth*(float)((distance-state.RouteOrigin)/state.PlannedMetres),-2,3,9,C("#e0ebdf"),1);
             }
-            Live(card, 34, 328, 567, 45, () => V("dRoute") + " remaining", 26, Muted);
+            Live(card, 34, 328, 567, 45, () => state.NavigationDistance(Math.Max(0,state.Destination.Metres-state.RouteMetres))+" remaining", 26, Muted);
             Key(card, 31, buttonY, 280, 67, follow ? "Overview" : "Follow", follow ? "Overview" : "Follow car",
                 follow ? "map" : "locate", follow ? Control.Selected : Control.Soft);
             Key(card, 322, buttonY, 283, 67, "End route", "End route", null, Control.Ghost);
@@ -507,7 +522,7 @@ namespace Apex.R1
                 bool last = i == state.Destination.Legs - 1;
                 float y = 170 + row++ * 84;
                 Glyph(card, 32, y + 10, 32, last ? "flag" : i == 0 ? "routeRight" : "routeLeft", last ? Road : Aqua);
-                Text(card, 84, y, 389, 53, last ? "Arrive at "+state.Destination.Name : i == 0 ? "Right onto Circuit Approach" : "Left toward North paddock", 25, Ink, true);
+                Text(card, 84, y, 389, 53, state.RoadStepName(i), 25, Ink, true);
                 Text(card, 475, y, 127, 53, state.RouteDistance(distance-state.RouteOrigin), 22, Muted, false, TextAnchor.MiddleRight);
                 if (!last) Panel(card, 83, y + 65, 519, 1, Line);
             }

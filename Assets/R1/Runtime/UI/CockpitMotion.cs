@@ -29,7 +29,7 @@ namespace Apex.R1
         void BeginPageChange(string next, bool sceneChanged, bool structureChanged)
         {
             if (Instrument) return;
-            bool urgent = F("redFault") || !F("core") || In(next, "reverse", "gps", "arrived", "alerts", "oilWarn", "oilData");
+            bool urgent = state.ClusterInterruption.HasValue || In(next, "startup", "reverse", "gps", "arrived", "alerts", "oilWarn", "oilData");
             bool transition = sceneChanged || detailTransition;
             if (transition || urgent || Reduced || structureChanged)
             {

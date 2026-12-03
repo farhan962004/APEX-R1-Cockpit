@@ -4,7 +4,7 @@ namespace Apex.R1
 {
     public sealed partial class CockpitPlayer
     {
-        bool advanceProofOpening;
+        bool advanceProofOpening, unattendedWelcome;
         int lastWelcomeKeyFrame = -1;
         KeyCode lastWelcomeKey;
 
@@ -16,6 +16,8 @@ namespace Apex.R1
         {
             advanceProofOpening = proofRun && !Argument("-r1-monitor-proof");
             state.PrepareWelcome(false);
+            unattendedWelcome=!proofRun && !Application.isEditor && Argument("-r1-dual") && !Argument("-r1-window") && Display.displays.Length>1;
+            if(unattendedWelcome)BeginMonitorWelcome();
         }
 
         internal void BeginMonitorWelcome()
@@ -27,6 +29,7 @@ namespace Apex.R1
         internal void ReplayMonitorWelcome()
         {
             if (!CanReplayMonitorWelcome) return;
+            unattendedWelcome=false;
             state.PrepareWelcome(true);
             advanceProofOpening = false;
             Refresh();
@@ -50,6 +53,7 @@ namespace Apex.R1
             if (!MonitorWelcomeShowing) return;
             if (advanceProofOpening || !state.CanShowWelcome) { SkipMonitorWelcome(); return; }
             state.AdvanceWelcome(dt);
+            if(unattendedWelcome && state.WelcomeState==WelcomeTransport.Finished){unattendedWelcome=false;SkipMonitorWelcome();}
         }
 
         internal bool HandleMonitorWelcomeAction(string action)

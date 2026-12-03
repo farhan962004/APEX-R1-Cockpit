@@ -63,7 +63,10 @@ namespace Apex.R1
             Require(model.WelcomeState==WelcomeTransport.Paused && held>0,"Space pauses a running opening");
             yield return new WaitForSecondsRealtime(.25f);
             Require(model.WelcomePosition==held,"A paused opening keeps its exact frame");
-            var track=player.Cabin.Root.Q("Opening timeline");
+            var slider=bar.Q<Slider>("Opening timeline");
+            Require(Shown(slider) && player.Cabin.Root.Q("Opening timeline")==null && player.Instruments.Root.Q("Opening timeline")==null,
+                "Playback transport stays in the presenter strip");
+            var track=slider.Q(className:"unity-base-slider__tracker") ?? slider;
             var seek=track.LocalToWorld(new Vector2(track.layout.width*.83f,track.layout.height*.5f));
             var picked=track.panel.Pick(seek);
             Require(picked==track || track.Contains(picked),"Timeline is physically pickable");

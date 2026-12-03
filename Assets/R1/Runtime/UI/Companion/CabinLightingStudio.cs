@@ -6,12 +6,14 @@ namespace Apex.R1
     internal sealed partial class StudioSurface
     {
         int lightTabDirection;
+        bool openListeningLighting;
 
         static Color CabinLampHue(string preset) => CabinLightProjection.Hue(preset);
 
         void CabinLightingPage(VisualElement p)
         {
             bool parked = state.CanTuneLighting;
+            if (openListeningLighting) { detail=parked?"sync":""; openListeningLighting=false; }
             bool readingPage = parked && detail == "reading";
             bool syncPage = parked && detail == "sync";
             if (!parked && (detail == "reading" || detail == "sync")) detail = "";
@@ -19,7 +21,7 @@ namespace Apex.R1
             Live(p, 706, 86, 395, 54, () => state.AmbientOutputLevel==0 ? "Ambient output · Off" :
                 "Output · "+V("ambientPreset")+" "+state.AmbientOutputLevel+"%",23,Muted,true,TextAnchor.MiddleRight).name="Cabin ambient output";
             const float previewWidth = 926;
-            CabinLightingPreview(p, 178, 152, previewWidth, previewWidth * 819f / 1921f, parked && !readingPage && !syncPage);
+            CabinLightingPreview(p,178,152,previewWidth,previewWidth*819f/1921f,parked&&!readingPage&&!syncPage,readingPage);
             var card = SurfaceCard(p, 1124, 89, 736, 456);
             if (!parked) { DrivingLights(card); return; }
 
@@ -59,7 +61,7 @@ namespace Apex.R1
             lightTabDirection = 0;
         }
 
-        void CabinLightingPreview(VisualElement p, float x, float y, float width, float height, bool showZones)
+        void CabinLightingPreview(VisualElement p, float x, float y, float width, float height, bool showZones,bool readingPage)
         {
             var frame = Box(p, x, y, width, height);
             frame.name = "Illuminated R1 interior";
@@ -68,10 +70,29 @@ namespace Apex.R1
             var previewLights = R1CabinArtwork.Mount(frame,state);
             animation.Add(previewLights.Animate);
             Border(frame, Line);
-            if (!showZones) return;
+            if (!showZones && !readingPage) return;
             float fit=Mathf.Min(width/InteriorPreview.Width,height/InteriorPreview.Height);
             float photoWidth=InteriorPreview.Width*fit, photoHeight=InteriorPreview.Height*fit;
             float left=(width-photoWidth)*.5f, top=(height-photoHeight)*.5f;
+            if (readingPage)
+            {
+                void ReadingLamp(float position,string label,string field,string action)
+                {
+                    // Both lamp coordinates register to the two ceiling lens masks in the cabin photograph.
+                    float centre=left+position*photoWidth;
+                    bool lit=F(field);
+                    Panel(frame,centre-3,top+photoHeight*.020f-3,6,6,lit?Amber:Ink,3);
+                    Panel(frame,centre-1,top+photoHeight*.020f+4,2,14,lit?Amber:Muted);
+                    var button=Touch(frame,centre-(label=="Driver"?94:43),top+photoHeight*.020f+17,138,51,"Cabin reading marker "+label,()=>dispatch(action),
+                        lit?Control.Selected:Control.Soft);
+                    Panel(button,7,21,9,9,lit?Amber:Quiet,5);
+                    Text(button,20,0,111,49,label,17,Ink,true,TextAnchor.MiddleCenter);
+                    button.tooltip=label+" reading lamp · "+(lit?"on":"off");
+                }
+                ReadingLamp(.423f,"Driver","driverReading","Driver reading lamp");
+                ReadingLamp(.589f,"Passenger","passengerReading","Passenger reading lamp");
+                return;
+            }
             void Zone(float px,float py,string title,string field,string command)
             {
                 var hit=Touch(frame,left+px*photoWidth-27,top+py*photoHeight-27,54,54,"Cabin zone marker "+title,()=>dispatch(command),Control.Ghost);

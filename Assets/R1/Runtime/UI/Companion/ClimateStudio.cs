@@ -99,9 +99,10 @@ namespace Apex.R1
             Panel(temp,28,216,579,1,Line);
             bool automatic=V("automatic")=="Auto";
             var auto=Touch(temp,23,239,585,94,"Auto",()=>dispatch("Auto"),automatic?Control.Selected:Control.Soft,!F("defrost"));
+            auto.tooltip=automatic?"Fan demand follows the difference between the set and outside temperatures":"Use automatic fan speed";
             Glyph(auto,20,24,36,"fan",automatic?Accent:Muted);
             Text(auto,78,5,361,42,"Auto climate",30,Ink,true);
-            Text(auto,79,49,420,32,F("defrost")?"Front defrost active":automatic?"Fan speed automatic":"Manual fan control",22,Muted);
+            Text(auto,79,49,420,32,F("defrost")?"Front defrost active":automatic?"Automatic fan · Level "+V("fan"):"Manual fan · Level "+V("fan"),22,Muted);
             SwitchThumb(auto,490,27,"Auto",automatic);
 
             var cabin=SurfaceCard(p,853,168,1007,368);
@@ -236,6 +237,9 @@ namespace Apex.R1
             Text(max,63,0,260,55,manualAllowed?"Front MAX defrost":"Turn off MAX",24,Ink,true);
             if (!manualAllowed)
                 Text(air,381,306,453,49,"Turn off MAX to restore your airflow.",20,Muted);
+            else
+                Key(air,383,302,447,56,"Airflow automatic fan",V("automatic")=="Auto"?"Return to manual fan":"Use automatic fan",
+                    "fan",Control.Ghost,()=>dispatch("Auto"));
         }
         void CabinDiagram(VisualElement p,float x,float y,float w,float h,bool showIntake=false)
         {

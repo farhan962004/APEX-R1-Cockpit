@@ -31,7 +31,8 @@ namespace Apex.R1
             Check(player.State.Scene=="startup" && player.Instruments.Root.Q<Label>("Cluster road speed")!=null,
                 "The cluster remains readable during the companion welcome");
             Shot(1,"Welcome Robert");Shot(0,"Welcome live instruments");
-            Tap("Skip");
+            Check(player.Cabin.Root.Q<Button>("Skip")==null && player.HandleMonitorWelcomeKey(KeyCode.Return),
+                "Enter leaves the opening from the presenter controls while its artwork stays unobstructed");
             Check(player.State.Scene=="screen","Parked replay returns to Display & units");
             Tap("Home");
             PathThrough("Simulation strip","Sim Signals","Sim Stage cold start","Sim Close");

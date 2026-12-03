@@ -11,7 +11,7 @@ namespace Apex.R1
         internal float WelcomePosition { get; private set; }
         string beforeWelcome;
 
-        internal bool CanShowWelcome => VerifiedPark && !Starting && !Flag("redFault") && !Flag("caution") &&
+        internal bool CanShowWelcome => VerifiedPark && !Starting && !ClusterInterruption.HasValue &&
             !Flag("callActive") && !DisplayFitOpen && Get("session") is not ("Armed" or "Timing");
 
         internal void PrepareWelcome(bool replay)

@@ -90,6 +90,48 @@ namespace Apex.R1
             ? Math.Round(report.WindKmh / 1.609344).ToString(Invariant) + " mph " + report.WindDirection
             : report.WindKmh.ToString(Invariant) + " km/h " + report.WindDirection;
 
+        internal string RainOutlook(StationReport report)
+        {
+            if (!report.Fresh || !report.ForecastUtc.HasValue) return "Current outlook unavailable";
+            int first=0;
+            while (first<report.Hours.Length && report.ForecastHourUtc(first)<=DateTime.UtcNow) first++;
+            if (first==report.Hours.Length) return "Forecast expired";
+            bool raining=report.Sky==StationSky.Rain;
+            int peak=0;
+            for (int i=first;i<report.Hours.Length;i++)
+            {
+                int chance=report.Hours[i].RainChance;
+                peak=Math.Max(peak,chance);
+                if ((raining && chance<50) || (!raining && chance>=50))
+                    return chance+"% at "+ObservationTime(report.ForecastHourUtc(i));
+            }
+            return "Up to "+peak+"% over "+(report.Hours.Length-first)+(first==report.Hours.Length-1?" hour":" hours");
+        }
+
+        internal bool CanReviewWeatherCircuit => VerifiedPark && Get("session")=="Idle" && !Flag("redFault");
+        bool OpenWeatherCircuit(string action)
+        {
+            const string prefix="Weather circuit ";
+            if (Scene!="weather" || !action.StartsWith(prefix,StringComparison.Ordinal)) return false;
+            if (CanReviewWeatherCircuit)
+                foreach(var circuit in CircuitDirectory.Saved)
+                    if (action==prefix+circuit.Id)
+                    {
+                        Scene="track";
+                        HandleCircuitCommand("Select circuit "+circuit.Id);
+                        break;
+                    }
+            return true;
+        }
+
+        void RefreshAutomaticFan()
+        {
+            if (Get("automatic")!="Auto" || Flag("defrost")) return;
+            int load=VehicleStation.Fresh?Math.Abs(VehicleStation.Celsius-Number("cabin")):3;
+            int demand=Math.Clamp(1+(load+1)/3,1,5);
+            if (Number("fan")!=demand) Set("fan",demand.ToString(Invariant));
+        }
+
         internal static bool FreshObservation(DateTime? observation)
         {
             if (!observation.HasValue) return false;

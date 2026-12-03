@@ -7,17 +7,20 @@ using View = Apex.R1.CockpitPlayer.PreviewMode;
 namespace Apex.R1
 {
     // The monitor toolbar lives outside both native panels and stays put when either display is enlarged.
-    internal sealed class DesktopDriveDesk
+    internal sealed partial class DesktopDriveDesk
     {
         readonly CockpitPlayer player;
         readonly VisualElement bar, views, ignitionRow, openingRow, gears, utilities, readout, lamp, options;
         readonly VisualElement shiftSection, replaySection, openingSection;
+        readonly Action layoutChanged;
+        readonly bool dedicated;
         readonly ScrollView optionList;
         readonly Label speed, stateLabel;
         readonly Button optionsButton, fullscreen, inspect, start, gas, brake, play, enter, gearbox;
         readonly Dictionary<View, Button> viewButtons = new();
         readonly Dictionary<DeskControl, Button> actions = new();
         readonly Dictionary<DeskControl, int> pedalPointers = new();
+        readonly Label keyboardHint;
         bool optionsOpen, opening, shortLabels, hasLayout;
         float width, height, layoutScale, nextFullscreenRead;
         View view;
@@ -27,9 +30,11 @@ namespace Apex.R1
         static readonly Color IdleLamp = new Color32(116, 135, 134, 255);
         static readonly Color FaultLamp = new Color32(247, 149, 113, 255);
 
-        public DesktopDriveDesk(CockpitPlayer player, VisualElement root, Action<View> select, Action inspectDash, Action toggleFullscreen, Action fitWindow)
+        public DesktopDriveDesk(CockpitPlayer player, VisualElement root, Action<View> select, Action inspectDash, Action toggleFullscreen, Action fitWindow, Action layoutChanged, bool dedicated = false)
         {
             this.player = player;
+            this.layoutChanged = layoutChanged;
+            this.dedicated = dedicated;
             root.styleSheets.Add(Resources.Load<StyleSheet>("R1/Monitor"));
             bar = Part(root, "Desktop preview controls", "monitor-bar");
             bar.style.position = Position.Absolute;
@@ -67,8 +72,9 @@ namespace Apex.R1
             lamp.style.borderTopLeftRadius = lamp.style.borderTopRightRadius = 4;
             stateLabel = Readout(readout, "Monitor state", "monitor-state");
             speed = Readout(readout, "Monitor speed", "monitor-speed");
+            keyboardHint=Readout(bar,"Presenter key hint","monitor-hint");
             utilities = Row(bar, "Monitor utilities");
-            optionsButton = MakeButton(utilities, "Monitor more", "More  ▴", "More controls and views", ToggleOptions);
+            optionsButton = MakeButton(bar, "Monitor more", "Simulator  ▴", "Open the presenter controls  ·  F7", ToggleOptions);
             optionsButton.AddToClassList("monitor-utility");
             fullscreen = MakeButton(utilities, "Monitor fullscreen", "", "Enter full screen  ·  F11", toggleFullscreen);
             fullscreen.AddToClassList("monitor-utility");
@@ -81,45 +87,40 @@ namespace Apex.R1
             fullscreen.style.justifyContent = Justify.Center;
             fullscreen.Add(expand);
 
-            options = Part(bar, "Monitor options", "monitor-menu");
-            options.AddToClassList("monitor-key-menu");
+            options = Part(bar, "Monitor options", "presenter-tray");
             options.pickingMode = PickingMode.Position;
             options.style.display = DisplayStyle.None;
+            var tabs = Row(options, "Simulator categories");
+            tabs.AddToClassList("presenter-tabs");
             optionList = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            optionList.AddToClassList("presenter-body");
             options.Add(optionList);
-            var menuBody = optionList.contentContainer;
-            SectionTitle(menuBody, "Views");
-            var extraViews = MenuRow(menuBody);
-            AddView(extraViews, View.InCar, "In car", "View the mounted display  ·  F4", select).style.width = 130;
-            AddView(extraViews, View.Stacked, "Stacked", "Stack the two displays  ·  F5", select).style.width = 130;
-            inspect = MakeButton(menuBody, "In car framing", "Inspect dash", "Enlarge the installed glass", inspectDash);
+            CreatePresenterSections(tabs);
+            var driveBody = sectionPages["Drive"];
+            shiftSection = GroupLine(driveBody, "Transmission");
+            gearbox = Command(shiftSection, DeskControl.Gearbox, "Automatic", "Switch automatic or manual  ·  M");
+            Command(shiftSection, DeskControl.Downshift, "Shift −", "Shift down  ·  Q");
+            Command(shiftSection, DeskControl.Upshift, "Shift +", "Shift up  ·  E");
+            AddPresenterFixtures();
+            var displayBody = sectionPages["Display"];
+            var extraViews = GroupLine(displayBody, "Window");
+            AddView(extraViews, View.InCar, "In car", "View the mounted display  ·  F4", select);
+            AddView(extraViews, View.Stacked, "Stacked", "Stack the two displays  ·  F5", select);
+            inspect = MakeButton(extraViews, "In car framing", "Inspect dash", "Enlarge the installed glass", inspectDash);
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            MakeButton(menuBody, "Fit monitor window", "Fit window", "Fit the window around the current display", fitWindow);
+            MakeButton(extraViews, "Fit monitor window", "Fit window", "Fit the window around the current display", fitWindow);
 #endif
-            shiftSection = Part(menuBody, "Transmission options");
-            SectionTitle(shiftSection, "Transmission");
-            var shifts = MenuRow(shiftSection);
-            gearbox = Command(shifts, DeskControl.Gearbox, "Automatic", "Switch automatic or manual  ·  M");
-            gearbox.style.width = 130;
-            Command(shifts, DeskControl.Downshift, "Shift −", "Shift down  ·  Q").style.width = 63;
-            Command(shifts, DeskControl.Upshift, "Shift +", "Shift up  ·  E").style.width = 63;
-            replaySection = Part(menuBody, "Replay options");
+            Open(extraViews, !dedicated);
+            replaySection = GroupLine(displayBody, "Welcome");
             var replay = Command(replaySection, DeskControl.Replay, "Replay opening", "Replay the opening while parked");
             replay.clicked += () => CloseOptions();
-            openingSection = Part(menuBody, "Timeline options");
-            SectionTitle(openingSection, "Opening timeline");
-            var seek = MenuRow(openingSection);
-            Command(seek, DeskControl.WelcomeEarlier, "Back 1 s", "Seek back one second  ·  ←").style.width = 130;
-            Command(seek, DeskControl.WelcomeLater, "Forward 1 s", "Seek forward one second  ·  →").style.width = 130;
-            Command(openingSection, DeskControl.WelcomeRestart, "Restart opening", "Restart the opening  ·  Home");
-
-            root.RegisterCallback<PointerDownEvent>(ev => {
-                if (!optionsOpen || ev.target is not VisualElement target || options.Contains(target) ||
-                    target == options || target == optionsButton || optionsButton.Contains(target)) return;
-                CloseOptions();
-            }, TrickleDown.TrickleDown);
+            openingSection = GroupLine(displayBody, "Playback");
+            Command(openingSection, DeskControl.WelcomeEarlier, "Back 1 s", "Seek back one second  ·  ←");
+            Command(openingSection, DeskControl.WelcomeLater, "Forward 1 s", "Seek forward one second  ·  →");
+            Command(openingSection, DeskControl.WelcomeRestart, "Restart", "Restart the opening  ·  Home");
+            BuildOpeningTimeline(openingRow);
+            ShowCategory("Drive");
         }
-
         static VisualElement Part(VisualElement parent, string name, string css = null)
         {
             var element = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
@@ -217,10 +218,10 @@ namespace Apex.R1
         static float ScaleForWidth(float pixels) => pixels < 420 ? pixels / 420 : Mathf.Clamp(pixels / 1520, 1, 2.25f);
         static float RowHeight(float logicalWidth) => logicalWidth < 970 ? 98 : 58;
 
-        internal static float HeightForWidth(float pixels)
+        internal static float HeightForWidth(float pixels,bool expanded=false)
         {
             float scale = ScaleForWidth(pixels);
-            return RowHeight(pixels / scale) * scale;
+            return (RowHeight(pixels / scale)+(expanded?TrayHeight(pixels/scale):0))*scale;
         }
 
         internal float Arrange(float screenWidth, float screenHeight)
@@ -229,60 +230,57 @@ namespace Apex.R1
             width = screenWidth / layoutScale;
             bool twoRows = width < 970;
             shortLabels = width < 650;
-            height = RowHeight(width);
-            float margin = shortLabels ? 8 : 16;
-            float viewWidth = shortLabels ? 213 : 263;
-            float utilityWidth = shortLabels ? 96 : 112;
-            float shiftWidth = shortLabels ? 84 : 102;
+            float stripHeight = RowHeight(width);
+            float trayHeight = optionsOpen ? Mathf.Min(TrayHeight(width), Mathf.Max(70, screenHeight / layoutScale * .52f)) : 0;
+            height = stripHeight + trayHeight;
+            float margin = shortLabels ? 7 : 15;
+            float viewWidth = shortLabels ? 213 : 257;
             float driveWidth = shortLabels ? 274 : 354;
-            float readingWidth = shortLabels ? 75 : 95;
-            float mainY = twoRows ? 51 : 10;
-            float middleLeft = twoRows ? margin : margin + viewWidth + 12;
-            float middleRight = twoRows ? width - margin - readingWidth - 5 : width - margin - readingWidth - utilityWidth - 16;
-            float drivingX = twoRows ? middleLeft : (middleLeft + middleRight - driveWidth) / 2;
-            float openWidth = shortLabels ? 221 : 264;
-            float openingX = twoRows ? middleLeft : (middleLeft + middleRight - openWidth) / 2;
-
+            float readingWidth = shortLabels ? 72 : 98;
+            float shiftWidth = shortLabels ? 84 : 102;
+            float simWidth = shortLabels ? 94 : 111;
+            float firstY = trayHeight + (twoRows ? 6 : 10);
+            float actionY = trayHeight + (twoRows ? 51 : 10);
+            float actionX = twoRows ? margin : margin + simWidth + 19;
+            float end = width - margin;
             Place(bar, 0, screenHeight - height * layoutScale, width, height);
             bar.style.scale = new Scale(new Vector3(layoutScale, layoutScale, 1));
-            Place(views, margin, twoRows ? 6 : 10, viewWidth, 36);
-            Size(viewButtons[View.SideBySide], shortLabels ? 53 : 66);
-            Size(viewButtons[View.Instruments], shortLabels ? 60 : 76);
-            Size(viewButtons[View.Companion], shortLabels ? 96 : 117);
-            Place(utilities, width - utilityWidth - margin, twoRows ? 6 : 10, utilityWidth, 36);
-            Size(optionsButton, utilityWidth - 41);
-            Size(fullscreen, 41);
-
-            Place(ignitionRow, drivingX, mainY, driveWidth, 36);
+            Place(options, 0, 0, width, trayHeight);
+            Place(optionsButton, margin, firstY, simWidth, 36);
+            Place(views, end - viewWidth - 48, firstY, viewWidth, 36);
+            Size(viewButtons[View.SideBySide], shortLabels ? 53 : 63);
+            Size(viewButtons[View.Instruments], shortLabels ? 60 : 75);
+            Size(viewButtons[View.Companion], shortLabels ? 96 : 115);
+            Place(utilities, end-41, firstY, 41, 36); Size(fullscreen, 41);
+            Open(views, !dedicated); Open(utilities, !dedicated);
+            Place(ignitionRow, actionX, actionY, driveWidth, 36);
             Size(start, shortLabels ? 73 : 95, 5);
-            gears.style.width = shiftWidth + 4;
-            gears.style.flexShrink = 0;
-            gears.style.marginRight = 5;
+            gears.style.width = shiftWidth+4; gears.style.flexShrink=0; gears.style.marginRight=5;
             foreach (var item in new[] {DeskControl.Park, DeskControl.Reverse, DeskControl.Drive})
             {
-                var key = actions[item];
-                Size(key, shiftWidth / 3);
-                key.style.paddingLeft = key.style.paddingRight = 0;
+                var key=actions[item]; Size(key,shiftWidth/3); key.style.paddingLeft=key.style.paddingRight=0;
             }
-            Size(gas, shortLabels ? 58 : 79, 4);
-            Size(brake, shortLabels ? 41 : 55);
-            Place(openingRow, openingX, mainY, openWidth, 36);
-            Size(play, shortLabels ? 109 : 130, 6);
-            Size(enter, shortLabels ? 105 : 125);
-            Place(readout, width - margin - readingWidth - (twoRows ? 0 : utilityWidth + 8), mainY, readingWidth, 36);
-            Place(lamp, 0, 3, 6, 6);
-            Place(stateLabel, 11, -4, readingWidth - 9, 20);
-            Place(speed, 0, 14, readingWidth, 22);
-            options.style.right = margin;
-            options.style.bottom = height + 4;
-            float menuRoom = screenHeight / layoutScale - height - 32;
-            optionList.style.maxHeight = Mathf.Max(40, menuRoom);
-            options.style.width = menuRoom < 260 ? 312 : 292;
+            Size(gas,shortLabels?58:79,4); Size(brake,shortLabels?41:55);
+            float timeWidth = twoRows ? Mathf.Min(107, Mathf.Max(0,width-554)) : 122;
+            float openWidth = (shortLabels ? 207 : 244) + (timeWidth > 20 ? timeWidth+6 : 0);
+            Place(openingRow,actionX,actionY,openWidth,36);
+            Size(play,shortLabels?99:116,4); Size(enter,shortLabels?100:115,6);
+            timeline.style.width = timeWidth;
+            Open(timeline,timeWidth > 20);
+            float readX = twoRows ? end-readingWidth : actionX+(player.MonitorWelcomeShowing?openWidth:driveWidth)+18;
+            Place(readout,readX,actionY,readingWidth,36);
+            float hintX=readX+readingWidth+18;
+            float hintWidth=(dedicated?end:end-viewWidth-58)-hintX;
+            Place(keyboardHint,hintX,actionY,Mathf.Max(0,hintWidth),36);
+            Open(keyboardHint,!twoRows && hintWidth>=260);
+            Place(lamp,0,3,6,6); Place(stateLabel,11,-4,readingWidth-9,20); Place(speed,0,14,readingWidth,22);
             hasLayout = true;
             UpdatePhase();
             return height * layoutScale;
         }
 
+        internal bool Expanded => optionsOpen;
+        static float TrayHeight(float logicalWidth) => logicalWidth < 650 ? 244 : 202;
         internal void SetView(View mode, bool inspectDash)
         {
             view = mode;
@@ -302,12 +300,19 @@ namespace Apex.R1
             Open(shiftSection, !opening);
             Open(replaySection, !opening);
         }
-        void ToggleOptions()
+        internal void ToggleOptions()
         {
             optionsOpen = !optionsOpen;
             Open(options, optionsOpen);
             optionsButton.EnableInClassList("monitor-selected", optionsOpen);
-            optionsButton.text = optionsOpen ? "More  ▾" : "More  ▴";
+            optionsButton.text = optionsOpen ? "Simulator  ▾" : "Simulator  ▴";
+            if (optionsOpen)
+            {
+                ShowCategory(player.MonitorWelcomeShowing ? "Display" : category);
+                RefreshFixtures();
+            }
+            else CancelReset();
+            layoutChanged?.Invoke();
         }
         internal bool CloseOptions()
         {
@@ -319,13 +324,21 @@ namespace Apex.R1
         internal void Refresh()
         {
             if (!hasLayout) return;
-            if (opening != player.MonitorWelcomeShowing) UpdatePhase();
+            if (opening != player.MonitorWelcomeShowing)
+            {
+                UpdatePhase();
+                layoutChanged?.Invoke();
+            }
+            if (optionsOpen && Time.unscaledTime >= nextFixtureRefresh) RefreshFixtures();
+            if (opening) SyncOpeningTimeline();
             var state = player.State;
             bool core = state.Flag("core");
             bool engine = state.Flag("engine");
-            string activity = opening ? "Opening" : !core ? "No signal" : state.Flag("pause") ? "Paused" :
+            string activity = opening ? "Opening" : player.DeskShutdownPending ? "Confirm stop" : !core ? "No signal" : state.Flag("pause") ? "Paused" :
                 state.Flag("redFault") ? "Oil warning" : state.Starting ? "Starting" : state.CanTakeOverDrivingSample ? "Staged" :
                 state.LiveDrive || state.ParkingActive ? "Live" : engine ? "Idle" : "Parked";
+            string keys=opening ? "Space  Play / pause    ·    Enter  Cockpit" : player.DeskShutdownPending ? "Y  Confirm    ·    Esc  Cancel" : state.ParkingActive ? "W  Creep    ·    S  Brake    ·    P  Park" : state.LiveDrive ? "W  Accelerate    ·    S  Brake    ·    M  Gearbox" : engine ? "D  Drive    ·    R  Reverse" : "I  Start engine    ·    F7  Simulator";
+            if(keyboardHint.text!=keys)keyboardHint.text=keys;
             if (stateLabel.text != activity)
             {
                 stateLabel.text = activity;
@@ -347,9 +360,9 @@ namespace Apex.R1
                 shownSpeed = raw;
             }
 
-            start.text = state.Scene == "stop" ? (shortLabels ? "Confirm" : "Confirm stop") : state.Starting ? "Starting" :
+            start.text = player.DeskShutdownPending || state.Scene == "stop" ? (shortLabels ? "Confirm" : "Confirm stop") : state.Starting ? "Starting" :
                 engine ? (shortLabels ? "Stop" : "Stop engine") : (shortLabels ? "Start" : "Start engine");
-            start.tooltip = state.Scene == "stop" ? "Confirm shutdown  ·  Y" : engine ? "Stop the engine in Park  ·  I" : "Start the engine in Park  ·  I";
+            start.tooltip = player.DeskShutdownPending || state.Scene == "stop" ? "Confirm shutdown  ·  Y" : engine ? "Stop the engine in Park  ·  I" : "Start the engine in Park  ·  I";
             gas.text = state.ParkingActive ? "Creep" : shortLabels ? "Accel" : "Accelerate";
             actions[DeskControl.Drive].tooltip = state.CanTakeOverDrivingSample ? "Take control of this staged speed  ·  D" : "Select Drive  ·  D";
             gearbox.text = state.Get("transmission") == "Manual" ? "Manual" : "Automatic";

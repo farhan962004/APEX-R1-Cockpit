@@ -83,14 +83,35 @@ namespace Apex.R1
                 inspectDash = !inspectDash;
                 driveDesk.CloseOptions();
                 Arrange(root.contentRect.width, root.contentRect.height);
-            }, ToggleMonitorFullscreen, FitMonitorWindow);
+            }, ToggleMonitorFullscreen, () => { driveDesk.CloseOptions(); FitMonitorWindow(); }, () => {
+                bool refit = HasFittedSize && !Screen.fullScreen;
+                Arrange(root.contentRect.width,root.contentRect.height);
+                if(refit)FitMonitorWindow();
+            });
             root.RegisterCallback<GeometryChangedEvent>(e => Arrange(e.newRect.width, e.newRect.height));
             Arrange(root.contentRect.width, root.contentRect.height);
         }
 
+        void ConfigureDedicatedCompanion(VisualElement root,VisualElement wall)
+        {
+            void Arrange()
+            {
+                float w=root.contentRect.width,h=root.contentRect.height;
+                if(!(w>1 && h>1))return;
+                float available=Mathf.Max(1,h-driveDesk.Arrange(w,h));
+                float scale=Mathf.Min(w/ScreenWidth,available/ScreenHeight);
+                wall.style.scale=new Scale(new Vector3(scale,scale,1));
+                wall.style.left=(w-ScreenWidth*scale)*.5f; wall.style.top=(available-ScreenHeight*scale)*.5f;
+                driveDesk.SetView(PreviewMode.Companion,false);
+            }
+            driveDesk=new DesktopDriveDesk(this,root,_=>{},()=>{},()=>{},()=>{},Arrange,true);
+            root.RegisterCallback<GeometryChangedEvent>(_=>Arrange());
+            Arrange();
+        }
+
         // Use the work area of the monitor hosting this window, including space for the OS title bar.
         // A manual resize or maximize naturally breaks the fitted-size match until Fit window is chosen again.
-        internal static Vector2Int FittedMonitorSize(PreviewMode view, int availableWidth, int availableHeight)
+        internal static Vector2Int FittedMonitorSize(PreviewMode view, int availableWidth, int availableHeight, bool expanded=false)
         {
             float aspect = view switch {
                 PreviewMode.SideBySide => (2f * ScreenWidth + PreviewGap) / ScreenHeight,
@@ -99,7 +120,7 @@ namespace Apex.R1
                 _ => (float)ScreenWidth / ScreenHeight
             };
             int width = Mathf.Max(1, availableWidth);
-            float HeightAt(int pixels) => pixels / aspect + DesktopDriveDesk.HeightForWidth(pixels);
+            float HeightAt(int pixels) => pixels / aspect + DesktopDriveDesk.HeightForWidth(pixels,expanded);
             // Run both candidates around the one-row/two-row breakpoint when height constrains the fit.
             if (HeightAt(width) > availableHeight)
             {
@@ -124,12 +145,11 @@ namespace Apex.R1
         void FitMonitorWindow()
         {
             if (Application.platform != RuntimePlatform.WindowsPlayer) return;
-            driveDesk?.CloseOptions();
             var display = Screen.mainWindowDisplayInfo;
             int w = display.workArea.width > 0 ? display.workArea.width : Display.main.systemWidth;
             int h = display.workArea.height > 0 ? display.workArea.height : Display.main.systemHeight;
             int margin = Mathf.Clamp(Mathf.RoundToInt(w * .025f), 24, 90);
-            fittedSize = FittedMonitorSize(currentPreview, w - margin, h - margin - 42);
+            fittedSize = FittedMonitorSize(currentPreview, w - margin, h - margin - 42,driveDesk?.Expanded??false);
             Screen.SetResolution(fittedSize.x, fittedSize.y, FullScreenMode.Windowed);
         }
 

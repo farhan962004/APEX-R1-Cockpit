@@ -48,7 +48,16 @@ namespace Apex.R1
                 Shape(pen,C("#101619"),P(48,103),P(1836,103),P(1876,128),P(1852,241),P(1824,254),P(75,254),P(48,235));
                 Stroke(pen,C("#344044"),1.2f,P(71,260),P(1828,260),P(1858,245));
                 Stroke(pen,C("#243338"),1.5f,P(44,104),P(44,234),P(69,256));
-                Shape(pen,C("#10181b"),P(654,285),P(1239,285),P(1284,321),P(1284,535),P(1250,557),P(618,557),P(590,535),P(590,349));
+                // The side readouts sit in shallow castings; the speed and selector share a deeper aperture.
+                Shape(pen,C("#111b1f"),P(49,291),P(522,291),P(547,312),P(506,354),P(506,477),P(473,507),P(48,507));
+                Shape(pen,C("#111b1f"),P(1355,292),P(1831,292),P(1868,310),P(1868,474),P(1836,486),P(1347,486),P(1347,326));
+                Stroke(pen,C("#3a484c"),1.6f,P(53,290),P(199,290),P(212,286),P(395,286));
+                Stroke(pen,C("#344348"),1.5f,P(1374,286),P(1623,286),P(1636,290),P(1831,290));
+                Stroke(pen,C("#253439"),1.3f,P(53,511),P(469,511),P(506,480));
+                Shape(pen,C("#1d292d"),P(653,280),P(1241,280),P(1292,318),P(1292,537),P(1250,563),P(618,563),P(584,540),P(584,346));
+                Shape(pen,C("#111a1e"),P(654,285),P(1239,285),P(1284,321),P(1284,535),P(1250,557),P(618,557),P(590,535),P(590,349));
+                Shape(pen,C("#172226"),P(1064,311),P(1235,311),P(1262,332),P(1262,493),P(1243,516),P(1064,516));
+                Stroke(pen,C("#445155"),1.3f,P(1065,311),P(1235,311),P(1261,332));
                 Stroke(pen,C("#354347"),1.5f,P(538,384),P(652,285),P(803,285));
                 Stroke(pen,C("#2c3a3e"),1.5f,P(1084,285),P(1239,285),P(1327,357));
                 Stroke(pen,C("#273439"),1.5f,P(473,539),P(595,539),P(630,566),P(739,566));
@@ -160,23 +169,26 @@ namespace Apex.R1
             return card;
         }
 
-        void DrawInstruments(VisualElement p)
+        void DrawInstruments(VisualElement p,bool withLamps=true)
         {
+            VehicleWarning? attention=state.ClusterInterruption;
+            readings.Add(()=>attention=state.ClusterInterruption);
             InstrumentHousing(p);
+            DriverModeFascia(p);
             Original(p,66,32,245,36,"a001");
             var mode=Live(p,1470,22,342,54,()=>F("trackMode")?"TRACK":"ROAD",32,Accent,true,TextAnchor.MiddleRight,true);
             var modeLine=Panel(p,1831,35,8,31,Accent);animation.Add(_=>{mode.style.color=Accent;modeLine.style.backgroundColor=Accent;});
             var modeRegister=Drawing(p,1500,73,343,7,pen=>{
-                if (Reduced || modeBlend<=0 || modeBlend>=1) return;
-                float x=12+313*modeBlend;
-                Stroke(pen,A(Accent,4*modeBlend*(1-modeBlend)),2.5f,P(x-11,5),P(x,5),P(x+4,1));
+                Stroke(pen,C("#2f3c40"),1.5f,P(125,5),P(236,5),P(245,1),P(340,1));
+                if(Illumination.ModeLight>.005f)
+                    Stroke(pen,A(Accent,Illumination.ModeLight*.85f),3,P(125,5),P(236,5),P(245,1),P(340,1));
             });
-            float previousMode=modeBlend;
+            float previousMode=Illumination.ModeLight;
             animation.Add(_=>{
-                if(previousMode==modeBlend)return;
-                previousMode=modeBlend;modeRegister.MarkDirtyRepaint();
+                if(previousMode==Illumination.ModeLight)return;
+                previousMode=Illumination.ModeLight;modeRegister.MarkDirtyRepaint();
             });
-            OriginalLamp(p,"left",581,32,52,true);OriginalLamp(p,"right",1291,32,52,true);OriginalLamp(p,"high",1217,33,48,false);
+            if(withLamps)DriverIndicatorLamps(p);
             string EngineStatus()
             {
                 if (!F("core")) return "INSTRUMENT FEED LOST";
@@ -242,7 +254,7 @@ namespace Apex.R1
             var contextValue=Text(context,0,57,512,74,"",49,Ink,true,TextAnchor.MiddleLeft,true);
             var contextDetail=Text(context,1,133,509,55,"",25,Muted);
             contextTitle.name="Driver context title"; contextValue.name="Driver context value"; contextDetail.name="Driver context detail";
-            bool WarningOwnsSlot()=>F("redFault")||F("caution")||!F("core");
+            bool WarningOwnsSlot()=>attention.HasValue;
             bool HasDrivingCue()=>F("trackMode") && state.TrackStartCue.Length>0 && !WarningOwnsSlot() && !state.ShowRoadGuidance && !state.ParkingActive;
             var cueLine=Panel(context,1,201,221,4,Track,2);
             Show(cueLine,HasDrivingCue);
@@ -252,6 +264,8 @@ namespace Apex.R1
                 if (state.Scene=="reverse") return ("PARKING ASSIST",ParkingHeadline(),ParkingDetail(),"locate");
                 if (state.ShowRoadGuidance || (!F("trackMode") && F("driverNav")))
                 {
+                    if(!F("guide") && !F("arrived"))return ("NAVIGATION",state.PositionAvailable?"No active route":"Waiting for GPS",
+                        state.PositionAvailable?"Select a destination on the companion.":"Position unavailable.","nav");
                     string turn=V("nextTurn");
                     string glyph=turn.StartsWith("Left") ? "routeLeft" : turn.StartsWith("Right") ? "routeRight" : "nav";
                     return (F("guide")&&!F("gpsLost") ? "NEXT TURN" : "NAVIGATION",turn,V("leg"),glyph);
@@ -290,19 +304,23 @@ namespace Apex.R1
                 var info=Context();
                 contextTitle.text=info.title; contextValue.text=info.value; contextDetail.text=info.detail;
                 contextValue.style.color=state.Scene=="reverse" && state.ParkingBlocked ? Danger : Ink;
+                icon.tintColor=state.Scene=="reverse" || state.ShowRoadGuidance || F("driverNav")?Aqua:F("trackMode")?Track:F("powerView")?Muted:Road;
                 contextValue.style.fontSize=HasDrivingCue() && info.title=="STANDING START"?72:HasDrivingCue()?42:49;
                 if(currentGlyph!=info.glyph){currentGlyph=info.glyph;icon.image=Load("Studio/"+currentGlyph);}
             });
             bool TrackPedals()=>F("trackMode") && state.LiveDrive && !state.ShowRoadGuidance;
             bool RightSlotAvailable() => !WarningOwnsSlot() && state.Scene!="reverse" && !TrackPedals() && !state.ShowRoadGuidance;
+            bool ShowTemperatures()=>RightSlotAvailable() && F("powerView") && !F("trackMode");
             bool DrivingWithMusic() => !F("park") && V("gearLabel") == "DRIVE" && F("playing") && !F("callActive");
             var nowPlaying = DriverAudio(p);
-            Show(nowPlaying, () => RightSlotAvailable() && DrivingWithMusic());
+            Show(nowPlaying, () => RightSlotAvailable() && !ShowTemperatures() && DrivingWithMusic());
+            var temperatures=DriverEngineTemperatures(p);
+            Show(temperatures,ShowTemperatures);
             var routeProgress=DriverGuidanceProgress(p);
             Show(routeProgress,()=>state.ShowRoadGuidance && state.Scene!="reverse" && !WarningOwnsSlot());
             var ambient=Box(p,1380,312,466,172);
             ambient.name = "Driver outside weather";
-            Show(ambient,()=>RightSlotAvailable() && !DrivingWithMusic());
+            Show(ambient,()=>RightSlotAvailable() && !ShowTemperatures() && !DrivingWithMusic());
             string SkyGlyph()=>!state.WeatherFresh ? "signal" : state.Raining ? "rain" : "light";
             string currentSky=SkyGlyph();
             var weatherGlyph=Glyph(ambient,0,0,39,currentSky,Muted);
@@ -318,11 +336,17 @@ namespace Apex.R1
             var warning=Box(p,1370,305,485,284);warning.name="Driver warning";Show(warning,WarningOwnsSlot);
             var severityFace=Panel(warning,-15,-8,498,197,C("#251b1e"),10);
             var stripe=Panel(warning,0,5,4,178,Danger);
-            var severity=Live(warning,26,1,444,41,()=>F("redFault")?"STOP SAFELY":!F("core")?"DATA UNAVAILABLE":"CAUTION",20,Danger,true);
-            Live(warning,24,53,456,71,()=>F("redFault")?"Low oil pressure":!F("core")?"Instrument feed":F("oilUnknown")?"Oil signal lost":"Oil temperature high",45,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(warning,24,132,459,49,()=>F("redFault")?"Switch off engine when stopped.":!F("core")?"Speed and gear unavailable.":F("oilUnknown")?"Last reading high. Ease engine load.":"Reduce engine load.",24,Muted);
+            var severity=Live(warning,26,1,444,41,()=>attention?.Level==WarningLevel.Stop?"STOP SAFELY":attention?.Level==WarningLevel.Unavailable?"DATA UNAVAILABLE":"CAUTION",20,Danger,true);
+            var headline=Live(warning,24,53,456,71,()=>attention.HasValue?state.WarningName(attention.Value):"",43,Ink,true,TextAnchor.MiddleLeft,true);
+            headline.name="Cluster warning headline";
+            Live(warning,24,132,459,49,()=>attention?.Key switch {
+                "oil"=>"Switch off engine when stopped.", "hot"=>"Allow the engine to cool.", "brake"=>"Stop and check the braking system.",
+                "coreLost"=>"Speed and gear unavailable.", "oilUnknown"=>"Oil temperature cannot be verified.",
+                "caution"=>F("oilUnknown")?"Last reading high. Ease engine load.":"Reduce engine load.", _=>""
+            },24,Muted);
             readings.Add(()=>{
-                bool red=F("redFault");stripe.style.backgroundColor=severity.style.color=red?Danger:Amber;
+                bool red=attention?.Level==WarningLevel.Stop;stripe.style.backgroundColor=severity.style.color=red?Danger:Amber;
+                headline.style.fontSize=headline.text.Length>22?35:43;
                 severityFace.style.backgroundColor=red?C("#281c20"):C("#241f17");
             });
             var pedals=Box(p,1380,312,470,168);
@@ -343,8 +367,7 @@ namespace Apex.R1
             var th=Panel(pedals,145,102,263,8,Line,3);var br=Panel(pedals,145,140,263,8,Line,3);
             var thFill=Panel(th,0,0,0,8,Track,3);var brFill=Panel(br,0,0,0,8,Aqua,3);
             readings.Add(()=>{thFill.style.width=263*(float)state.AppliedThrottle;brFill.style.width=263*(float)state.AppliedBrake;});
-            string[] lamps={"belt","brake","parkLamp","abs","esc","airbag","passenger","tpms","battery","oil","mil","door","hot","lowFuel","caution"};
-            for(int i=0;i<lamps.Length;i++)OriginalLamp(p,lamps[i],1390+i%8*55,490+i/8*51,42,false);
+            if(withLamps)DriverWarningLamps(p);
             Panel(p,66,594,1788,1,Line);
             Kicker(p,69,610,460,"ODOMETER");Live(p,66,642,460,59,()=>V("odo"),40,Ink,true,TextAnchor.MiddleLeft,true);
             bool FuelPinned()=>V("pinMetric")=="Fuel level";
@@ -386,6 +409,15 @@ namespace Apex.R1
             var image=Original(p,x,y,size,size,art.texture);
             image.name="Cluster telltale "+key;
             Show(image,()=>state.IsTelltaleLit(key));if(blinks)animation.Add(_=>image.style.opacity=Time.unscaledTime%1f<.5f?1:0);
+        }
+        void DriverIndicatorLamps(VisualElement p)
+        {
+            OriginalLamp(p,"left",581,32,52,true);OriginalLamp(p,"right",1291,32,52,true);OriginalLamp(p,"high",1217,33,48,false);
+        }
+        void DriverWarningLamps(VisualElement p)
+        {
+            string[] lamps={"belt","brake","parkLamp","abs","esc","airbag","passenger","tpms","battery","oil","mil","door","hot","lowFuel","caution"};
+            for(int i=0;i<lamps.Length;i++)OriginalLamp(p,lamps[i],1390+i%8*55,490+i/8*51,42,false);
         }
         void Ribbon(VisualElement p)
         {

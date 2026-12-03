@@ -55,18 +55,24 @@ namespace Apex.R1
                 var b=Touch(p,12,y,122,102,action,()=>{
                     if(action=="Home" && state.Scene=="home"){ResetHomePages();RequestLayout();}
                     else dispatch(action);
-                },selected?Control.Selected:Control.Rail,!reversing,10);
+                },selected?Control.Selected:Control.Rail,!reversing && (action!="Open phone" || id!="startupFailed"),10);
                 var g=Glyph(b,41,10,40,icon,selected?Accent:Muted);
                 Text(b,1,52,117,39,title,25,selected?Ink:Muted,selected,TextAnchor.MiddleCenter);
                 if(reversing)b.tooltip="Select Park to open " + title;
+                else if(action=="Open phone" && id=="startupFailed")b.tooltip="Retry cockpit initialization to use Phone";
                 if(selected){var mark=Panel(b,0,26,3,46,Accent);animation.Add(_=>{g.tintColor=Accent;mark.style.backgroundColor=Accent;});}
             }
-            Rail(100,"Home","Home","house",In(id,"home","stop"));
-            Rail(212,"Open apps","Apps","apps",id=="apps");
-            Rail(324,"Navigation","Map","map",map);
-            Rail(436,"Dock · Open media","Audio","audio",audio);
-            var sim=Touch(p,12,545,122,56,"Simulation strip",()=>SetSimOpen(!simOpen),Control.Soft);
-            Glyph(sim,10,14,28,"demo",Aqua);Text(sim,45,0,72,54,"Sim",23,Ink,true);
+            float first=state.TouchWorkshop?100:85, step=state.TouchWorkshop?112:104;
+            Rail(first,"Home","Home","house",In(id,"home","stop"));
+            Rail(first+step,"Open apps","Apps","apps",id=="apps");
+            Rail(first+2*step,"Navigation","Map","map",map);
+            Rail(first+3*step,"Dock · Open media","Audio","audio",audio);
+            if(state.TouchWorkshop)
+            {
+                var sim=Touch(p,12,545,122,56,"Simulation strip",()=>SetSimOpen(!simOpen),Control.Soft);
+                Glyph(sim,10,14,28,"demo",Aqua);Text(sim,45,0,72,54,"Sim",23,Ink,true);
+            }
+            else Rail(first+4*step,"Open phone","Phone","phone",id is "phone" or "call");
             var gear=Touch(p,13,612,119,94,"Settings",()=>dispatch("Settings"),settings?Control.Selected:Control.Rail,!reversing);
             Glyph(gear,44,12,31,"settings",Muted);Text(gear,0,50,119,31,"Settings",20,Muted,false,TextAnchor.MiddleCenter);
             Panel(p,146,0,1774,CompanionContentTop,C("#101618"));
@@ -110,14 +116,25 @@ namespace Apex.R1
 
             if(F("callActive"))
             {
-                var caller=Touch(dock,21,12,443,86,"Dock · Play or pause",()=>dispatch("Dock · Open media"),Control.Overlay,!reversing);
-                Glyph(caller,10,25,33,"phone",Aqua);
-                Live(caller,62,7,365,42,()=>V("call"),27,Ink,true);
-                Live(caller,63,52,368,28,()=>"In call  ·  "+state.CallDuration.ToString(@"mm\:ss"),20,Muted);
-                caller.tooltip="Open current call";
-                var end=Touch(dock,485,20,253,72,"Dock · End call",()=>dispatch("Dock · End call"),Control.Soft);
-                Glyph(end,24,20,32,"phoneOff",Ink);
-                Text(end,75,0,159,70,"End call",25,Ink,true);
+                bool incoming=state.CallPhase==CabinCallPhase.Ringing;
+                if(id!="call")
+                {
+                    var caller=Touch(dock,21,12,incoming?347:443,86,"Dock · Play or pause",()=>dispatch("Dock · Open media"),Control.Overlay,!reversing);
+                    Glyph(caller,10,25,33,"phone",Aqua);
+                    Live(caller,62,7,incoming?265:365,42,()=>V("call"),27,Ink,true);
+                    Live(caller,63,52,incoming?269:368,28,()=>state.CallStatusText,20,Muted);
+                    caller.tooltip="Open current call";
+                    if(incoming)Key(dock,370,20,193,72,"Dock · Answer call","Answer","phone",Control.Primary,null,!reversing);
+                    Key(dock,incoming?575:485,20,incoming?193:253,72,"Dock · End call",incoming?"Decline":"End call","phoneOff");
+                }
+                else
+                {
+                    Glyph(dock,31,39,32,"audio",Muted);
+                    Text(dock,82,18,355,43,V("song"),26,Ink,true);
+                    Text(dock,83,62,355,29,F("wasPlaying")?"Paused for call":"Media paused",19,Muted);
+                    Glyph(dock,519,39,29,"bluetooth",Muted);
+                    Text(dock,568,23,208,66,"R1 demo phone",21,Muted);
+                }
             }
             else
             {

@@ -63,11 +63,17 @@ namespace Apex.R1
             InstrumentRetryRequested = !InstrumentFeedAvailable;
             if (!InstrumentRetryRequested) Scene = "home";
         }
-        bool fitRequested;
-        internal bool CanCheckDisplayFit => Scene == "demo" && VerifiedPark && !Starting &&
+        bool fitRequested, presenterFit;
+        internal bool CanUseAlignment => VerifiedPark && Scene != "startup" && !Starting &&
             !Flag("redFault") && !Flag("caution") && !Flag("alerts");
+        internal bool CanCheckDisplayFit => (Scene == "demo" || presenterFit) && CanUseAlignment;
         internal bool DisplayFitOpen => fitRequested && CanCheckDisplayFit;
-        internal void SetDisplayFit(bool open) => fitRequested = open && CanCheckDisplayFit;
+        internal void SetDisplayFit(bool open)
+        {
+            fitRequested = open && CanCheckDisplayFit;
+            if (!fitRequested) presenterFit = false;
+        }
+        internal void OpenPresenterAlignment() { presenterFit = CanUseAlignment; SetDisplayFit(true); }
         public bool ShowRoadGuidance => Flag("guide") && Flag("driverNav");
         internal bool CanPrepareTiming => VerifiedPark && CanStartTrackTimer;
         internal bool RouteToTimingConfirmation => Scene == "endRoute" && guidanceBeforeConfirmation == "track";
@@ -146,6 +152,7 @@ namespace Apex.R1
         }
         public void Reset()
         {
+            fitRequested=presenterFit=false;
             if (!Flag("guest") && !Flag("valet")) OwnerHistoryReset?.Invoke();
             ExitDrive();ResetParking(true);returnPages.Clear();ResetServiceIntent();
             previousTrip = null; trip = default; sampledSinceAdvance = 0; startNewTripOnIgnition = false; taskBeforeReverse = null;
@@ -158,6 +165,7 @@ namespace Apex.R1
             ResetConditions();
             ResetThermals();
             ResetCabinLighting();
+            ResetDirectory();
             Set("homeStartup","Overview");
             guestDisplayDefaults=CurrentDisplayAndSound();
             Scene = "startup";
@@ -195,8 +203,9 @@ namespace Apex.R1
                 Scene = Flag("redFault") ? "alerts" : "track";
                 return;
             }
-            if (CabinLightCommand(name) || SoundCommand(name)) return;
+            if (DirectoryAction(name) || CabinLightCommand(name) || SoundCommand(name)) return;
             if (Scene == "roadBench" && TryConditionsFixture(name)) return;
+            if (OpenWeatherCircuit(name)) return;
             if (Scene == "apps" && name == "Warnings") { Scene = "alerts"; return; }
             if (Scene == "home" && name == "Home trip summary")
             {
@@ -232,7 +241,16 @@ namespace Apex.R1
                 Scene="tripReport"; Refresh(); return;
             }
             if(Scene=="vehicleBench"&&DriveAction(name))return;
-            if(name=="Auto"&&Scene=="climate"&&Get("automatic")=="Auto"&&!Flag("defrost")){Set("automatic","Manual");Refresh();return;}
+            if(name=="Auto" && Scene=="climate" && !Flag("defrost"))
+            {
+                string memory="manualFan"+CurrentListener;
+                bool automatic=Get("automatic")=="Auto";
+                if(!automatic) Set(memory,Get("fan"));
+                Set("automatic",automatic?"Manual":"Auto");
+                if(automatic && Get(memory).Length!=0) Set("fan",Get(memory));
+                Refresh();
+                return;
+            }
             var hit = View(Scene).nodes.FirstOrDefault(n => n.t=="hit" && n.id==name && (string.IsNullOrEmpty(n.show)||Flag(n.show)));
             if(name=="End route" && Scene=="gps" && Flag("guide")){
                 guidanceBeforeConfirmation=Scene; Scene="endRoute"; return;
@@ -264,6 +282,7 @@ namespace Apex.R1
             if (name=="Reset" && Scene=="reset") { Reset(); Ready(); return; }
             if ((name=="Use for audio"||name=="Bluetooth audio"||name=="Wireless devices") && Flag("valet")) { Scene="valetBlock"; return; }
             var previousDriverView = Get("driverView");
+            var leavingRecording = Get("source") == "Library" ? SessionRecording.For(Get("song")) : null;
             ApplyCommand(hit.command);
             ObserveThermalFixture(name);
             if (name == "R" && Scene == "reverse") RememberReverseTask(previousScene);
@@ -324,6 +343,7 @@ namespace Apex.R1
             if(previousScene=="climate" && !Flag("defrost") && (name=="Face"||name=="Feet"||name=="Glass"))
                 Set("automatic","Manual");
             CompleteServiceAction(previousScene,name);
+            RememberAudioSource(leavingRecording);
             Refresh();
         }
         public bool Present(PresentationStep step)
@@ -346,6 +366,7 @@ namespace Apex.R1
         public void Advance(double seconds)
         {
             if (!(seconds > 0) || double.IsInfinity(seconds)) return;
+            AdvancePhoneSession(seconds);
             AdvanceThermals(seconds);
             double tripSeconds = Starting ? Math.Max(0, seconds - ignitionRemaining) : seconds;
             if(ignitionCatch>0 && seconds>0){
@@ -387,6 +408,8 @@ namespace Apex.R1
         {
             Set("time",DateTime.Now.ToString(Get("clockMode")=="12 hour"?"h:mm tt":"HH:mm",Invariant));
             RefreshMusicAccess();
+            RefreshAutomaticFan();
+            if(!VerifiedPark)PhoneSection="Favourites";
             if (!CanCheckDisplayFit) fitRequested = false;
             if (!VerifiedPark)
             {

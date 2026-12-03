@@ -37,12 +37,13 @@ namespace Apex.R1
         {
             if(!OnMappedRoadNetwork || !PositionAvailable)return "—";
             double remaining=place.Metres-MapMetres;
-            return remaining < -3 ? "Off route" : remaining <= 3 ? "At vehicle" : RouteDistance(remaining);
+            return remaining < -3 ? "No return route" : remaining <= 3 ? "Here" : RouteDistance(remaining);
         }
         void BeginRoadGuidance()
         {
             routeOriginMetres=RouteMetres=MapMetres;
             Set("trip",Destination.Name);
+            RememberRoadDestination();
         }
         public bool CanPark => Flag("core") && !Flag("park") && (ParkingActive ? ParkingStopped : Get("speed") == "0" && !Flag("moving"));
         internal bool OnMappedRoadNetwork => positionCircuit == null || positionCircuit.RoadDestination != null;
@@ -84,7 +85,7 @@ namespace Apex.R1
                 case "Stage cold start": return StageThermals(true);
                 case "Stage warm restart": return StageThermals(false);
                 case "Restore parked data":
-                    return Scene == "startupFailed" && !InstrumentFeedAvailable && ApplySignal("faults", command);
+                    return !InstrumentFeedAvailable && ApplySignal("faults", command);
                 case "Start":
                     if (Starting || Flag("engine") || !VerifiedPark || Flag("redFault")) return false;
                     return ApplySignal("home", "Engine control");
@@ -92,10 +93,10 @@ namespace Apex.R1
                 case "Resume simulation":
                     return Flag("pause") && ApplySignal("roadBench","Pause / resume");
                 case "Drive":
-                    if (!VerifiedPark || !Flag("engine") || Starting || Flag("redFault")) return false;
+                    if ((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || Starting || Flag("redFault")) return false;
                     BeginDrive(false); return true;
                 case "Reverse":
-                    if(!VerifiedPark || !Flag("engine") || Flag("redFault") || Starting)return false;
+                    if((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || Flag("redFault") || Starting)return false;
                     string task = Scene;
                     Scene="vehicleBench"; ApplyInteraction("R");
                     if (ParkingActive) RememberReverseTask(task);

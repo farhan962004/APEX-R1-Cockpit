@@ -62,8 +62,9 @@ namespace Apex.R1
             Text(sheet, 240, 531, 1440, 42, "Measure between the two end marks on the glass.", 27, Ink, false, TextAnchor.MiddleCenter);
             Text(sheet, 218, 578, 1484, 36, "Nominal 73.1 mm on the standard 12.3-inch panel at 1:1 with square pixels.",
                 23, Muted, false, TextAnchor.MiddleCenter);
-            Text(sheet, 510, 645, 900, 45, Instrument ? "Close the pattern on the touch companion" : "Tap anywhere to close",
+            Text(sheet, 510, 645, 900, 45, state.TouchWorkshop ? (Instrument ? "Close the pattern on the touch companion" : "Tap anywhere to close") : "Simulator  /  Display  /  Close alignment",
                 25, color, true, TextAnchor.MiddleCenter);
+            if (!state.TouchWorkshop) return;
             var close = new Button(() => state.SetDisplayFit(false)) {
                 name = "Close display fit", tooltip = "Close display fit and return to the cockpit", focusable = true
             };

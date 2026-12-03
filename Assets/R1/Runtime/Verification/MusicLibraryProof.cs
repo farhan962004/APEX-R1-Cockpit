@@ -8,6 +8,96 @@ namespace Apex.R1
 {
     public sealed partial class StudioPlaybackProof
     {
+        IEnumerator ListeningDriveJourney()
+        {
+            var model=player.State;
+            model.Reset(); model.Ready();
+            player.Dispatch("Home");
+            player.Cabin.Refresh();
+            var output=player.transform.Find("Cabin media").GetComponent<AudioSource>();
+            PathThrough("Dock · Open media","APEX Sessions","Open playlists","Playlist Night drive","Play playlist");
+            Check(model.QueueName==CockpitState.NightDrive && model.QueuedNext.Title=="Blue Hour","The curated playlist chooses its own running order");
+            PathThrough("APEX Sessions","Search music");
+            var input=player.Cabin.Root.Q<TextField>("Music query field");
+            input.value="Blue Hour";
+            Check(model.Get("song")=="Night Vector" && model.MusicResults().Single().Title=="Blue Hour","Search previews matches while the playlist keeps playing");
+            Tap("Blue Hour");
+            PathThrough("Favourite recording","APEX Sessions","Recording options Rain on Glass","Queue recording next","Back to Now Playing");
+            Check(model.QueuedNext.Title=="Rain on Glass" && model.PlaylistItems(CockpitState.Favourites).Single().Title=="Blue Hour","Save and Play next affect different lists");
+            player.SeekLocalRecording(.3f);
+            yield return new WaitForSecondsRealtime(.32f);
+            Check(!Find("Show lyrics").Q<Label>().isElided,"The parked Lyrics label fits beneath the sleeve");
+            yield return new WaitForEndOfFrame(); Shot(1,"Listening 01 Now playing");
+            PathThrough("Audio sound settings","Cockpit back","Toggle music sync","Listening lights");
+            Check(model.Scene=="cabinLighting" && model.MusicSyncEnabled && player.Cabin.Root.Query<Label>().ToList().Any(l=>l.text=="AMPLITUDE BY ZONE"),
+                "The player opens the active music-light mixer");
+            PathThrough("Cabin reading tab","Cabin reading marker Driver");
+            Check(model.Flag("driverReading") && !model.Flag("passengerReading"),"The photographed driver lamp switches independently");
+            yield return new WaitForSecondsRealtime(.30f);
+            Check(!Find("Cabin reading marker Passenger").Q<Label>().isElided,"The passenger label fits the photographed lamp marker");
+            yield return new WaitForEndOfFrame(); Shot(1,"Listening 02 Physical reading lamps");
+            PathThrough("Cabin reading marker Passenger","Cabin reading marker Driver","Cockpit back");
+            Check(model.Scene=="media" && !model.Flag("driverReading") && model.Flag("passengerReading"),"Cabin Back returns to the same player");
+            var expectedQueue=model.MusicQueue.Select(item=>item.Title).ToArray();
+            Tap("FM radio"); Check(model.Get("source")=="Library" && output.isPlaying,"Browsing FM keeps the library audible");
+            Tap("98.7 FM");
+            int departure=model.LibraryBookmarkSample;
+            Check(output.clip==SessionRecording.Broadcast("98.7 FM").Clip && model.LibraryBookmark?.Title=="Blue Hour" && departure>1000,
+                "Tuning a preset retains the real library sample before switching the audio source");
+            yield return new WaitForSecondsRealtime(.28f);
+            yield return new WaitForEndOfFrame(); Shot(1,"Listening 03 FM and resume");
+            PathThrough("Bluetooth audio","Pair new device","R1 demo phone","Codes match");
+            Check(model.Scene=="media" && model.Get("source")=="Bluetooth" && model.Flag("phone"),"Pairing from Audio selects the connected demonstration phone");
+            yield return new WaitForSecondsRealtime(.28f);
+            yield return new WaitForEndOfFrame(); Shot(1,"Listening 04 Bluetooth");
+            Tap("Resume local session");
+            Check(output.clip==SessionRecording.For("Blue Hour").Clip && Math.Abs(output.timeSamples-departure)<output.clip.frequency &&
+                expectedQueue.SequenceEqual(model.MusicQueue.Select(item=>item.Title)),"Library resumes the same master, second and edited queue after FM and Bluetooth");
+            Tap("FM radio");
+            Check(Find("98.7 FM").Query<Label>().ToList().Any(label=>label.text=="Last tuned") && model.Get("source")=="Library",
+                "The tuner remembers the last preset while the recording keeps playing");
+            Tap("Back to Now Playing");
+            Check(model.SimulateIncomingCall(),"An incoming fixture can ring the paired phone");
+            player.Dispatch("Media"); player.Cabin.Refresh();
+            float hold=output.time;
+            yield return new WaitForSecondsRealtime(.3f);
+            Check(model.Flag("callActive") && !output.isPlaying && Math.Abs(output.time-hold)<.1f,"Ringing holds the actual AudioSource playhead");
+            PathThrough("Answer incoming call","End call","Dock · Open media");
+            yield return new WaitForSecondsRealtime(.34f);
+            Check(output.isPlaying && output.time>hold && model.Get("song")=="Blue Hour","Hanging up resumes the same audible recording");
+            Tap("Play next recording");
+            Check(model.Get("song")=="Rain on Glass","Playing the advertised next recording consumes the displayed queue item");
+
+            PathThrough("Dock · Open climate","Air settings","Fan level 4","Airflow automatic fan");
+            Check(model.Get("automatic")=="Auto" && model.Get("fan")=="2","AUTO uses the local outside temperature and cabin target");
+            Check(model.Operate("Rain · 12°C"),"A wet weather fixture updates the local station");
+            player.Dispatch("Home"); player.Cabin.Refresh();
+            PathThrough("Dock · Open climate","Air settings");
+            Check(model.Get("fan")=="4","A larger cabin-to-outside delta increases automatic fan demand");
+            PathThrough("Start max defrost","Release max defrost","Airflow automatic fan");
+            Check(model.Get("automatic")=="Manual" && model.Get("fan")=="4","Leaving AUTO restores the pre-AUTO manual fan across MAX");
+            PathThrough("Open apps","Weather app","Weather location quarry");
+            Check(player.Cabin.Root.Q<Label>("Station rain outlook").text.Contains("65%"),"The saved circuit leads with its first likely rain period");
+            yield return new WaitForSecondsRealtime(.3f);
+            Check(!Find("Review weather circuit").Q<Label>().isElided,"The station-to-circuit action displays its full label");
+            yield return new WaitForEndOfFrame(); Shot(1,"Listening 05 Circuit forecast");
+            Tap("Review weather circuit");
+            Check(model.Scene=="track" && model.SelectedCircuit==CircuitDirectory.Quarry && model.NearbyCircuit!=CircuitDirectory.Quarry &&
+                !model.Flag("trackMode") && model.Get("session")=="Idle","Opening a forecast's circuit does not move the car or arm timing");
+            Tap("Cockpit back");
+            Check(player.Cabin.Root.Q<Label>("Weather location name").text==CircuitDirectory.Quarry.Name,"Back returns to the same saved forecast");
+            PathThrough("Home","Engine control");
+            while(model.Starting)yield return null;
+            player.Dispatch("Sim/Drive"); player.Cabin.Refresh();
+            Tap("Dock · Open media");
+            Check(!model.VerifiedPark && player.Cabin.Root.Q<Button>("Repeat recording")==null && player.Cabin.Root.Q<Button>("Open music queue")==null &&
+                Find("Play or pause").enabledSelf && player.Cabin.Root.Q<VisualElement>("Dock volume slider")!=null,
+                "The moving player keeps primary transport and volume, with deep queue controls left in Park");
+            yield return new WaitForSecondsRealtime(.3f);
+            yield return new WaitForEndOfFrame(); Shot(1,"Listening 06 Driving player");
+            Debug.Log("APEX LISTENING DRIVE VERIFIED");
+        }
+
         IEnumerator MusicLibraryJourney()
         {
             var model = player.State;
@@ -199,6 +289,31 @@ namespace Apex.R1
             driver.Press("Dock · Open media"); driver.Press("APEX Sessions"); driver.Press("Blue Hour");
             Require(driver.Scene=="media" && driver.Get("song")=="Blue Hour" && driver.QueueName==CockpitState.NightDrive,
                 "Selecting the next driving suggestion advances the active playlist without replacing its remaining queue");
+
+            var listener=new CockpitState(document);
+            listener.Ready();
+            void Listen(params string[] actions) { foreach(string action in actions)listener.Press(action); }
+            Listen("Dock · Open media","APEX Sessions","Open playlists","Playlist Night drive","Play playlist","Next","FM radio","104.3 FM");
+            Require(listener.LibraryBookmark?.Title=="Blue Hour" && listener.LastTunedStation=="104.3 FM",
+                "Tuning leaves an identifiable local session and remembers the actual station");
+            listener.RecordDepartureSample("Blue Hour",12345);
+            var queued=listener.MusicQueue.Select(item=>item.Title).ToArray();
+            Listen("APEX Sessions","Resume local session");
+            Require(listener.Scene=="media" && listener.Get("song")=="Blue Hour" && listener.Flag("playing") &&
+                listener.TakeListeningPosition()==12345 && listener.TakeListeningPosition()==-1 && listener.QueueName==CockpitState.NightDrive &&
+                queued.SequenceEqual(listener.MusicQueue.Select(item=>item.Title)),"Resuming restores the source and exposes its sample once without replacing the queue");
+            Listen("FM radio","93.9 FM","Open driver profile","Use guest");
+            Require(listener.Flag("guest") && listener.LibraryBookmark==null && listener.LastTunedStation==null,
+                "Guest cannot retrieve another driver's source bookmark");
+            Listen("Dock · Open climate","Fan level 5","Auto");
+            Require(listener.Get("automatic")=="Auto" && listener.Get("fan")=="2","Automatic fan follows the local temperature gap");
+            listener.Operate("Rain · 12°C");
+            Require(listener.Get("fan")=="4","The fan responds to the new outside temperature");
+            Listen("Dock · Toggle front max defrost","Dock · Toggle front max defrost","Auto");
+            Require(listener.Get("automatic")=="Manual" && listener.Get("fan")=="5","AUTO and MAX preserve the driver's manual detent");
+            Listen("Open apps","Outside conditions","Weather circuit quarry");
+            Require(listener.Scene=="track" && listener.SelectedCircuit==CircuitDirectory.Quarry && listener.NearbyCircuit!=CircuitDirectory.Quarry &&
+                !listener.Flag("trackMode") && listener.Get("session")=="Idle","Opening the station's survey preserves position and drive mode");
         }
     }
 }

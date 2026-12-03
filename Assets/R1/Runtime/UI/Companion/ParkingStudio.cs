@@ -8,6 +8,7 @@ namespace Apex.R1
         static readonly ParkingSide[] ParkingViews = { ParkingSide.Rear, ParkingSide.Front, ParkingSide.Left, ParkingSide.Right };
         ParkingSide parkingView;
         bool selectedParkingView;
+        bool rearGuides=true;
         float cameraReveal = 1;
         float guideSteering, holdHint;
         string parkingConfirmation;
@@ -177,6 +178,14 @@ namespace Apex.R1
                 ConfirmParkingAction(state.ParkingChimesMuted?"Chimes muted · Sensors remain active.":"Proximity chimes on.");
             },Control.Soft);
             var chimeLabel=Text(chimes,4,0,159,61,"Chimes",22,Ink,true,TextAnchor.MiddleCenter);
+            if(!state.TouchWorkshop)
+            {
+                var guides=Touch(card,202,371,369,63,"Rear guidance lines",()=>{rearGuides=!rearGuides;RequestLayout();},
+                    rearGuides?Control.Selected:Control.Soft,state.ParkingCameraFresh&&parkingView==ParkingSide.Rear);
+                Text(guides,7,0,350,61,rearGuides?"Guidance lines on":"Guidance lines off",22,Ink,true,TextAnchor.MiddleCenter);
+                readings.Add(()=>{Available(chimes,state.ParkingSensorsAvailable);chimeLabel.text=state.ParkingChimesMuted?"Chimes off":"Chimes on";});
+                return;
+            }
             var controls=Touch(card,194,371,181,63,"Open parking controls",()=>SetSimOpen(!simOpen),Control.Soft);
             Glyph(controls,15,19,25,"demo",Muted);
             Text(controls,45,0,126,61,"Controls",23,Ink,true,TextAnchor.MiddleCenter);

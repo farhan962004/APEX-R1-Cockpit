@@ -9,6 +9,7 @@ namespace Apex.R1
     public sealed partial class CockpitPlayer : MonoBehaviour
     {
         readonly List<StudioSurface> surfaces = new List<StudioSurface>();
+        readonly ClusterIllumination illumination = new();
         readonly List<PanelSettings> panels = new List<PanelSettings>();
         static readonly string[] Preferences = new[] { "cabin", "cabinF", "motion", "bright", "clockMode", "distanceUnit", "balance", "stereoPan", "bass", "lowMid", "mid", "highMid", "treble", "volume", "homeStartup" }
             .Concat(CockpitState.LightingPreferences).Concat(CockpitState.MusicPreferences).ToArray();
@@ -44,6 +45,7 @@ namespace Apex.R1
             bool profileProof=proofRun && (Argument("-r1-flow=profile-save") || Argument("-r1-flow=profile-load"));
             preferencePrefix=profileProof ? "R1.JourneyProof." : proofRun ? null : "R1.";
             state=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
+            state.TouchWorkshop=Argument("-r1-touch-workshop");
             if(preferencePrefix!=null)
                 foreach(var key in Preferences)
                     if(PlayerPrefs.HasKey(preferencePrefix+key))state.Set(key,PlayerPrefs.GetString(preferencePrefix+key));
@@ -63,7 +65,7 @@ namespace Apex.R1
             if(gallery || dual)
             {
                 if(dual && !gallery)Display.displays[1].Activate();
-                MakePanel(0,true,false);MakePanel(1,false,true);
+                MakePanel(0,true,false);MakePanel(1,false,true,dual && !gallery);
             }
             else
             {
@@ -78,12 +80,11 @@ namespace Apex.R1
         {
             if (source == "FM radio")
             {
-                string recording = title switch { "98.7 FM" => "Coastline", "104.3 FM" => "Afterglow", _ => "Night Vector" };
-                return SessionRecording.For(recording).Clip;
+                return SessionRecording.Broadcast(title).Clip;
             }
             return SessionRecording.For(title)?.Clip;
         }
-        void MakePanel(int display,bool driver,bool cabin)
+        void MakePanel(int display,bool driver,bool cabin,bool separateOperator=false)
         {
             var obj=new GameObject(driver?"Driver instrument display":"Companion touch display");obj.transform.SetParent(transform);
             var panel=ScriptableObject.CreateInstance<PanelSettings>();
@@ -96,16 +97,17 @@ namespace Apex.R1
             bool paired=driver&&cabin;
             if (paired) desktopInterior = new InteriorPreview(wall, state);
             VisualElement instruments=null,companion=null;
-            if(driver){instruments=StudioSurface.Box(wall,0,0,ScreenWidth,ScreenHeight);surfaces.Add(new StudioSurface(instruments,state,true,Dispatch,SetVolume));}
+            if(driver){instruments=StudioSurface.Box(wall,0,0,ScreenWidth,ScreenHeight);surfaces.Add(new StudioSurface(instruments,state,true,Dispatch,SetVolume,illumination));}
             if(cabin){
                 companion=StudioSurface.Box(wall,0,0,ScreenWidth,ScreenHeight);
-                var screen=new StudioSurface(companion,state,false,Dispatch,SetVolume);
+                var screen=new StudioSurface(companion,state,false,Dispatch,SetVolume,illumination);
                 screen.SeekRecording=SeekLocalRecording;
                 screen.UpdateSound=UpdateSound;
                 surfaces.Add(screen);
             }
             BindMonitorKeyboard(root);
             if(paired) ConfigureDesktopPreview(root,wall,instruments,companion);
+            else if(separateOperator)ConfigureDedicatedCompanion(root,wall);
             else root.RegisterCallback<GeometryChangedEvent>(e=>{
                 if(e.newRect.width<=1 || e.newRect.height<=1)return;
                 float scale=Mathf.Min(e.newRect.width/ScreenWidth,e.newRect.height/ScreenHeight);
@@ -141,6 +143,8 @@ namespace Apex.R1
             bool changedClip = !media.clip || source != audibleSource || title != audibleTitle || state.PlaybackRevision != lastPlaybackRevision;
             if (changedClip)
             {
+                if (audibleSource == "Library" && source != "Library" && media.clip)
+                    state.RecordDepartureSample(audibleTitle,media.timeSamples);
                 media.Stop();
                 media.clip = MediaClip(source, title);
                 audibleSource = source;
@@ -157,6 +161,11 @@ namespace Apex.R1
                 if (!media.isPlaying && media.clip) media.Play();
             }
             else if (!play && playbackRequested) media.Pause();
+            if (changedClip && source == "Library" && media.clip)
+            {
+                int sample = state.TakeListeningPosition();
+                if (sample >= 0) media.timeSamples = Mathf.Clamp(sample,0,media.clip.samples-1);
+            }
             if (changedClip || !play) recordingStarted = false;
             playbackRequested = play;
             SyncPlaybackPosition();
@@ -221,7 +230,12 @@ namespace Apex.R1
             UpdateDriveSound(dt);
             TickMonitorWelcome(dt);
             elapsed+=dt;
-            if(elapsed>=(state.LiveDrive?.032f:.1f)){state.Advance(elapsed);elapsed=0;Refresh();}
+            if(elapsed>=(state.LiveDrive?.032f:.1f)){
+                state.Advance(elapsed);elapsed=0;
+                if(playbackRequested!=(state.Flag("playing") && !state.Flag("callActive")))SyncOutput("Phone audio handoff",null,false);
+                Refresh();
+            }
+            illumination.Advance(state,dt);
             foreach(var s in surfaces)s.Animate(dt);
         }
         void Presenter(CockpitState.PresentationStep step)

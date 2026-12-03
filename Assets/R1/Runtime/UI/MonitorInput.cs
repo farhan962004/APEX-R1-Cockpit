@@ -13,7 +13,7 @@ namespace Apex.R1
         readonly HashSet<KeyCode> eventPedals=new();
         readonly HashSet<KeyCode> eventCommands=new();
         readonly Dictionary<KeyCode,int> dispatchedKeyFrame=new();
-        static readonly KeyCode[] MonitorKeys={KeyCode.F1,KeyCode.F2,KeyCode.F3,KeyCode.F4,KeyCode.F5,KeyCode.F6,KeyCode.F11,KeyCode.Space,KeyCode.Home,KeyCode.LeftArrow,KeyCode.RightArrow,KeyCode.Return,KeyCode.KeypadEnter,KeyCode.I,KeyCode.Y,KeyCode.D,KeyCode.R,KeyCode.P,KeyCode.M,KeyCode.Q,KeyCode.E,KeyCode.H,KeyCode.N,KeyCode.A,KeyCode.G,KeyCode.Escape,KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Backspace};
+        static readonly KeyCode[] MonitorKeys={KeyCode.F1,KeyCode.F2,KeyCode.F3,KeyCode.F4,KeyCode.F5,KeyCode.F6,KeyCode.F7,KeyCode.F11,KeyCode.Space,KeyCode.Home,KeyCode.LeftArrow,KeyCode.RightArrow,KeyCode.Return,KeyCode.KeypadEnter,KeyCode.I,KeyCode.Y,KeyCode.D,KeyCode.R,KeyCode.P,KeyCode.M,KeyCode.Q,KeyCode.E,KeyCode.H,KeyCode.N,KeyCode.A,KeyCode.G,KeyCode.Escape,KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Backspace};
 
         bool EditingMonitorText
         {
@@ -32,18 +32,37 @@ namespace Apex.R1
         bool MonitorLiveInput=>!proofRun || monitorProof;
         static bool AcceleratorKey(KeyCode key)=>key is KeyCode.W or KeyCode.UpArrow;
         static bool BrakeKey(KeyCode key)=>key is KeyCode.S or KeyCode.DownArrow;
-        static bool PreviewKey(KeyCode key)=>(key>=KeyCode.F1 && key<=KeyCode.F6) || key==KeyCode.F11;
+        static bool PreviewKey(KeyCode key)=>(key>=KeyCode.F1 && key<=KeyCode.F7) || key==KeyCode.F11;
+
+        float shutdownDeadline;
+        internal bool DeskShutdownPending => shutdownDeadline>Time.unscaledTime && state.VerifiedPark && state.Flag("engine");
+        internal bool SetPresenterInput(string command)
+        {
+            string before=state.Scene;
+            if(!state.ApplyPresenterInput(command))return false;
+            if(command=="Pause / resume" || command=="Core data lost") {driveDesk?.ReleasePedals();state.SetPedals(false,false);}
+            if(command=="Simulate startup failure" || command=="Core data lost")shutdownDeadline=0;
+            SyncOutput("Presenter input",before,false);
+            Refresh();
+            return true;
+        }
+        internal void ResetFromPresenter()
+        {
+            shutdownDeadline=0;driveDesk?.ReleasePedals();
+            Presenter(CockpitState.PresentationStep.Reset);
+        }
 
         internal bool DeskAvailable(DeskControl action)
         {
             if(state==null)return false;
+            if(DeskShutdownPending && action!=DeskControl.Ignition && action!=DeskControl.Back)return false;
             if(action>=DeskControl.WelcomePlay)return MonitorWelcomeShowing;
             if(action==DeskControl.Replay)return !MonitorWelcomeShowing && CanReplayMonitorWelcome;
             if(MonitorWelcomeShowing || state.Scene=="startup")return false;
             if(action==DeskControl.Back && state.DisplayFitOpen)return true;
             if(MonitorModal)return action==DeskControl.Back && state.Scene!="startupFailed" || action==DeskControl.Ignition && state.Scene=="stop" && state.VerifiedPark;
             bool paused=state.Flag("pause"), engine=state.Flag("engine"), fault=state.Flag("redFault");
-            bool selector=state.VerifiedPark && !paused && engine && !state.Starting && !fault;
+            bool selector=(state.VerifiedPark || state.StoppedInNeutral) && !paused && engine && !state.Starting && !fault;
             return action switch {
                 DeskControl.Ignition=>state.VerifiedPark && !state.Starting && !paused && (engine || !fault),
                 DeskControl.Drive=>state.CanTakeOverDrivingSample || selector,
@@ -73,7 +92,13 @@ namespace Apex.R1
                 case DeskControl.Ignition:
                     if(state.Scene=="stop")Dispatch("Stop engine");
                     else if(!state.Flag("engine"))Dispatch("Sim/Start");
-                    else{if(state.Scene!="home")Dispatch("Home");Dispatch("Engine control");}
+                    else if(DeskShutdownPending)
+                    {
+                        string before=state.Scene;
+                        shutdownDeadline=0;
+                        if(state.StopFromPresenter()){SyncOutput("Stop engine",before);Refresh();}
+                    }
+                    else shutdownDeadline=Time.unscaledTime+8;
                     break;
                 case DeskControl.Drive: Dispatch(state.CanTakeOverDrivingSample?"Sim/Take control":"Sim/Drive");break;
                 case DeskControl.Park: Dispatch("Sim/Park");break;
@@ -86,7 +111,8 @@ namespace Apex.R1
                 case DeskControl.Audio: Dispatch("Dock · Open media");break;
                 case DeskControl.Apps: Dispatch("Open apps");break;
                 case DeskControl.Back:
-                    if(state.DisplayFitOpen)state.SetDisplayFit(false);
+                    if(DeskShutdownPending)shutdownDeadline=0;
+                    else if(state.DisplayFitOpen)state.SetDisplayFit(false);
                     else if(Cabin!=null)Cabin.NavigateBack();
                     else Dispatch("Cockpit back");
                     break;
@@ -129,6 +155,7 @@ namespace Apex.R1
             if(!monitorFocused)return false;
             if(dispatchedKeyFrame.TryGetValue(key,out int frame) && frame==Time.frameCount)return true;
             void Consumed()=>dispatchedKeyFrame[key]=Time.frameCount;
+            if(!shift && key==KeyCode.F7 && driveDesk!=null){Consumed();driveDesk.ToggleOptions();return true;}
             if(!shift && PreviewKey(key) && previewLayout!=null)
             {
                 Consumed();
@@ -140,6 +167,7 @@ namespace Apex.R1
                 return true;
             }
             if(EditingMonitorText)return false;
+            if(key==KeyCode.Escape && DeskShutdownPending){shutdownDeadline=0;Consumed();return true;}
             if(key==KeyCode.Escape && driveDesk?.CloseOptions()==true){Consumed();return true;}
             if(MonitorWelcomeShowing)
             {
@@ -154,7 +182,7 @@ namespace Apex.R1
                     case KeyCode.Alpha1:step=CockpitState.PresentationStep.Drive;break;
                     case KeyCode.Alpha2:step=CockpitState.PresentationStep.Arrive;break;
                     case KeyCode.Alpha3:step=CockpitState.PresentationStep.Park;break;
-                    case KeyCode.Backspace:step=CockpitState.PresentationStep.Reset;break;
+                    case KeyCode.Backspace: if(driveDesk==null)return false; Consumed();driveDesk.RequestReset();return true;
                     default:return false;
                 }
                 Consumed();Presenter(step);return true;
@@ -162,8 +190,8 @@ namespace Apex.R1
             DeskControl action;
             switch(key)
             {
-                case KeyCode.I: if(state.Scene=="stop")return false;action=DeskControl.Ignition;break;
-                case KeyCode.Y: if(state.Scene!="stop")return false;action=DeskControl.Ignition;break;
+                case KeyCode.I: if(state.Scene=="stop" || DeskShutdownPending)return false;action=DeskControl.Ignition;break;
+                case KeyCode.Y: if(state.Scene!="stop" && !DeskShutdownPending)return false;action=DeskControl.Ignition;break;
                 case KeyCode.D:action=DeskControl.Drive;break; case KeyCode.P:action=DeskControl.Park;break; case KeyCode.R:action=DeskControl.Reverse;break;
                 case KeyCode.M:action=DeskControl.Gearbox;break; case KeyCode.Q:action=DeskControl.Downshift;break; case KeyCode.E:action=DeskControl.Upshift;break;
                 case KeyCode.H:action=DeskControl.Home;break; case KeyCode.N:action=DeskControl.Navigation;break;
@@ -196,7 +224,7 @@ namespace Apex.R1
                     needsPedalRelease=false;
                 return;
             }
-            needsPedalRelease=true;eventPedals.Clear();eventCommands.Clear();dispatchedKeyFrame.Clear();
+            shutdownDeadline=0;needsPedalRelease=true;eventPedals.Clear();eventCommands.Clear();dispatchedKeyFrame.Clear();
             deskThrottle=deskBrake=0;driveDesk?.CloseOptions();driveDesk?.ReleasePedals();Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);
         }
         void UpdateMonitorInput()

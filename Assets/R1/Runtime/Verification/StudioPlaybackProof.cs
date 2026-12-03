@@ -350,7 +350,10 @@ namespace Apex.R1
                 "Both personal music lists persist with the owner across player launches");
             if(save)
             {
-                PathThrough("Home","Settings","Wireless devices","Pair new device","R1 demo phone","Codes match","Home","Engine control");
+                PathThrough("Home","Settings","Wireless devices","Pair new device","R1 demo phone","Codes match");
+                PathThrough("Open apps","Phone","Phone contacts","Favourite contact ridge","Call contact ridge");
+                player.State.Advance(4);player.Cabin.Refresh();Tap("End call");
+                PathThrough("Navigation","Search places","Place Ridge Overlook","Save road destination","Home","Engine control");
                 yield return new WaitForSecondsRealtime(.9f);
                 PathThrough("Settings","System information","Demo controls","Road scenario","Drive · 60 km/h");
                 player.State.Advance(3);
@@ -359,6 +362,7 @@ namespace Apex.R1
             Check(player.State.Flag("paired") && (save || !player.State.Flag("phone")) && player.State.PreviousTrip.HasValue &&
                 player.State.PreviousTrip.Value.Distance>0 && player.State.PreviousTrip.Value.EndedUtc>0,
                 "The owner's paired phone and last drive persist; a relaunch requires a fresh device connection");
+            VerifyOwnerDirectories(save);
             if(!save)PathThrough("Open driver profile","Home start Overview");
         }
         IEnumerator Run()
@@ -373,10 +377,14 @@ namespace Apex.R1
             if(flow!=null){
                 player.FilmClock=true;
                 IEnumerator selected=flow.Substring(9) switch {
+                    "phone-road"=>PhoneNavigationJourney(),
                     "presentation-review"=>PresentationReview(),
+                    "cluster-material"=>ClusterMaterialJourney(),
+                    "cockpit-film"=>PairedCockpitFilm(),
                     "audio"=>AudioJourney(),"calls"=>CallPlaybackJourney(),"conditions"=>ConditionsJourney(),"navigation"=>MapJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
                     "interaction"=>InteractionJourney(),
                     "music-library"=>MusicLibraryJourney(),
+                    "listening-drive"=>ListeningDriveJourney(),
                     "soundstage"=>SoundstageJourney(),
                     "presentation"=>PresentationDriveJourney(),
                     "fit"=>DisplayFitJourney(),"trip"=>TripJourney(),
@@ -386,6 +394,20 @@ namespace Apex.R1
                 };
                 while(selected.MoveNext())yield return selected.Current;
                 player.FilmClock=false;yield break;
+            }
+            if(!player.State.TouchWorkshop)
+            {
+                player.FilmClock=true;
+                foreach(Func<IEnumerator> journey in new Func<IEnumerator>[] {ListeningDriveJourney,PhoneNavigationJourney,ClusterMaterialJourney})
+                {
+                    player.enabled=true;
+                    player.State.Reset();player.State.Ready();player.Cabin.ResetPresentationView();
+                    player.Dispatch("Home");player.Cabin.Refresh();player.Instruments.Refresh();
+                    var run=journey();
+                    while(run.MoveNext())yield return run.Current;
+                }
+                player.enabled=true;player.FilmClock=false;
+                Debug.Log("APEX CLEAN COCKPIT GALLERY VERIFIED");yield break;
             }
             Check(player.State.Scene=="home","Parked home");Shot(1,"01 Parked home");Shot(0,"02 Parked instruments");
             PathThrough("Engine control","Open apps");yield return new WaitForSecondsRealtime(.23f);yield return new WaitForEndOfFrame();

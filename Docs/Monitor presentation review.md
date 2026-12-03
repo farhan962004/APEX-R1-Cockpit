@@ -1,33 +1,29 @@
-# APEX R1 · Monitor rehearsal
+# APEX R1 · Ten minutes in the cockpit
 
-On one Windows monitor, the window opens fitted around the driver display on the left, infotainment on the right and a compact strip underneath. Use this view for the navigation handoff, a shift or a warning. Enlarge either screen when the audience needs to read a control.
+Robert has an evening drive to the paddock. He wants his music, a clear first turn and a car that tells him when it is ready to run. Give a teammate the mouse. A second person can operate the **Simulator** below the glass or use the keyboard.
 
-## A five-minute drive
-
-| Moment | Presenter action | What the audience should see |
+| Time | Let the visitor do this | Watch both displays |
 | --- | --- | --- |
-| Welcome | Play the opening with **Space**, pause at the signature, then press **Enter**. | The driver display stays live throughout the welcome. Opening playback waits for the presenter. |
-| Leave the garage | Start with **I**. On the infotainment map select Ridge Overlook and start guidance. Select **D** and hold **W**. | The next turn moves from the route planner to the fixed cluster slot. Speed, gear and the chequered RPM ribbon respond to the same car. |
-| Show an adjustment | Choose **Infotainment (F2)** on the bottom strip. Open **Apps → Climate**, select fan level 4 and enable front MAX. Release MAX. | All twelve apps are visible together. Climate restores the earlier fan and outlet selections. Home remains one touch from Apps. |
-| Read the cluster | Choose **Driver (F1)**. Inject an oil signal from **Sim → Test signals** on infotainment before switching, or stage it with a teammate. Restore the signal afterwards. | A critical warning takes priority while gear, speed and telltales keep their places. The restored flag grid follows engine speed through the 7,500 rpm redline. |
-| Park | Select **Both (F3)**. Hold **S** to stop, then press **P**. From Park select **R**, try the parking view and return to Park. | The audience sees both screens during the manoeuvre. A camera outage keeps available proximity sensors visible. Park restores the previous task. |
+| 0–1 min | Start in **Both**. Press **Space** for the opening. Pause or drag the little timeline, then **Enter**. Start the V8 with **I** or hold the ignition switch on Home. | The welcome recognises Robert. Entering the cockpit leaves the engine off until he starts it. **F1**, **F2** and **F3** enlarge Driver, Infotainment and Both during the same drive. |
+| 1–3 min | Open **Audio → Library**. Search for **Blue Hour**, play it, save it, and queue **Rain on Glass** next. Try Lyrics, EQ and **Music sync**. Visit FM, then resume the library recording. | The source, queue and position belong to the listening session. Reading lamps remain independent of the music. Switch **F4** to see the same cabin trim and **F3** to return. |
+| 3–4 min | Open **Phone**, then **Manage devices** and pair the demo handset. Compare the car’s number with **Simulator → Phone**. Save a contact as a favourite. | The pairing takes Robert back to what he was doing. Contacts, recents and favourites have different jobs. |
+| 4–6 min | In **Map → Find a place**, choose **Circuit Approach**. Inspect the itinerary, save the place, then start guidance. Select **D** and hold **W**. Have the presenter choose **Simulator → Phone → Ring cockpit**. Answer from the dock. | The same next turn stays on the two displays. Music yields to the call. End the call and it resumes where it paused. Parked search and lyrics give way to quick actions while driving. |
+| 6–7 min | Leave Climate open. Try front MAX, then release it. In **Simulator → Faults** stage low oil pressure, read the cluster, then **Restore oil**. In **Road** try a GPS loss and restore it. | MAX restores the earlier cabin setup. The oil warning takes priority. Losing the fix suspends guidance and restores it on recovery. Climate stays where the visitor left it. |
+| 7–9 min | Hold **S** and press **P** after stopping. End road guidance if it is still active. In **Simulator → Track**, place the car at **APEX paddock**. On the car use **Vehicle → Drive mode → Select Track**. Open Track, select APEX and choose **Manual stopwatch**. Select Drive when prompted, remain stationary for the countdown, then accelerate on GO. | The Road-to-Track transition crosses both screens. The running clock, measured peak speed and launch splits respond to the drive. The rolling-line option waits for a crossing. The default rehearsal starts warm. |
+| 9–10 min | Stop and park. Reopen **Weather**, compare the local station to Quarry, then inspect its circuit. Return to Climate, select **R** and creep with **W**. Brake with **S**, select **P**, then **I** and **Y** to shut down. Open Trip or Phone Recents. | Looking at a forecast leaves the car where it was. Reverse takes priority and Park restores the prior app. The visitor can see the completed trip and which calls they answered or missed. |
 
-The compact strip provides view selection, ignition, gear selection and mouse pedals. It also carries playback controls during the introduction. **More** opens transmission and replay controls, the **F4** cabin and the **F5** stack. **F6** is an additional shortcut to Both. With automatic sizing on, **F1 / F2 / F3** adjust the frame for the selected glass. A manual resize or maximize keeps the presenter’s dimensions. **More → Fit window** restores automatic sizing, and **F11** toggles full screen. The companion's **Sim** control remains available on touch hardware. [Driver journeys](Driver%20journeys.md)
+**Presenter shortcuts.** **F7** opens and folds the simulator. Its eight tabs cover Drive, Signals, Faults, Road, Track, Parking, Phone and Display. P/R/D and the two hold-to-use pedals remain in the compact strip. **Simulator → Display → Replay opening** replays in Park and returns to the same app. If the audience needs larger text, use a focused screen or the stacked view.
 
-## What changed in this revision
+## What changed after review
 
-| Surface | Decision | Acceptance in the player |
-| --- | --- | --- |
-| Monitor | Fit the window around the two native 1920 × 720 outputs, with presenter controls underneath. | Both stays horizontal at ordinary and ultrawide sizes. A single-screen selection fits the selected glass. A manually resized window keeps its dimensions on a view change. Switching views preserves the current app and drive. |
-| Driver | Restore the flag-like RPM cells and scale from the team's `8b1bd29` design. Keep the existing speed, gear, telltales, thermal reading and warning priorities. | At idle the lowest cells illuminate. A manual upshift drops the fill. A held run to the limiter crosses the marked redline. Signal loss clears the live RPM indication. |
-| Apps | Put twelve recognizable icons and their names in a fixed grid of two rows. Keep Home and Apps beside each other on the rail. | Each app opens its original module. Trip and Roadside retain their positions and show their Park requirement in Drive. Warnings reflects active notices. |
-| Infotainment footer | Keep volume, the temperature rocker, front defrost and hazards in stable positions. Give a call its own contact and hang-up targets. | Opening Climate from the temperature readout preserves the previous app. The player shows one main transport and a Cabin sound shortcut. |
-| Home | Keep the Overview, Journey and Cabin pages, their artwork and the context-sensitive lead widget. | An active route brings the next turn to Home. The Cabin page retains access to music and lighting. Switching monitor views preserves the selected page. |
+| Observed in the previous player | Change in this build |
+| --- | --- |
+| Test controls appeared in the car’s navigation, reverse camera and settings. | A separate monitor strip handles vehicle inputs, faults, weather, phone events and playback transport. The native app dock is for the occupants. |
+| The driver welcome barely differed from the regular driving layout. | The parked opening has its own V8 sequence. In motion, speed, gear, warning priority and the original flag tach remain the fixed references. |
+| Changing mode recoloured controls without much sense of the car changing state. | A shared transition controls the light on the two displays. Powertrain shows measured oil and coolant. Reduced motion and active warnings take priority. |
+| Audio, maps and calls each worked in isolation. | Resume a recording after FM or a call, save and reuse a route, view the next turn during a ring, and distinguish answered, declined and missed calls. |
+| A track image or a cabin setting told the driver little about current conditions. | Weather separates the local observation, hourly outlook and marshal report. MAX and AUTO restore the manual cabin settings. Reading lamps and music-reactive trim are separate controls. |
 
-The previous monitor release, `0cef8cf`, used a separate presentation desk and grouped app rows. In the offline review, **Before** means that release. **After** means the paired-view player supplied with the review. The earlier Figma and OI work informed the driver/companion split. [Google Design for Driving](https://developers.google.com/cars/design) · [Lamborghini Revuelto HMI](https://www.lamborghini.com/de-en/nachrichten/the-new-human-machine-interface-of-lamborghini-revuelto)
+The OI brief and Jason’s workshop informed the two-person rehearsal. Rivian’s Gauge View was a reference for choosing vehicle readings by task. Tesla’s Track Mode informed the parked mode change and temperature checks. Google’s driving patterns informed the playback and calling flows. [Rivian R1T guide](https://assets.rivian.com/2md5qhoeajym/530xs9hu11xOKefT2JrvA5/dc3aa6d8771044cdbf9f3f8f4ef443dd/r1t-og-en-us-20240205.pdf#page=145) · [Tesla Track Mode](https://www.tesla.com/ownersmanual/models/en_us/GUID-4B41E787-8D69-4338-98B8-2F70A76629A8.html) · [Google Design for Driving](https://developers.google.com/cars/design)
 
-## Evidence and sign-off
-
-The share kit's **APEX R1 - Cockpit review.html** contains native captures from both releases, current walkthrough results and the screen-by-screen control ledger. The ledger reports which visible controls could be selected at their centre. Separate driving journeys exercise holds, text entry, audio, countdowns and signal recovery. Each release computes its own screen and control counts.
-
-For the live presentation, read one turn and one oil warning from the farthest audience seat. Ask a teammate to drive to Ridge Overlook and clear the windscreen without a walkthrough. The OI unit still needs a physical check of display mapping, reach and telltale visibility. [Installation dimensions](Display%20installation.md)
+The Windows build uses a local handset, surveyed roads, local forecast scenarios and a fictional V8. Physical vehicle installation and road validation remain separate work.

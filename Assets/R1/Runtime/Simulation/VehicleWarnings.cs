@@ -45,6 +45,17 @@ namespace Apex.R1
             _ => WarningFeedAvailable && Flag(key)
         };
 
+        internal VehicleWarning? ClusterInterruption
+        {
+            get
+            {
+                foreach(var warning in WarningOrder)
+                    if((warning.Level is WarningLevel.Stop or WarningLevel.Unavailable || warning.Key=="caution") && ReportsWarning(warning.Key))
+                        return warning;
+                return null;
+            }
+        }
+
         internal int WarningDisplaySignature
         {
             get

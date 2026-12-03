@@ -46,7 +46,8 @@ namespace Apex.R1
             Text(screen,30,169,256,62,"Motion",25,Ink,true);
             PreferenceOptions(screen,294,169,478,"Motion","motion",new[]{"Standard","Reduced"});
             Panel(screen,30,249,744,1,Line);
-            ServiceRow(screen,266,804,"Replay startup","Replay startup","Preview","power");
+            if(state.TouchWorkshop)ServiceRow(screen,266,804,"Replay startup","Replay startup","Preview","power");
+            else ServiceFact(screen,30,272,741,"Instrument display","Driver side");
         }
 
         void SoundPreferences(VisualElement p)
@@ -64,6 +65,14 @@ namespace Apex.R1
             Panel(system,31,251,791,1,Line);
             ServiceFact(system,31,267,787,"Display canvas","1920 × 720 each");
             var testing=SurfaceCard(p,1091,ServiceTop,762,ServiceHeight);
+            if(!state.TouchWorkshop)
+            {
+                Kicker(testing,29,25,700,"COCKPIT");
+                ServiceFact(testing,29,91,698,"Driver profile",V("account"));
+                ServiceFact(testing,29,166,698,"Display motion",V("motion"));
+                ServiceChoice(testing,29,266,641,64,"Preferences","Display preferences","settings",Control.Soft);
+                return;
+            }
             Kicker(testing,29,25,700,"LOCAL SIMULATION");
             ServiceNote(testing,31,87,687,77,"Drive the car and test its signals using the on-screen simulator.");
             ServiceChoice(testing,29,193,641,66,"Demo controls","Demo controls","demo",Control.Primary);

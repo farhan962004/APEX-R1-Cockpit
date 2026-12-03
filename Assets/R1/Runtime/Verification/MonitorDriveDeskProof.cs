@@ -153,10 +153,12 @@ namespace Apex.R1
                 if(sample.file!=null)SaveMonitorFrame(sample.file);
                 if(size.x==1440)
                 {
-                    foreach(var frame in SetMonitorOptions(true))yield return frame;
+                    foreach(var frame in SetMonitorOptions(true,"Drive"))yield return frame;
                     var options=root.Q("Monitor options");
-                    foreach(var command in new[]{DeskControl.Replay,DeskControl.Gearbox,DeskControl.Downshift,DeskControl.Upshift})
-                        Require(Shown(DeskButton(command)) && options.Contains(DeskButton(command)),"More contains "+command);
+                    foreach(var command in new[]{DeskControl.Gearbox,DeskControl.Downshift,DeskControl.Upshift})
+                        Require(Shown(DeskButton(command)) && options.Contains(DeskButton(command)),"Drive controls contain "+command);
+                    foreach(var frame in SetMonitorOptions(true,"Display"))yield return frame;
+                    Require(Shown(DeskButton(DeskControl.Replay)) && options.Contains(DeskButton(DeskControl.Replay)), "Display controls provide opening replay");
                     Require(Shown(root.Q<Button>("Preview 3")) && Shown(root.Q<Button>("Preview 4")),"More includes both presentation framings");
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
                     var fit=options.Q<Button>("Fit monitor window");
@@ -222,7 +224,7 @@ namespace Apex.R1
             PressDeskKey(KeyCode.D);yield return null;
             PressDeskKey(KeyCode.M);yield return null;
             Require(state.LiveDrive && state.Get("transmission")=="Manual","D and M engage live Drive and manual shifting");
-            foreach(var frame in SetMonitorOptions(true))yield return frame;
+            foreach(var frame in SetMonitorOptions(true,"Drive"))yield return frame;
             ClickMonitor(DeskButton(DeskControl.Upshift),"select the next gear in More");yield return null;
             Require(state.Get("gear")=="2","The presenter can upshift through More");
             foreach(var frame in SetMonitorOptions(false))yield return frame;
@@ -253,9 +255,9 @@ namespace Apex.R1
             Require(state.ParkingActive && state.Get("gear")=="R","R opens the live reverse camera");
             PressDeskKey(KeyCode.P);yield return new WaitForSecondsRealtime(.1f);
             PressDeskKey(KeyCode.I);yield return new WaitForSecondsRealtime(.1f);
-            Require(state.Scene=="stop" && state.Flag("engine"),"I requests shutdown in Park");
+            Require(player.DeskShutdownPending && state.Scene=="home" && state.Flag("engine"),"I requests shutdown below the HMI in Park");
             PressDeskKey(KeyCode.D);PressDeskKey(KeyCode.H);yield return null;
-            Require(state.Scene=="stop" && state.VerifiedPark && state.Flag("engine"),"The shutdown prompt owns keyboard input");
+            Require(player.DeskShutdownPending && state.Scene=="home" && state.VerifiedPark && state.Flag("engine"),"The external shutdown prompt owns driving keys while preserving the customer screen");
             PressDeskKey(KeyCode.Y);yield return new WaitForSecondsRealtime(.18f);
             Require(state.Scene=="home" && state.VerifiedPark && !state.Flag("engine"),"Y confirms the deliberate shutdown");
             state.Set("brake","true");state.Set("abs","true");state.Refresh();

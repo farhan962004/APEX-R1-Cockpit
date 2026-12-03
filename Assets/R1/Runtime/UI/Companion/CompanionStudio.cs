@@ -37,8 +37,21 @@ namespace Apex.R1
                 var keys=Key(places,599,fieldY,131,69,"Destination query","Keys",null,Control.Soft,()=>OpenDetail("typing"));
                 keys.tooltip="Open the on-screen keyboard";
             }
-            var count=Text(places,35,185,paneWidth-70,34,"",21,Muted,true);
-            var results=Box(places,23,226,paneWidth-46,height-230);
+            if(state.Flag("valet"))placeScope="All places";
+            var tabs=Box(places,31,177,paneWidth-62,48);
+            string[] scopes={"All places","Saved","Recents"};
+            var scopeRules=new VisualElement[scopes.Length];
+            for(int i=0;i<scopes.Length;i++)
+            {
+                string value=scopes[i];
+                var scope=Touch(tabs,i*159,0,148,49,"Road places "+value,()=>{
+                    placeScope=value;OpenDetail(touchKeys?"typing":"search");
+                },Control.Overlay,!state.Flag("valet") || i==0);
+                Text(scope,6,0,136,43,value,23,value==placeScope?Ink:Muted,true);
+                scopeRules[i]=Panel(scope,6,43,105,3,Aqua,1);
+            }
+            var count=Text(places,35,183,paneWidth-70,37,"",23,Muted,true);
+            var results=Box(places,23,232,paneWidth-46,height-237);
             GroundsStop firstMatch=null;
             Button clear=null,space=null,backspace=null;
             void Preview(GroundsStop stop)
@@ -51,8 +64,12 @@ namespace Apex.R1
                 if(!state.VerifiedPark)return;
                 placeQuery=query??"";results.Clear();firstMatch=null;
                 hint.style.display=placeQuery.Length==0?DisplayStyle.Flex:DisplayStyle.None;
+                bool searching=!string.IsNullOrWhiteSpace(placeQuery);
+                tabs.style.display=searching?DisplayStyle.None:DisplayStyle.Flex;
+                count.style.display=searching?DisplayStyle.Flex:DisplayStyle.None;
+                for(int i=0;i<scopes.Length;i++)scopeRules[i].style.display=scopes[i]==placeScope?DisplayStyle.Flex:DisplayStyle.None;
                 int index=0;
-                foreach(var stop in GroundsStop.Places)
+                foreach(var stop in state.RoadPlaces(searching?"All places":placeScope))
                 {
                     if(!stop.Matches(placeQuery))continue;
                     firstMatch??=stop;
@@ -65,12 +82,16 @@ namespace Apex.R1
                     Glyph(row,paneWidth-102,27,17,"chevron",Muted);
                     Panel(results,61,rowY+73,paneWidth-137,1,Line);
                 }
-                count.text=placeQuery.Length==0?"Saved places":index==1?"1 match":index+" matches";
+                count.text=index==1?"1 match":index+" matches";
                 if(index==0)
                 {
-                    Text(results,10,9,650,58,"No places found",39,Ink,true,TextAnchor.MiddleLeft,true);
-                    Text(results,12,71,652,42,"Try a circuit, an area or part of its name.",23,Muted);
-                    Key(results,7,131,258,56,"Clear no matches","Clear search","reset",Control.Overlay,()=>Edit(""));
+                    string title=searching?"No places found":placeScope=="Recents"?"No recent routes":"No saved places";
+                    string message=searching?"Try a circuit, an area or part of its name.":
+                        placeScope=="Recents"?"Start guidance to add a destination here.":"Open a place on the map and choose Save.";
+                    Text(results,10,9,650,58,title,39,Ink,true,TextAnchor.MiddleLeft,true);
+                    Text(results,12,71,652,42,message,23,Muted);
+                    if(searching)Key(results,7,131,258,56,"Clear no matches","Clear search","reset",Control.Overlay,()=>Edit(""));
+                    else Key(results,7,131,286,56,"Show all road places","See all places","map",Control.Overlay,()=>{placeScope="All places";OpenDetail("search");});
                 }
                 bool hasText=placeQuery.Length>0;
                 if(clear!=null)Available(clear,hasText);
@@ -91,7 +112,7 @@ namespace Apex.R1
             },TrickleDown.TrickleDown);
             if(!touchKeys)
             {
-                GroundMap(parent,mapX,69,rightWidth,height,true,false);
+                GroundMap(parent,mapX,69,rightWidth,height,false,false);
                 var stamp=Panel(parent,mapX+82,84,285,45,A(Base,.9f),6);
                 Glyph(stamp,11,11,22,"layers",Aqua);
                 Text(stamp,47,0,223,43,"APEX Test Grounds",20,Ink,true);

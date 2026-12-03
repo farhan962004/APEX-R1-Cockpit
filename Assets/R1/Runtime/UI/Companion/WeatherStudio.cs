@@ -9,6 +9,7 @@ namespace Apex.R1
     {
         bool IsRain => state.WeatherFresh && state.Raining;
         static readonly Dictionary<int, Texture2D> skyFinishes = new Dictionary<int, Texture2D>();
+        CircuitDefinition weatherReturnStation;
         static bool WeatherNight(DateTime utc) => utc.ToLocalTime().Hour < 7 || utc.ToLocalTime().Hour >= 18;
 
         static Texture2D WeatherFinish(StationSky sky, bool fresh, bool night)
@@ -115,6 +116,11 @@ namespace Apex.R1
         void Weather(VisualElement parent)
         {
             bool parked=state.VerifiedPark;
+            if(weatherReturnStation!=null)
+            {
+                if(parked) detail="weather "+weatherReturnStation.Id;
+                weatherReturnStation=null;
+            }
             if(!parked && detail.StartsWith("weather ",StringComparison.Ordinal))detail="";
             CircuitDefinition location=state.WeatherRegion;
             if(parked)foreach(var circuit in CircuitDirectory.Saved)
@@ -125,6 +131,8 @@ namespace Apex.R1
             Text(parent,184,78,535,77,"Weather",62,Ink,true,TextAnchor.MiddleLeft,true);
             if(parked)
             {
+                Kicker(parent,555,86,420,"CHANCE OF RAIN");
+                Text(parent,555,116,418,38,state.RainOutlook(report),24,Ink,true).name="Station rain outlook";
                 float tabX=1002;
                 foreach(var circuit in CircuitDirectory.Saved)
                 {
@@ -148,7 +156,7 @@ namespace Apex.R1
             Text(reading,29,skyH-72,w-61,65,report.Condition,parked?45:54,Ink,true,TextAnchor.MiddleLeft,true);
             Panel(reading,0,skyH,w,81,C("#1a292b"));
             Panel(reading,0,skyH,w,1,C("#5f7270"));
-            Text(reading,26,skyH+7,262,26,"Observation",18,Muted);
+            Text(reading,26,skyH+7,262,26,fresh?"Observation":"Last observation",18,Muted);
             Live(reading,26,skyH+31,w*.48f-26,40,()=>report.ObservedUtc.HasValue?
                 ReportAge(report.ObservedUtc)+"  ·  "+state.ObservationTime(report.ObservedUtc):"Unavailable",24,Ink,true);
             Panel(reading,w*.50f,skyH+15,1,51,C("#465958"));
@@ -229,6 +237,12 @@ namespace Apex.R1
             Text(strip,59,9,w-85,32,"TRACK SURFACE",18,ink,true,TextAnchor.MiddleLeft,false,.7f);
             string status=report.FreshSurface?"Wet on "+state.SurfaceArea(location):report.SurfaceUtc.HasValue?"Report expired":"No marshal report";
             Text(strip,56,43,w-72,49,status,34,Ink,true,TextAnchor.MiddleLeft,true).name="Weather surface report";
+            if(state.Scene=="weather" && state.CanReviewWeatherCircuit)
+                Key(strip,w-301,h-62,287,55,"Review weather circuit","View circuit","flag",Control.Soft,()=>{
+                    weatherReturnStation=location;
+                    dispatch("Weather circuit "+location.Id);
+                    if(state.Scene!="track")weatherReturnStation=null;
+                });
             if(report.SurfaceUtc.HasValue)
                 Live(strip,w-238,8,213,33,()=>ReportAge(report.SurfaceUtc),19,ink,false,TextAnchor.MiddleRight);
         }

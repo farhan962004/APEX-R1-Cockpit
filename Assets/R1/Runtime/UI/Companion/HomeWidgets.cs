@@ -380,8 +380,8 @@ namespace Apex.R1
         {
             var tile = HomeTile(parent, x, y, w, h, true);
             TileLabel(tile, 29, 29, w - 64, "Hands-free call", "phone", Aqua);
-            Text(tile, 26, h * .24f, w - 76, 94, "Circuit desk", 73, Ink, true, TextAnchor.MiddleLeft, true);
-            Live(tile, 29, h * .54f, w - 93, 40, () => state.CallDuration.ToString(@"mm\:ss") + "   ·   R1 demo phone", 25, Muted);
+            Live(tile, 26, h * .24f, w - 76, 94, () => V("call"), 73, Ink, true, TextAnchor.MiddleLeft, true);
+            Live(tile, 29, h * .54f, w - 93, 40, () => state.CallStatusText + "   ·   R1 demo phone", 25, Muted);
             Panel(tile, 28, h - 70, w - 56, 1, Line);
             TileLink(tile, w - 34, h - 57, "Call controls");
             TileTarget(tile, w, h, "Home current call", "Open call controls", () => dispatch("Home phone"));
@@ -404,7 +404,7 @@ namespace Apex.R1
             var phone=Touch(parent,x,y,w,h,"Home phone",()=>dispatch("Home phone"),Control.Soft);
             Glyph(phone,23,19,33,"phone",F("phone")?Aqua:Muted);
             Text(phone,74,0,193,h-2,"Phone",25,Ink,true);
-            string status=F("valet")?"Valet privacy":F("phone")?"Connected  ·  Circuit desk":F("paired")?"Phone disconnected":state.VerifiedPark?"Pair a phone":"Park to pair";
+            string status=F("valet")?"Valet privacy":F("phone")?"R1 demo phone connected":F("paired")?"Phone disconnected":state.VerifiedPark?"Pair a phone":"Park to pair";
             Text(phone,200,0,w-260,h-2,status,23,Muted,false,TextAnchor.MiddleRight);
             Glyph(phone,w-40,25,18,"chevron",Muted);
         }

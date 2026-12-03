@@ -50,6 +50,8 @@ namespace Apex.R1
             Link(272, "Open playlists", "Playlists", "layers", state.CanExploreMusic);
             Link(344, "Search music", state.VerifiedPark ? "Search" : "Search in Park", "search", state.CanExploreMusic);
             Link(416, "Open music queue", "Queue", "list", V("source") == "Library" && state.CanExploreMusic);
+            if(V("source")!="Library" && state.LibraryBookmark!=null)
+                Link(480,"Resume local session","Resume library","play");
         }
 
         void CataloguePage(VisualElement p)
@@ -113,7 +115,9 @@ namespace Apex.R1
             for (int i = 0; i < stations.Length; i++)
             {
                 string frequency = stations[i];
+                var programme = SessionRecording.Broadcast(frequency);
                 bool selected = V("source") == "FM radio" && V("song") == frequency;
+                bool remembered = !selected && frequency==state.LastTunedStation;
                 float x = 185 + i * 565;
                 var station = Touch(p, x, 226, 535, 262, frequency, () => dispatch(frequency), selected ? Control.Selected : Control.Ghost);
                 Kicker(station, 22, 18, 420, "PRESET  " + (i + 1).ToString("00"));
@@ -123,7 +127,8 @@ namespace Apex.R1
                 for (int tick = 0; tick <= 36; tick++)
                     Panel(station, 24 + tick * 13.05f, tick % 4 == 0 ? 161 : 169, 2, tick % 4 == 0 ? 18 : 10, Quiet);
                 Panel(station, 23 + 470 * Mathf.InverseLerp(88, 108, position), 150, 3, 37, Aqua);
-                Text(station, 22, 201, 397, 48, selected ? F("playing") ? "Tuned" : "Selected" : "Tune to station", 24, selected ? Aqua : Muted, true);
+                Text(station,22,199,425,38,programme.Title+"  /  "+programme.Artist,23,Ink,true);
+                Text(station,23,232,385,27,selected ? F("playing") ? "Tuned" : "Tuner off" : remembered?"Last tuned":"Tune to station",17,selected||remembered?Aqua:Muted);
                 Glyph(station, 473, 210, 26, selected ? "check" : "right", selected ? Aqua : Muted);
             }
         }

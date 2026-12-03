@@ -27,6 +27,10 @@ namespace Apex.R1
         internal bool CanSkipRecording => Get("source") != "Library" || QueuedNext != null;
         internal string RepeatLabel => Flag("repeatOne") ? "Repeat one" : Flag("repeatList") ? "Repeat list" : "Repeat off";
         internal bool QueueFinished { get; set; }
+        internal SessionRecording LibraryBookmark { get; private set; }
+        internal int LibraryBookmarkSample { get; private set; }
+        internal string LastTunedStation { get; private set; }
+        int restoreLibrarySample = -1;
 
         readonly List<SessionRecording> cycle = new List<SessionRecording>();
         readonly List<SessionRecording> upcoming = new List<SessionRecording>();
@@ -66,12 +70,49 @@ namespace Apex.R1
 
         internal void ResetMusicLibrary()
         {
+            ClearListeningBookmark();
             MusicQuery = ""; OptionRecording = null; BrowsedPlaylist = Catalogue;
             listener = CurrentListener;
             Flag("shuffleMusic", false); Flag("repeatOne", false); Flag("repeatList", false);
             foreach (var key in MusicPreferences) Set(key, "");
             var initial = SessionRecording.For(Get("song")) ?? SessionRecording.Library[0];
             BeginQueue(Catalogue, initial);
+        }
+
+        void ClearListeningBookmark()
+        {
+            LibraryBookmark = null;
+            LastTunedStation = null;
+            LibraryBookmarkSample = 0;
+            restoreLibrarySample = -1;
+        }
+
+        void RememberAudioSource(SessionRecording previous)
+        {
+            if(Get("source")=="FM radio") LastTunedStation=Get("song");
+            if (previous == null || Get("source") == "Library") return;
+            LibraryBookmark = previous;
+            LibraryBookmarkSample = 0;
+        }
+
+        internal void RecordDepartureSample(string title, int sample)
+        {
+            if (LibraryBookmark?.Title == title && !QueueFinished) LibraryBookmarkSample = Math.Max(0, sample);
+        }
+
+        internal int TakeListeningPosition()
+        {
+            int sample = restoreLibrarySample;
+            restoreLibrarySample = -1;
+            return sample;
+        }
+
+        void ResumeListening()
+        {
+            if (LibraryBookmark==null) return;
+            Cue(LibraryBookmark,true);
+            restoreLibrarySample=LibraryBookmarkSample;
+            Scene="media";
         }
 
         void BeginQueue(string listName, SessionRecording current)
@@ -127,6 +168,7 @@ namespace Apex.R1
 
         void Cue(SessionRecording recording, bool play)
         {
+            restoreLibrarySample = -1;
             Set("source", "Library"); Set("song", recording.Title); Set("artist", recording.Artist);
             QueueFinished = false;
             SetPlaying(play);
@@ -218,6 +260,7 @@ namespace Apex.R1
         {
             if (listener != CurrentListener)
             {
+                ClearListeningBookmark();
                 listener=CurrentListener;
                 MusicQuery=""; OptionRecording=null; BrowsedPlaylist=Catalogue;
                 Flag("shuffleMusic",false); Flag("repeatOne",false); Flag("repeatList",false);
@@ -245,6 +288,7 @@ namespace Apex.R1
                 Offer(SessionRecording.For(Get("song")),"Current recording");
                 Offer(QueuedNext,"Up next");
             }
+            else Offer(LibraryBookmark,"Resume your library");
             foreach (var item in PlaylistItems(Favourites)) Offer(item,"From favourites");
             foreach (var item in PlaylistItems(NightDrive)) Offer(item,"From Night drive");
             return picks;
@@ -275,6 +319,12 @@ namespace Apex.R1
                 return true;
             }
             if (!IsMusicPage(Scene)) return false;
+            if (action == "Resume local session")
+            {
+                if (!local) ResumeListening();
+                return true;
+            }
+            if (action == "Listening lights") { Scene = "cabinLighting"; return true; }
             if (action == "APEX Sessions") { Scene = "collection"; return true; }
             if (action == "FM radio") { Scene = "radio"; return true; }
             if (action == "Audio sound settings") { Scene = VerifiedPark ? "audio" : "parkOnly"; return true; }
@@ -345,6 +395,7 @@ namespace Apex.R1
                 var recording = SessionRecording.For(action);
                 if (recording != null)
                 {
+                    if (!local && Scene=="collection" && recording==LibraryBookmark) { ResumeListening(); return true; }
                     if (Scene=="collection" && !VerifiedPark)
                     {
                         if (!DrivingRecordings().Exists(item=>item.Recording==recording)) return true;

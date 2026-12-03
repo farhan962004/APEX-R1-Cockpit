@@ -73,7 +73,7 @@ namespace Apex.R1
             GroundLine(P(1.55f,-4),P(1.55f,-9.15f),C("#b2b6aa"),2.7f);
             GroundLine(P(-1.55f,-9.15f),P(1.55f,-9.15f),C("#b2b6aa"),2.7f);
 
-            if (parkingView==ParkingSide.Rear)
+            if (parkingView==ParkingSide.Rear && rearGuides)
             {
                 Vector2 Guide(float d,float offset)
                 {

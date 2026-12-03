@@ -91,7 +91,8 @@ namespace Apex.R1
             var layers=state.View(id).nodes;
             var headline=Array.Find(layers,n=>n.t=="text"&&n.y>=105&&n.y<220&&n.size>=37);
             var explanation=Array.Find(layers,n=>n.t=="text"&&n.y>=150&&n.y<414&&string.IsNullOrEmpty(n.bind)&&n.size>=23&&n.size<40);
-            var actions=Array.FindAll(layers,n=>n.t=="hit"&&n.y>=81&&n.y<545);
+            var actions=Array.FindAll(layers,n=>n.t=="hit" && n.y>=81 && n.y<545 &&
+                (state.TouchWorkshop || n.id is not ("Demo controls" or "Vehicle inputs" or "Road scenario" or "Signals & lamps" or "Track timing" or "Inject a fault")));
             var card=SurfaceCard(p,279,143,1510,366,true);
             if(id=="startupFailed")
             {
@@ -100,11 +101,12 @@ namespace Apex.R1
                 Text(card,103,18,1350,82,available?"Instrument feed restored":"Instrument feed unavailable",53,Ink,true);
                 var status=Text(card,37,111,1435,105,available
                     ?"A valid gear and speed sample is available. Retry to resume the cockpit."
-                    :retried?"Still waiting for valid speed and gear. Use the simulator to restore a parked sample, then retry."
+                    :retried?"Still waiting for valid speed and gear. Retry once the instrument signal returns."
                     :"Speed and gear are unavailable. Retry checks the latest vehicle sample.",30,Muted);
                 status.name="Instrument recovery status";
                 status.style.whiteSpace=WhiteSpace.Normal;
                 Key(card,37,258,418,72,"Retry initialization",retried&&!available?"Check again":"Retry initialization","reset",Control.Primary);
+                if(!state.TouchWorkshop)return;
                 Key(card,475,258,529,72,"Sim/Restore parked data","Sim · Restore parked sample","demo",Control.Soft,null,!available);
                 Key(card,1024,258,442,72,"Demo controls","Open simulator","demo");
                 return;
@@ -116,12 +118,12 @@ namespace Apex.R1
                     ("Available in Park","Stop and select Park to use this control. Your current route and cabin settings are retained.");
                 if(id=="selectorGate" || id=="speedGate")
                 {
-                    if(!F("core"))return ("Vehicle signal unavailable","Restore a valid speed and selector sample in Sim before changing the drive.");
-                    if(F("pause"))return ("Simulation paused","Resume the simulation before using the selector or pedals.");
+                    if(!F("core"))return ("Vehicle signal unavailable","Wait for a valid speed and gear reading before changing gear.");
+                    if(F("pause"))return ("Vehicle inputs paused","Speed and selector readings are held.");
                     if(!F("engine"))return ("Start the engine in Park","Use the ignition control, wait for idle, then select Drive or Reverse.");
                     if(!state.CanPark && (F("moving") || state.ParkingActive || state.LiveDrive))
                         return ("Brake to a stop","Hold the service brake until the speed reaches zero, then select the new gear.");
-                    if(state.CanTakeOverDrivingSample)return ("Fixed speed sample","Select Drive on the desk to take over the current speed with the live pedals.");
+                    if(state.CanTakeOverDrivingSample)return ("Drive available","Select Drive to take control at the current speed.");
                     return ("Select a driving gear","Select Drive for the accelerator or Reverse for low-speed parking.");
                 }
                 if(id=="trackGate")

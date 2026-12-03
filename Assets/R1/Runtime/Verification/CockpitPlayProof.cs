@@ -72,12 +72,18 @@ namespace Apex.R1
             Pointer(hit, point, false);
         }
 
-        IEnumerable SetMonitorOptions(bool open)
+        IEnumerable SetMonitorOptions(bool open, string category = "Display")
         {
             var root = document.rootVisualElement;
             if (Shown(root.Q("Monitor options")) != open)
             {
                 ClickMonitor(root.Q<Button>("Monitor more"), open ? "open More" : "close More");
+                yield return new WaitForEndOfFrame();
+                yield return null;
+            }
+            if (open && !Shown(root.Q("Simulator page "+category)))
+            {
+                ClickMonitor(root.Q<Button>("Simulator tab "+category), "show "+category+" simulator inputs");
                 yield return new WaitForEndOfFrame();
                 yield return null;
             }
@@ -166,10 +172,14 @@ namespace Apex.R1
 
         IEnumerable HoldOnGlass(string name, float seconds)
         {
-            var button = Find(name);
+            foreach (var frame in HoldButton(Find(name),seconds)) yield return frame;
+        }
+
+        IEnumerable HoldButton(Button button, float seconds)
+        {
             var point = button.worldBound.center;
             var hit = button.panel.Pick(point);
-            Require(hit == button || (hit != null && button.Contains(hit)), "Actual contact picks " + name + " on the glass");
+            Require(hit == button || (hit != null && button.Contains(hit)), "Actual contact picks " + button.name);
             Pointer(hit, point, true);
             yield return new WaitForSecondsRealtime(seconds);
             // The starter may already have replaced its pressed button when it catches.
@@ -205,6 +215,7 @@ namespace Apex.R1
             document.panelSettings.targetTexture = capture;
             yield return new WaitForSecondsRealtime(.45f);
             foreach(var frame in ExerciseDriveDesk())yield return frame;
+            foreach(var frame in ExerciseSeparatedInputs())yield return frame;
             foreach (int mode in new[] { 1, 2, 0, 4 })
                 foreach (var frame in SelectPreview(mode)) yield return frame;
             foreach (var frame in HoldOnGlass("Engine control", .12f)) yield return frame;
@@ -247,11 +258,10 @@ namespace Apex.R1
             foreach (var frame in Use("Engine control")) yield return frame;
             Require(state.Scene == "stop" && state.Flag("engine"), "A running engine opens the shutdown confirmation");
             foreach (var frame in Use("Keep engine running")) yield return frame;
-            foreach (var frame in Use("Simulation strip")) yield return frame;
-            foreach (var frame in Use("Sim Drive")) yield return frame;
-            foreach (var frame in HoldOnGlass("Sim Throttle", 1.45f)) yield return frame;
-            Require(state.LiveDrive && state.ExactSpeedKph > 15 && !state.ThrottleHeld, "Touch pedal drives and releases inside the photographed cockpit");
-            foreach (var frame in Use("Sim Close")) yield return frame;
+            ClickMonitor(DeskButton(DeskControl.Drive),"select Drive below the glass");
+            yield return new WaitForEndOfFrame();
+            foreach (var frame in HoldButton(DeskButton(DeskControl.Throttle),1.45f)) yield return frame;
+            Require(state.LiveDrive && state.ExactSpeedKph > 15 && !state.ThrottleHeld, "The outside accelerator drives and releases while the cabin remains visible");
             foreach (var frame in Use("Home")) yield return frame;
             yield return new WaitForSecondsRealtime(.35f);
             yield return new WaitForEndOfFrame();
@@ -272,11 +282,10 @@ namespace Apex.R1
             Destroy(pairedShot);
 
             // Finish the journey with the same controls after the presentation photograph is saved.
-            foreach (var frame in Use("Simulation strip")) yield return frame;
-            foreach (var frame in HoldOnGlass("Sim Brake", 3)) yield return frame;
-            Require(state.CanPark, "The on-glass brake brings the drive to rest");
-            foreach (var frame in Use("Sim Drive")) yield return frame;
-            foreach (var frame in Use("Sim Close")) yield return frame;
+            foreach (var frame in HoldButton(DeskButton(DeskControl.Brake),3f)) yield return frame;
+            Require(state.CanPark, "The external brake brings the car to rest");
+            ClickMonitor(DeskButton(DeskControl.Park),"select Park below the glass");
+            yield return new WaitForEndOfFrame();
             foreach (var frame in Use("Home")) yield return frame;
             foreach (var frame in Use("Engine control")) yield return frame;
             foreach (var frame in Use("Stop engine")) yield return frame;

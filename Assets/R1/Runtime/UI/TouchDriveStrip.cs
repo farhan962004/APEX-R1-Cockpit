@@ -42,6 +42,7 @@ namespace Apex.R1
         }
         void SetSimOpen(bool open)
         {
+            if(!state.TouchWorkshop)return;
             if(simLayer==null)BuildStrip();
             simOpen=open;faultDrawer=false;ReleaseOperatorPedals();
             SyncStrip();
