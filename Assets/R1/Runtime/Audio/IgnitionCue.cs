@@ -9,6 +9,7 @@ namespace Apex.R1
         AudioClip starterClip;
         void PlayIgnitionCue()
         {
+            if(!state.DriveSoundEnabled)return;
             if(!starterSpeaker) {
                 starterSpeaker=gameObject.AddComponent<AudioSource>();
                 starterSpeaker.playOnAwake=false;starterSpeaker.spatialBlend=0;
@@ -21,6 +22,14 @@ namespace Apex.R1
         static AudioClip MakeStarterCue()
         {
             const int sampleRate=24000;
+            var samples=StarterSamples(sampleRate);
+            var clip=AudioClip.Create("APEX V8 ignition",samples.Length,1,sampleRate,false);
+            clip.SetData(samples,0);
+            return clip;
+        }
+
+        internal static float[] StarterSamples(int sampleRate)
+        {
             var samples=new float[(int)(sampleRate*1.75f)];
             var random=new System.Random(821);
             double phase=0, noise=0;
@@ -38,8 +47,7 @@ namespace Apex.R1
                 double cross=Math.Min(1,Math.Abs(t-.6)/.018);
                 samples[i]=(float)(motor*envelope*cross);
             }
-            var clip=AudioClip.Create("APEX V8 ignition",samples.Length,1,sampleRate,false);
-            clip.SetData(samples,0);return clip;
+            return samples;
         }
     }
 }

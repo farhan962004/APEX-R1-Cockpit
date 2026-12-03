@@ -58,8 +58,20 @@ namespace Apex.R1
                     F("lowFuel")?Amber:Accent:C("#414a45"));
             }
             Panel(tile,270,imageHeight+16,1,46,Line);
-            Text(tile,299,imageHeight+8,232,28,"Oil temperature",19,Muted);
-            Live(tile,298,imageHeight+31,197,39,()=>F("core") && !F("oilUnknown")?V("oilTemp"):"—",34,Ink,true,TextAnchor.MiddleLeft,true);
+            var metricName=Text(tile,299,imageHeight+8,232,28,"",19,Muted);
+            var metricValue=Text(tile,298,imageHeight+31,217,39,"",34,Ink,true,TextAnchor.MiddleLeft,true);
+            bool showedSpeed=false;
+            string previousSample=null;
+            void PresentMetric()
+            {
+                bool showSpeed=HomeShowsOilSequence();
+                string sample=!F("core")?"—":showSpeed?V("rpm"):!F("oilUnknown")?V("oilTemp"):"—";
+                if(showedSpeed==showSpeed && previousSample==sample)return;
+                showedSpeed=showSpeed;previousSample=sample;
+                metricName.text=showSpeed?"Engine speed":"Oil temperature";
+                metricValue.text=showSpeed?sample+" rpm":sample;
+            }
+            PresentMetric();animation.Add(_=>PresentMetric());
             TileLink(tile,w-30,imageHeight+20,"Vehicle status");
             var statusLink=Touch(tile,1,imageHeight+1,w-2,telemetry-2,"Home vehicle",()=>dispatch("Vehicle"),Control.Overlay,true,8);
             statusLink.tooltip="Open vehicle status";
@@ -161,6 +173,22 @@ namespace Apex.R1
             tile.style.overflow=Overflow.Hidden;
             bool lost=!state.PositionAvailable, active=F("guide"), arrived=F("arrived");
             float caption=journey?80:compact?90:145;
+            if (!journey && !lost && !active && !arrived && state.VerifiedPark && state.AtSelectedCircuit)
+            {
+                var circuit = state.SelectedCircuit;
+                CircuitTrace(tile, 20, 10, w-40, h-caption-19, true, circuit);
+                Panel(tile, 0, h-caption, w, caption, C("#172427"));
+                Panel(tile, 0, h-caption, w, 2, C("#637c77"));
+                Text(tile, 27, h-caption+10, w-55, 26, "AT THE CIRCUIT", 17, Road, true, TextAnchor.MiddleLeft, false, 1);
+                Text(tile, 24, h-caption+37, w-50, compact?42:57, circuit.Name, compact?35:46, Ink, true, TextAnchor.MiddleLeft, true);
+                if (!compact)
+                {
+                    Text(tile, 27, h-44, w-235, 35, circuit.Locality, 21, Muted);
+                    TileLink(tile, w-28, h-49, "Open Track");
+                }
+                TileTarget(tile, w, h, "Home paddock track", "Open Track", () => dispatch("Track"));
+                return;
+            }
             GroundMap(tile,0,0,w,h-caption,active||arrived,active&&!lost&&!state.VerifiedPark,false,true);
             Panel(tile,0,h-caption,w,caption,C("#172427"));
             Panel(tile,0,h-caption,w,2,lost?Amber:active?Aqua:C("#637c77"));

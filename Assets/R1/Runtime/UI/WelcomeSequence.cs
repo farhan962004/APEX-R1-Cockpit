@@ -6,11 +6,11 @@ namespace Apex.R1
     internal sealed partial class StudioSurface
     {
         internal const float WelcomeDuration = CockpitState.WelcomeLength;
+        const float WakeSeamTime = 1.43f;
+        static readonly Color WakeIvory = C("#e4e9d6"), WakeAlloy = C("#668080");
 
-        static float OpeningEase(float from, float to, float time)
-        {
-            return Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from, to, time));
-        }
+        static float OpeningEase(float start, float end, float time) =>
+            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, end, time));
 
         string OpeningProfile()
         {
@@ -18,117 +18,115 @@ namespace Apex.R1
             return (F("valet") ? "Valet" : F("guest") ? "Guest" : V("account") ?? "").Trim();
         }
 
-        float OpeningSignature(float time)
+        static Image WakeBadge(VisualElement parent, float x, float y, float visibleWidth, string panel)
         {
-            return Reduced ? (time < 3.86f ? 1 : 0) : 1 - OpeningEase(3.42f, 3.82f, time);
-        }
-
-        float OpeningGreeting(float time, bool holdAtEnd = false)
-        {
-            float arrival = Reduced ? (time >= 3.86f ? 1 : 0) : OpeningEase(3.86f, 4.18f, time);
-            if (holdAtEnd) return arrival;
-            float departure = Reduced ? (time >= WelcomeDuration ? 1 : 0) : OpeningEase(5.55f, 5.92f, time);
-            return arrival * (1 - departure);
-        }
-
-        Image OpeningBadge(VisualElement parent, float x, float y, float visibleWidth, string surface)
-        {
-            // The team's a001 export has 1440 x 144 px of lettering on a 1560 x 192 px transparent canvas.
-            float width = visibleWidth * 1560 / 1440, height = visibleWidth * 192 / 1440;
-            var badge = Original(parent, x, y, width, height, "a001");
-            badge.name = "Opening " + surface + " badge";
-            badge.tintColor = C("#b9c1bc");
-            var texture = badge.image;
-            var pass = Box(parent, x, y, width, height);
-            pass.name = "Opening " + surface + " optical pass";
-            float centre = 0;
-
-            // The reflectance samples the same RGBA lettering. Transparent counters and gaps never catch light.
-            pass.generateVisualContent += context =>
-            {
-                if (!texture) return;
-                const int columns = 48;
-                var mesh = context.Allocate(2 * (columns + 1), 6 * columns, texture);
-                for (int column = 0; column <= columns; column++)
-                {
-                    float u = column / (float)columns;
-                    for (int row = 0; row < 2; row++)
-                    {
-                        float distance = Mathf.Abs(u - centre + (row - .5f) * .043f);
-                        float intensity = 1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01(distance / .126f));
-                        mesh.SetNextVertex(new Vertex
-                        {
-                            position = new Vector3(width * u, height * row, Vertex.nearZ),
-                            uv = new Vector2(u, 1 - row),
-                            tint = new Color32(255, 255, 255, (byte)(255 * intensity))
-                        });
-                    }
-                }
-                for (int column = 0; column < columns; column++)
-                {
-                    ushort top = (ushort)(2 * column), bottom = (ushort)(top + 1);
-                    ushort nextTop = (ushort)(top + 2), nextBottom = (ushort)(top + 3);
-                    mesh.SetNextIndex(top); mesh.SetNextIndex(nextTop); mesh.SetNextIndex(nextBottom);
-                    mesh.SetNextIndex(top); mesh.SetNextIndex(nextBottom); mesh.SetNextIndex(bottom);
-                }
-            };
-
-            float lastTime = -1;
-            bool lastReduced = !Reduced;
-            void Reflect()
-            {
-                float time = state.WelcomePosition;
-                if (lastTime == time && lastReduced == Reduced) return;
-                lastTime = time;
-                lastReduced = Reduced;
-                bool lit = !Reduced && time > .48f && time < 2.65f;
-                pass.style.display = lit ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!lit) return;
-                centre = Mathf.Lerp(-.17f, 1.10f, Mathf.InverseLerp(.48f, 2.65f, time));
-                pass.MarkDirtyRepaint();
-            }
-            Reflect();
-            animation.Add(_ => Reflect());
+            // a001 has 1440 x 144 painted pixels in its 1560 x 192 export.
+            var badge = Original(parent, x, y, visibleWidth * 1560 / 1440, visibleWidth * 192 / 1440, "a001");
+            badge.name = "Opening " + panel + " badge";
+            badge.pickingMode = PickingMode.Ignore;
+            badge.style.transformOrigin = new TransformOrigin(Length.Percent(0), Length.Percent(0));
             return badge;
+        }
+
+        static void WakeStroke(Painter2D pen, Vector2[] path, float from, float to, Color colour, float width)
+        {
+            if (to <= from || to <= 0 || colour.a <= .001f) return;
+            pen.lineCap = LineCap.Round;
+            pen.lineJoin = LineJoin.Round;
+            pen.lineWidth = width;
+            pen.strokeColor = colour;
+            float travelled = 0;
+            bool started = false;
+            for (int i = 1; i < path.Length && travelled < to; i++)
+            {
+                Vector2 a = path[i - 1], b = path[i];
+                float length = Vector2.Distance(a, b);
+                float end = travelled + length;
+                if (length > .01f && end > from && travelled < to)
+                {
+                    if (!started)
+                    {
+                        pen.BeginPath();
+                        pen.MoveTo(Vector2.Lerp(a, b, Mathf.Clamp01((from - travelled) / length)));
+                        started = true;
+                    }
+                    pen.LineTo(Vector2.Lerp(a, b, Mathf.Clamp01((to - travelled) / length)));
+                }
+                travelled = end;
+            }
+            if (started) pen.Stroke();
+        }
+
+        static float WakePathLength(Vector2[] path)
+        {
+            float length = 0;
+            for (int i = 1; i < path.Length; i++) length += Vector2.Distance(path[i - 1], path[i]);
+            return length;
+        }
+
+        // Distance zero is the physical join. Both panels use the same head and the same direction of travel.
+        static void WakeRelay(Painter2D pen, Vector2[] path, float origin, float time)
+        {
+            float head = (time - WakeSeamTime) * 2040 - origin;
+            WakeStroke(pen, path, head - 220, head + 17, A(Road, .13f), 12);
+            WakeStroke(pen, path, head - 187, head + 9, A(Road, .68f), 4.5f);
+            WakeStroke(pen, path, head - 70, head + 3, WakeIvory, 2.8f);
         }
 
         void WelcomeSequence(VisualElement parent)
         {
-            var frame = Box(parent, 0, 0, 1920, 720);
+            var frame = Panel(parent, 0, 0, 1920, 720, Base);
             frame.name = "Companion opening artwork";
             frame.style.overflow = Overflow.Hidden;
-            frame.style.backgroundColor = Base;
-            // Native photo aspect ratio, with the crop taken from the empty garage walls.
-            var photo = Picture(frame, -170, 0, 2172 * (720f / 724), 720, R1CabinArtwork.Exterior, Color.white);
-            photo.name = "APEX R1 garage photograph";
-            OpeningBadge(frame, 82, 84, 368, "companion");
+            GarageOpening(frame);
+            var titleGrade = GarageTitleGrade(frame);
+            WakeBadge(frame, 82, 84, 368, "companion");
 
-            var precision = Text(frame, 78, 249, 734, 126, "Precision", 108, Ink, true, TextAnchor.MiddleLeft, true);
-            var power = Text(frame, 78, 353, 748, 126, "creates power.", 108, Ink, true, TextAnchor.MiddleLeft, true);
+            // The film title rides the lower matte and the garage floor. The car occupies the middle of the shot.
+            var titleLead = Box(frame, 81, 568, 290, 105);
+            var titleEnd = Box(frame, 378, 568, 490, 105);
+            titleLead.style.overflow = titleEnd.style.overflow = Overflow.Hidden;
+            var precision = Text(titleLead, 0, -4, 290, 105, "Precision", 82, Ink, true, TextAnchor.MiddleLeft, true);
+            var power = Text(titleEnd, 0, -4, 490, 105, "creates power.", 82, Ink, true, TextAnchor.MiddleLeft, true);
             precision.name = "Companion opening signature";
-            var welcome = Text(frame, 80, 255, 726, 120, "", 94, Ink, true, TextAnchor.MiddleLeft, true);
-            var identity = Text(frame, 80, 351, 737, 123, "", 94, Ink, true, TextAnchor.MiddleLeft, true);
+            var firstLine = Box(frame, 79, 251, 755, 113);
+            var secondLine = Box(frame, 79, 355, 755, 117);
+            firstLine.style.overflow = secondLine.style.overflow = Overflow.Hidden;
+            var welcome = Text(firstLine, 0, -1, 750, 113, "Welcome,", 95, Ink, true, TextAnchor.MiddleLeft, true);
+            var identity = Text(secondLine, 0, -6, 750, 115, "", 95, Ink, true, TextAnchor.MiddleLeft, true);
             identity.name = "Companion opening profile";
-            float lastTime = -1;
+
+            float previous = -1;
             bool lastReduced = !Reduced;
             string lastName = null;
             void Paint()
             {
                 float time = state.WelcomePosition;
                 string person = OpeningProfile();
-                if (time == lastTime && lastReduced == Reduced && lastName == person) return;
-                lastTime = time;
+                if (time == previous && lastReduced == Reduced && lastName == person) return;
+                previous = time;
                 lastReduced = Reduced;
                 lastName = person;
                 welcome.text = person.Length == 0 ? "Welcome." : "Welcome,";
                 identity.text = person.Length == 0 ? "" : person + ".";
-                identity.style.fontSize = person.Length > 14 ? 66 : 94;
-                float signature = OpeningSignature(time);
-                float salutation = OpeningGreeting(time, holdAtEnd: true);
-                precision.style.opacity = power.style.opacity = signature;
-                welcome.style.opacity = identity.style.opacity = salutation;
-                precision.style.display = power.style.display = signature > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                welcome.style.display = identity.style.display = salutation > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                identity.style.fontSize = person.Length > 14 ? 65 : 95;
+
+                bool greeting = time >= 4.08f;
+                precision.style.display = power.style.display = !greeting ? DisplayStyle.Flex : DisplayStyle.None;
+                welcome.style.display = identity.style.display = greeting ? DisplayStyle.Flex : DisplayStyle.None;
+                float grade = Reduced ? (greeting ? 0 : 1) : OpeningEase(2.15f, 2.79f, time) * (1 - OpeningEase(3.78f, 4.08f, time));
+                titleGrade.style.display = grade > .001f ? DisplayStyle.Flex : DisplayStyle.None;
+                titleGrade.style.opacity = grade;
+                if (Reduced)
+                {
+                    precision.style.translate = power.style.translate = welcome.style.translate = identity.style.translate = new Translate(0, 0);
+                    return;
+                }
+                float leave = OpeningEase(3.72f, 4.08f, time);
+                precision.style.translate = new Translate(0, 116 * (1 - OpeningEase(.53f, 1.28f, time)) - 119 * leave);
+                power.style.translate = new Translate(0, 119 * (1 - OpeningEase(1.32f, 2.08f, time)) - 121 * leave);
+                welcome.style.translate = new Translate(0, 116 * (1 - OpeningEase(4.08f, 4.48f, time)));
+                identity.style.translate = new Translate(0, 119 * (1 - OpeningEase(4.19f, 4.68f, time)));
             }
             Paint();
             readings.Add(Paint);

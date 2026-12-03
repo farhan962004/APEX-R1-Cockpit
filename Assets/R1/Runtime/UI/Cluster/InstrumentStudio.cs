@@ -34,7 +34,7 @@ namespace Apex.R1
         }
         void InstrumentHousing(VisualElement p)
         {
-            DriverGrain(p);
+            DriverIntakeSurface(p);
             // A quiet ledge divides the fixed tachometer from the changing information below it.
             Panel(p,68,268,1784,1,C("#293338"));
             Panel(p,66,605,1788,96,C("#0e1517"));
@@ -169,7 +169,6 @@ namespace Apex.R1
             engineLine.name="Driver engine status";
             readings.Add(()=>engineLine.style.color=F("core")&&!F("redFault")&&!state.CanShiftUp&&Reading(V("rpm"))>=CockpitState.RedlineRpm?Danger:Muted);
             Panel(p,65,85,1790,1,Line);
-            DriverModeFascia(p);
             Kicker(p,206,100,680,"ENGINE SPEED    /    RPM × 1,000");Live(p,1380,95,350,41,()=>F("core")?V("rpm")+" rpm":"— rpm",25,Muted,true,TextAnchor.MiddleRight,true);
             Ribbon(p);
             // Fine engraved ticks align with the eight flag cells, independent of the active theme.
@@ -376,21 +375,29 @@ namespace Apex.R1
             Kicker(p,69,610,460,"ODOMETER");Live(p,66,642,460,59,()=>V("odo"),40,Ink,true,TextAnchor.MiddleLeft,true);
             bool FuelPinned()=>V("pinMetric")=="Fuel level";
             bool OilMetric()=>FuelPinned()||V("pinMetric")!="Coolant temperature";
-            Live(p,688,610,510,32,()=>state.OilWarming?"OIL WARM-UP":OilMetric()?"OIL TEMPERATURE":"COOLANT TEMPERATURE",21,Quiet,true);
-            Live(p,687,643,167,57,()=>!F("core") || (state.OilWarming||OilMetric()) && F("oilUnknown")?"—":
-                state.OilWarming||OilMetric()?V("oilTemp"):V("coolant"),41,Ink,true,TextAnchor.MiddleLeft,true);
-            Live(p,855,650,392,45,()=>state.OilWarming?(F("engine")?"Drive gently":"Cold engine"):"",23,Muted);
-            var thermal=Drawing(p,688,697,525,13,pen=>{
-                if(!state.OilWarming)return;
-                float ready=Mathf.Clamp01((float)state.WarmupFraction), end=4+505*ready;
-                Stroke(pen,C("#39494c"),3,P(4,5),P(509,5));
-                if(end>4.1f)Stroke(pen,Aqua,4,P(4,5),P(end,5));
-                Stroke(pen,Road,2,P(509,0),P(509,11));
-                Shape(pen,Ink,P(end-3,4),P(end,0),P(end+3,4),P(end,10));
-            });
+            bool InOilSequence()=>state.OilWarming||Illumination.ReadyIndication;
+            string ThermalTitle()=>state.OilWarming?"OIL WARM-UP":Illumination.ReadyIndication?"OIL IN RANGE":
+                OilMetric()?"OIL TEMPERATURE":"COOLANT TEMPERATURE";
+            string ThermalNumber()=>!F("core") || (InOilSequence()||OilMetric()) && F("oilUnknown")?"—":
+                InOilSequence()||OilMetric()?V("oilTemp"):V("coolant");
+            string ThermalAdvice()=>state.OilWarming?(F("engine")?"Drive gently":"Cold engine"):
+                Illumination.ReadyIndication?"Oil ready":"";
+            var thermalTitle=Live(p,688,610,510,32,ThermalTitle,21,Quiet,true);
+            var thermalNumber=Live(p,687,643,167,57,ThermalNumber,41,Ink,true,TextAnchor.MiddleLeft,true);
+            var thermalAdvice=Live(p,855,650,393,45,ThermalAdvice,23,Muted);
+            thermalAdvice.name="Driver thermal advisory";
+            var thermal=Drawing(p,688,696,525,15,pen=>PaintMeasuredHeat(pen,505,7));
             thermal.name="Measured oil warmup scale";
-            double lastWarm=-1;
-            readings.Add(()=>{double now=state.OilWarming?state.WarmupFraction:-1;if(now!=lastWarm){thermal.MarkDirtyRepaint();lastWarm=now;}});
+            (double fraction,float flow,float readyLight,bool ready) priorThermal=default;
+            animation.Add(_=>{
+                var now=(state.OilWarming?state.WarmupFraction:-1,Illumination.WarmFlow,Illumination.ReadyLight,Illumination.ReadyIndication);
+                if(priorThermal.ready!=Illumination.ReadyIndication)
+                {
+                    thermalTitle.text=ThermalTitle();thermalNumber.text=ThermalNumber();thermalAdvice.text=ThermalAdvice();
+                }
+                if(now==priorThermal)return;
+                priorThermal=now;thermal.MarkDirtyRepaint();
+            });
             Glyph(p,1336,615,25,"fuel",Quiet);
             Live(p,1371,610,405,32,()=>FuelPinned()?"FUEL LEVEL   ·   PINNED":"FUEL LEVEL",21,Quiet,true);
             Live(p,1334,642,157,57,()=>F("core")?V("fuel"):"—",41,Ink,true,TextAnchor.MiddleLeft,true);

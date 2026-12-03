@@ -43,7 +43,7 @@ namespace Apex.R1
             if(!ui){ui=Resources.Load<Font>("R1/Fonts/Interface");numbers=Resources.Load<Font>("R1/Fonts/Instruments");smallNumbers=Resources.Load<Font>("R1/Fonts/InstrumentsSemibold");}
             Root.style.overflow=Overflow.Hidden;Root.style.backgroundColor=Base;
             Illumination=illumination;illumination.Prime(s);modeBlend=illumination.Mix;
-            MountGlassEdges();
+            MountCockpitTransitions();
         }
         internal static VisualElement Box(VisualElement parent,float x,float y,float w,float h)
         {
@@ -171,6 +171,7 @@ namespace Apex.R1
             int contentSignature=id switch {
                 "alerts" or "vehicle" or "apps"=>state.WarningDisplaySignature,
                 "phone"=>state.DirectoryRevision,
+                "home" when state.AtSelectedCircuit=>state.SelectedCircuit.Id.GetHashCode(),
                 _=>0
             };
             bool contentChanged=contentSignature!=lastContentSignature;
@@ -209,7 +210,7 @@ namespace Apex.R1
             }
             if(rebuild||previous!=(Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene))Refresh();
             modeBlend=Illumination.Mix;
-            UpdateGlassEdges();
+            UpdateCockpitTransitions();
             if (!Instrument) PaintPageChange(dt);
             if (fitLayer != null || state.DisplayFitOpen) SyncDisplayFit();
             foreach(var draw in animation)draw(dt);
