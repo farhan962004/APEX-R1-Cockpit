@@ -197,7 +197,7 @@ namespace Apex.R1
                     var direction=P(Mathf.Cos(angle),Mathf.Sin(angle));
                     bool major=tick%4==0;
                     Stroke(pen,major?C("#a2aeac"):C("#657678"),major?2.7f:1.4f,
-                        center+direction*(major?133:141),center+direction*147);
+                        center+direction*(major?137:142),center+direction*147);
                 }
                 if(!state.InstrumentFeedAvailable)return;
                 float end=SpeedDialAngle(currentSpeed);
@@ -213,11 +213,13 @@ namespace Apex.R1
             for(int mark=0;mark<=4;mark++){
                 int speed=mark*80;
                 float angle=SpeedDialAngle(speed)*Mathf.Deg2Rad;
-                float x=cx+123*Mathf.Cos(angle),y=cy+124*Mathf.Sin(angle);
+                // The endpoint numerals sit below their engraved ticks, outside the three-digit reading.
+                float x=cx+122*Mathf.Cos(angle),y=cy+124*Mathf.Sin(angle);
+                if(mark==0||mark==4)y+=18;
                 Text(primary,x-24,y-12,48,24,speed.ToString(),18,Muted,false,TextAnchor.MiddleCenter,true);
             }
-            Live(primary,648,322,376,174,()=>state.InstrumentFeedAvailable?V("speed"):"—",164,Ink,true,TextAnchor.MiddleCenter,true).name="Cluster road speed";
-            Text(primary,719,494,234,40,"km/h",31,Muted,true,TextAnchor.MiddleCenter,true);
+            Live(primary,648,343,376,174,()=>state.InstrumentFeedAvailable?V("speed"):"—",156,Ink,true,TextAnchor.MiddleCenter,true).name="Cluster road speed";
+            Text(primary,719,500,234,39,"km/h",31,Muted,true,TextAnchor.MiddleCenter,true);
             var secondary=Live(primary,718,533,236,34,()=>V("secondarySpeed"),21,Muted,false,TextAnchor.MiddleCenter);
             Show(secondary,()=>state.InstrumentFeedAvailable&&!string.IsNullOrWhiteSpace(V("secondarySpeed")));
             Panel(primary,1044,346,1,151,C("#354247"));

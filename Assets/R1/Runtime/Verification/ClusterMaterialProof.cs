@@ -249,6 +249,14 @@ namespace Apex.R1
                 "The recorded needle leaves zero and matches "+reported+" km/h (enamel "+atSpeed+")");
             Destroy(parkedImage);Destroy(movingImage);
             CheckReadings();Pair("08b Classic speed in Drive");
+            m.SetPedalDemand(1,0);
+            for(int i=0;i<1600 && m.ExactSpeedKph<200;i++)m.StepDrive(.025);
+            m.SetPedalDemand(0,0);
+            Sample(.5f);yield return new WaitForEndOfFrame();
+            Check(m.ExactSpeedKph>=200 && m.ExactSpeedKph<202 && DialBounds()==restDial,
+                "A wide three-digit speed uses the same dial and scale");
+            CheckReadings();Shot(0,"08d Three digit clearance");
+
             m.SetPedalDemand(0,1);
             for(int i=0;i<300 && !m.CanPark;i++)DriveStep(.025f);
             m.SetPedalDemand(0,0);
@@ -297,7 +305,10 @@ namespace Apex.R1
             string path=Path.Combine(directory,"cockpit-film-24fps");
             Directory.CreateDirectory(path);
             player.enabled=false;
-            m.Reset();m.Ready();m.PrepareWelcome(false);
+            m.Reset();m.Ready();
+            Check(m.ApplyPresenterInput("Position at APEX") && m.AtSelectedCircuit,
+                "The filmed rehearsal starts parked in the APEX paddock, with a valid position fix");
+            m.PrepareWelcome(false);
             var small=new RenderTexture(panelWidth,frameHeight,0,RenderTextureFormat.ARGB32);
             var pair=new RenderTexture(2*panelWidth+bezel,frameHeight,0,RenderTextureFormat.ARGB32);
             var reader=new Texture2D(pair.width,pair.height,TextureFormat.RGB24,false);
@@ -317,6 +328,11 @@ namespace Apex.R1
                     if(index==192)Tap("Engine control");
                     if(index==340)Tap("Drive modes");
                     if(index==361)Tap("Apply Track");
+                    if(index==383)
+                    {
+                        Tap("Arm timing");
+                        Check(m.Get("session")=="Armed","The driver arms the rolling line at the selected circuit");
+                    }
                     if(index==397)Check(m.Operate("Drive"),"The simulated transmission engages Drive after the mode transition");
                     if(index==405)m.SetPedalDemand(1,0);
                     if(index==505)
@@ -370,6 +386,9 @@ namespace Apex.R1
                 var dial=player.Instruments.Root.Q("Driver classic speed dial");
                 int speed=int.Parse(m.Get("speed"),System.Globalization.CultureInfo.InvariantCulture);
                 bool forwardGear=int.TryParse(m.Get("gear"),out int gear) && gear>=2;
+                Check(m.AtSelectedCircuit && m.Get("session")=="Timing" && m.TrackElapsedSeconds>0 &&
+                    m.RunMetres>=CockpitState.StartLineMetres,
+                    "The final Track shot follows a measured rolling start on the circuit");
                 Check(dial!=null && m.LiveDrive && m.InstrumentFeedAvailable && m.Flag("engine") && m.Flag("trackMode") &&
                     illumination.ModeLight==0 && speed>100 && m.RunMetres>70 && !m.ThrottleHeld &&
                     forwardGear &&
@@ -382,7 +401,7 @@ namespace Apex.R1
                 Check(recordedPointer>.13f && idleHigh>.97f && idleLow<.035f,
                     "The film records the calibrated moving pointer and the full range of the parked finish");
                 Debug.Log("APEX COCKPIT FILM CUES · badge 48, greet 136, engine 192, idle trough "+troughFrame+
-                    ", idle crest "+crestFrame+", modes 340, apply Track 361, orange crest 370, Drive 397, accelerator 405, lift 505, final "+
+                    ", idle crest "+crestFrame+", modes 340, apply Track 361, orange crest 370, arm rolling start 383, Drive 397, accelerator 405, lift 505, final "+
                     speed+" km/h in gear "+gear);
             }
             finally
