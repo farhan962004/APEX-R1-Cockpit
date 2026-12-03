@@ -71,15 +71,16 @@ namespace Apex.R1
             AlbumCover(row, 9, 4, h - 8, item.Title);
             float left = h + 19;
             bool compact = w < 910;
+            string credit = item.HasLyrics ? item.Artist + "  ·  Lyrics" : item.Artist;
             if (compact)
             {
                 Text(row, left, 2, w - controls - left - 83, 30, item.Title, 24, Ink, true);
-                Text(row, left, 29, w - controls - left - 83, h - 29, item.Artist, 17, Muted);
+                Text(row, left, 29, w - controls - left - 83, h - 29, credit, 17, Muted);
             }
             else
             {
                 Text(row, left, 0, w * .32f, h - 2, item.Title, 28, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(row, w * .38f, 0, w * .19f, h - 2, item.Artist, 22, Muted);
+                Text(row, w * .38f, 0, w * .19f, h - 2, credit, 22, Muted);
                 Text(row, w * .59f, 0, w * .21f, h - 2, item.Album, 21, Muted);
             }
             string runtime = item.Clip ? AudioTime(item.Clip.length) : "—";
@@ -220,7 +221,7 @@ namespace Apex.R1
             if (current != null)
             {
                 AlbumCover(p, 189, 197, 194, current.Title);
-                Kicker(p, 189, 403, 307, F("playing") ? "PLAYING" : "PAUSED");
+                Kicker(p, 189, 403, 307, F("playing") ? "PLAYING" : state.QueueFinished ? "QUEUE FINISHED" : "PAUSED");
                 Text(p, 187, 437, 308, 46, current.Title, 33, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(p, 190, 482, 307, 37, state.QueueName, 21, Muted);
             }

@@ -24,12 +24,15 @@ namespace Apex.R1
         internal IReadOnlyList<SessionRecording> MusicQueue => upcoming;
         internal SessionRecording QueuedNext => upcoming.Count > 0 ? upcoming[0] : null;
         internal bool QueuesRecordings => Get("source") == "Library" && !Flag("repeatOne");
+        internal bool CanSkipRecording => Get("source") != "Library" || QueuedNext != null;
+        internal string RepeatLabel => Flag("repeatOne") ? "Repeat one" : Flag("repeatList") ? "Repeat list" : "Repeat off";
+        internal bool QueueFinished { get; set; }
 
         readonly List<SessionRecording> cycle = new List<SessionRecording>();
         readonly List<SessionRecording> upcoming = new List<SessionRecording>();
         readonly List<SessionRecording> played = new List<SessionRecording>();
         readonly Random shuffleRandom = new Random();
-        bool manuallyEditedQueue;
+        bool manuallyEditedQueue, repeatPassPending;
 
         internal List<SessionRecording> PlaylistItems(string name)
         {
@@ -55,7 +58,7 @@ namespace Apex.R1
         internal void ResetMusicLibrary()
         {
             MusicQuery = ""; OptionRecording = null; BrowsedPlaylist = Catalogue;
-            Flag("shuffleMusic", false); Flag("repeatOne", false);
+            Flag("shuffleMusic", false); Flag("repeatOne", false); Flag("repeatList", false);
             foreach (var key in MusicPreferences) Set(key, "");
             var initial = SessionRecording.For(Get("song")) ?? SessionRecording.Library[0];
             BeginQueue(Catalogue, initial);
@@ -66,11 +69,10 @@ namespace Apex.R1
             QueueName = listName;
             cycle.Clear(); cycle.AddRange(PlaylistItems(listName));
             if (!cycle.Contains(current)) cycle.Insert(0, current);
-            played.Clear(); manuallyEditedQueue = false;
+            played.Clear(); manuallyEditedQueue = repeatPassPending = QueueFinished = false;
             upcoming.Clear();
             int start = cycle.IndexOf(current);
-            for (int offset = 1; offset < cycle.Count; offset++)
-                upcoming.Add(cycle[(start + offset) % cycle.Count]);
+            for (int i = start + 1; i < cycle.Count; i++) upcoming.Add(cycle[i]);
             if (Flag("shuffleMusic")) Shuffle(upcoming);
         }
 
@@ -83,18 +85,27 @@ namespace Apex.R1
             }
         }
 
-        void RefillAfter(SessionRecording current)
+        void PrepareRepeatPass(SessionRecording current)
         {
-            if (upcoming.Count != 0 || manuallyEditedQueue) return;
-            int index = cycle.IndexOf(current);
-            for (int i = 1; i <= cycle.Count; i++)
-                upcoming.Add(cycle[(index + i) % cycle.Count]);
+            if (!Flag("repeatList") || upcoming.Count != 0 || cycle.Count == 0) return;
+            repeatPassPending = true;
+            upcoming.AddRange(cycle);
             if (!Flag("shuffleMusic") || upcoming.Count < 2) return;
             Shuffle(upcoming);
-            if (upcoming[0] == current)
+            int different = upcoming.FindIndex(item => item != current);
+            if (upcoming[0] == current && different > 0)
             {
-                upcoming[0] = upcoming[1]; upcoming[1] = current;
+                upcoming[0] = upcoming[different]; upcoming[different] = current;
             }
+        }
+
+        void ChangeRepeat()
+        {
+            bool one = Flag("repeatOne"), list = Flag("repeatList");
+            Flag("repeatOne", !one && !list);
+            Flag("repeatList", one);
+            if (repeatPassPending) { upcoming.Clear(); repeatPassPending = false; }
+            PrepareRepeatPass(SessionRecording.For(Get("song")));
         }
 
         void SetPlaying(bool playing)
@@ -107,6 +118,7 @@ namespace Apex.R1
         void Cue(SessionRecording recording, bool play)
         {
             Set("source", "Library"); Set("song", recording.Title); Set("artist", recording.Artist);
+            QueueFinished = false;
             SetPlaying(play);
             unchecked { PlaybackRevision++; }
         }
@@ -115,7 +127,7 @@ namespace Apex.R1
         {
             BeginQueue(name, item);
             Cue(item, true);
-            RefillAfter(item);
+            PrepareRepeatPass(item);
             Scene = "media";
         }
 
@@ -124,11 +136,12 @@ namespace Apex.R1
             int index = upcoming.IndexOf(item);
             if (index < 0) return;
             var current = SessionRecording.For(Get("song"));
-            if (current != null && Get("source") == "Library") played.Add(current);
+            if (repeatPassPending) { played.Clear(); repeatPassPending = false; }
+            else if (current != null && Get("source") == "Library") played.Add(current);
             if (played.Count > 64) played.RemoveAt(0);
             upcoming.RemoveRange(0, index + 1);
             Cue(item, startOutput);
-            RefillAfter(item);
+            PrepareRepeatPass(item);
         }
 
         internal void AdvanceSession()
@@ -136,7 +149,7 @@ namespace Apex.R1
             if (QueuesRecordings && Flag("playing") && !Flag("callActive"))
             {
                 if (QueuedNext != null) PlayUpcoming(QueuedNext, true);
-                else SetPlaying(false);
+                else { SetPlaying(false); QueueFinished = true; }
             }
         }
 
@@ -149,6 +162,7 @@ namespace Apex.R1
                 if (QueuedNext != null) PlayUpcoming(QueuedNext, startOutput);
                 return;
             }
+            if (repeatPassPending) { upcoming.Clear(); repeatPassPending = false; }
             SessionRecording last;
             if (played.Count > 0)
             {
@@ -172,7 +186,22 @@ namespace Apex.R1
             if (item == null || !CanExploreMusic) return;
             upcoming.Remove(item);
             if (first) upcoming.Insert(0, item); else upcoming.Add(item);
+            RememberQueueEdit();
+        }
+
+        void RememberQueueEdit()
+        {
+            var current = SessionRecording.For(Get("song"));
+            cycle.Clear();
+            if (!repeatPassPending)
+            {
+                cycle.AddRange(played.Where(item => item != current && !upcoming.Contains(item)).Distinct());
+                if (current != null && !upcoming.Contains(current)) cycle.Add(current);
+            }
+            cycle.AddRange(upcoming);
             manuallyEditedQueue = true;
+            repeatPassPending = false;
+            PrepareRepeatPass(current);
         }
 
         internal void RefreshMusicAccess()
@@ -199,6 +228,12 @@ namespace Apex.R1
             }
 
             bool local = Get("source") == "Library";
+            if (local && QueueFinished && action is "Play or pause" or "Dock · Play or pause")
+            {
+                var current = SessionRecording.For(Get("song"));
+                if (current != null) Cue(current, true);
+                return true;
+            }
             if (local && (action == "Dock · ›" || Scene == "media" && action is "Next" or "Previous" or "Play next recording"))
             {
                 StepRecording(action == "Previous", Flag("playing") || action == "Play next recording");
@@ -218,7 +253,7 @@ namespace Apex.R1
                 if (CanExploreMusic && local && SessionRecording.For(Get("song"))?.HasLyrics == true) Scene = "musicLyrics";
                 return true;
             }
-            if (action == "Repeat recording" && local) { Flag("repeatOne", !Flag("repeatOne")); return true; }
+            if (action == "Repeat recording" && local) { ChangeRepeat(); return true; }
             if (action == "Shuffle recordings" && local)
             {
                 Flag("shuffleMusic", !Flag("shuffleMusic"));
@@ -301,7 +336,7 @@ namespace Apex.R1
                     {
                         if (prefix == "Queue remove ") upcoming.RemoveAt(i);
                         else if (i > 0) { upcoming.RemoveAt(i); upcoming.Insert(i - 1, item); }
-                        manuallyEditedQueue = true;
+                        RememberQueueEdit();
                     }
                     return true;
                 }

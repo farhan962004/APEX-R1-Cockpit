@@ -7,8 +7,8 @@ namespace Apex.R1
     // This layer survives page rebuilds so a held pedal keeps its captured pointer.
     internal sealed partial class StudioSurface
     {
-        VisualElement simLayer, simDrawer, parkingDrawer;
-        Label autoReadout, parkingStripMessage;
+        VisualElement simLayer, simDrawer, parkingDrawer, simDrawerGroup, parkingDrawerGroup;
+        Label autoReadout, parkingStripMessage, driveInstructions;
         Button simSignals, parkingFeed, parkingReset, parkingCourse;
         Button simDrive, simParking, simThrottle, simBrake, simGearbox, simDown, simUp, simLess, simMore, simHold;
         bool simOpen, faultDrawer;
@@ -27,7 +27,7 @@ namespace Apex.R1
         Button StripButton(VisualElement host, float x, float y, float w, string name, string label, Action action)
         {
             var b=new Button {name="Sim "+name,text=label};
-            Place(b,x,y,w,48);
+            Place(b,x,y,w,56);
             b.style.marginLeft=0;b.style.marginRight=0;b.style.marginTop=0;b.style.marginBottom=0;
             b.style.paddingLeft=4;b.style.paddingRight=4;
             b.style.backgroundImage=new StyleBackground(StyleKeyword.None);
@@ -52,11 +52,11 @@ namespace Apex.R1
             bar.pickingMode=PickingMode.Position;
             Panel(bar,0,66,1774,3,Aqua);
             void Send(string cmd) => dispatch("Sim/"+cmd);
-            simDrive=StripButton(bar,20,9,168,"Drive","Start engine",()=>Send(!F("engine")?"Start":F("park")?"Drive":"Park"));
+            simDrive=StripButton(bar,20,6,168,"Drive","Start engine",()=>Send(F("pause")?"Resume simulation":state.CanTakeOverDrivingSample?"Take control":!F("engine")?"Start":F("park")?"Drive":"Park"));
             simThrottle=StripButton(bar,198,9,162,"Throttle","Accelerate",null);
             simBrake=StripButton(bar,370,9,124,"Brake","Brake",null);
-            stripThrottleMeter = Panel(simThrottle, 8, 40, 0, 3, Road, 1);
-            stripBrakeMeter = Panel(simBrake, 8, 40, 0, 3, Danger, 1);
+            stripThrottleMeter = Panel(simThrottle, 8, 47, 0, 3, Road, 1);
+            stripBrakeMeter = Panel(simBrake, 8, 47, 0, 3, Danger, 1);
             WirePedal(simThrottle,true);WirePedal(simBrake,false);
             simLess=StripButton(bar,510,9,86,"Slower","−10",()=>Send("Slower"));
             simHold=StripButton(bar,605,9,194,"Hold","Hold speed",()=>Send("Hold"));
@@ -65,11 +65,14 @@ namespace Apex.R1
             simDown=StripButton(bar,1118,9,114,"Shift down","Gear −",()=>Send("Shift down"));
             simUp=StripButton(bar,1242,9,114,"Shift up","Gear +",()=>Send("Shift up"));
             autoReadout=Text(bar,1113,9,248,48,"",23,Muted,true,TextAnchor.MiddleCenter);
+            driveInstructions=Text(bar,211,7,883,54,"",24,Ink,false);
             simParking=StripButton(bar,1120,9,230,"Parking","Select Reverse",()=>Send("Reverse"));
             simSignals=StripButton(bar,1390,9,210,"Signals","Test signals",()=>{faultDrawer=!faultDrawer;SyncStrip();});
             parkingStripMessage=Text(bar,22,6,1310,54,"Parking simulation",23,Muted,true);
-            StripButton(bar,1613,9,138,"Close","Close",()=>SetSimOpen(false));
-            simDrawer=SurfaceCard(simLayer,0,69,1774,248,true);
+            StripButton(bar,1613,9,138,"Close","Hide Sim",()=>SetSimOpen(false));
+            // Own the raised face and its shadow together so a hidden drawer leaves the app clear.
+            simDrawerGroup=Box(simLayer,0,69,1774,252);
+            simDrawer=SurfaceCard(simDrawerGroup,0,0,1774,248,true);
             simDrawer.pickingMode=PickingMode.Position;
             void Group(int col,string name,(string cmd,string label)[] options){
                 float x=18+col*439;
@@ -85,11 +88,12 @@ namespace Apex.R1
                     });
                 }
             }
-            Group(0,"POWERTRAIN",new[]{("Oil temp 132°C","Hot oil"),("Oil pressure low","Low oil pressure"),("Restore oil signals","Restore oil"),("Reverse","Select reverse")});
+            Group(0,"POWERTRAIN",new[]{("Oil temp 132°C","Hot oil"),("Oil pressure low","Low oil pressure"),("Restore oil signals","Restore oil"),("Reverse","Select reverse"),("Stage cold start","Cold start setup"),("Stage warm restart","Warm restart")});
             Group(1,"SIGNALS & LAMPS",new[]{("Left","Left"),("Right","Right"),("Off","Signals off"),("High beam","High beams"),("Command test","Lamp check"),("Release lamps","Release lamps")});
-            Group(2,"GUIDANCE",new[]{("GPS unavailable","Lose GPS"),("Restore GPS","Restore GPS"),("Approach","Approach stop"),("Timing pulse","Timing line")});
+            Group(2,"GUIDANCE",new[]{("GPS unavailable","Lose GPS"),("Restore GPS","Restore GPS"),("Approach","Approach stop"),("Timing pulse","Rehearsal line")});
             Group(3,"ENVIRONMENT",new[]{("Clear · 18°C","Clear 18°C"),("Rain · 12°C","Rain 12°C"),("Toggle driver door","Open driver door"),("Full simulator","All test controls")});
-            parkingDrawer=SurfaceCard(simLayer,0,69,1774,133,true);
+            parkingDrawerGroup=Box(simLayer,0,69,1774,137);
+            parkingDrawer=SurfaceCard(parkingDrawerGroup,0,0,1774,133,true);
             parkingDrawer.pickingMode=PickingMode.Position;
             Kicker(parkingDrawer,22,8,730,"PARKING TEST CONTROLS");
             parkingFeed=StripButton(parkingDrawer,21,57,270,"Parking camera","Cut camera feed",()=>dispatch("Camera signal"));
@@ -158,8 +162,8 @@ namespace Apex.R1
             simLayer.style.display=simOpen && state.Scene!="startup"?DisplayStyle.Flex:DisplayStyle.None;
             if(!simOpen)return;
             bool reversing=state.Scene=="reverse";
-            simDrawer.style.display=faultDrawer&&!reversing?DisplayStyle.Flex:DisplayStyle.None;
-            parkingDrawer.style.display=faultDrawer&&reversing?DisplayStyle.Flex:DisplayStyle.None;
+            simDrawerGroup.style.display=faultDrawer&&!reversing?DisplayStyle.Flex:DisplayStyle.None;
+            parkingDrawerGroup.style.display=faultDrawer&&reversing?DisplayStyle.Flex:DisplayStyle.None;
             parkingStripMessage.style.display=reversing?DisplayStyle.Flex:DisplayStyle.None;
             if(reversing)
             {
@@ -169,32 +173,37 @@ namespace Apex.R1
                 Available(parkingFeed,F("core"));
                 Available(parkingReset,state.CanPark); Available(parkingCourse,state.CanPark);
             }
-            simSignals.text=reversing ? "Parking tests" : "Test signals";
-            var stripMode=reversing ? DisplayStyle.None : DisplayStyle.Flex;
-            simDrive.style.display=simThrottle.style.display=simBrake.style.display=stripMode;
-            simLess.style.display=simMore.style.display=simHold.style.display=stripMode;
-            simGearbox.style.display=stripMode;
+            simSignals.text=faultDrawer?"Close tests":reversing?"Parking tests":"Test signals";
             bool live=state.LiveDrive, manual=V("transmission")=="Manual";
-            simDrive.text=state.Starting?"Starting…":!F("engine")?"Start engine":F("park")?"Drive":"Park";
-            Available(simDrive,F("core")&&!state.Starting&&(F("park")?!F("redFault"):state.CanPark));
-            Available(simThrottle,(live||state.ParkingActive)&&!F("redFault")&&F("core"));Available(simBrake,live||state.ParkingActive);
+            bool paused=F("pause"), operating=live&&!paused;
+            if(paused && (throttleOwner!=null || brakeOwner!=null))ReleaseOperatorPedals();
+            var drivingControls=operating&&!reversing?DisplayStyle.Flex:DisplayStyle.None;
+            simDrive.style.display=reversing?DisplayStyle.None:DisplayStyle.Flex;
+            simThrottle.style.display=simBrake.style.display=simLess.style.display=simMore.style.display=simHold.style.display=simGearbox.style.display=drivingControls;
+            driveInstructions.style.display=!reversing&&!operating?DisplayStyle.Flex:DisplayStyle.None;
+            driveInstructions.text=paused?"Simulation paused":state.CanTakeOverDrivingSample?"Speed sample  ·  Take control to use the pedals":!F("core")?"Vehicle data unavailable":state.Starting?"Starter engaged":!F("engine")?"Engine off  ·  Start in Park":F("redFault")?"Critical warning  ·  Check the instruments":"Park  ·  Select Drive to use the pedals";
+            simDrive.text=paused?"Resume":state.CanTakeOverDrivingSample?"Take control":state.Starting?"Starting…":!F("engine")?"Start engine":F("park")?"Drive":"Park";
+            Available(simDrive,paused||state.CanTakeOverDrivingSample||(F("core")&&!state.Starting&&(F("park")?!F("redFault"):state.CanPark)));
+            Available(simThrottle,operating&&!F("redFault")&&F("core"));Available(simBrake,operating);
             simThrottle.text=state.ParkingActive?"Reverse creep":"Accelerate";
             stripThrottleMeter.style.width=(float)state.AppliedThrottle*142;
             stripBrakeMeter.style.width=(float)state.AppliedBrake*104;
-            Available(simLess,live&&!F("redFault"));Available(simMore,live&&!F("redFault"));Available(simHold,live&&!F("redFault"));
+            Available(simLess,operating&&!F("redFault"));Available(simMore,operating&&!F("redFault"));Available(simHold,operating&&!F("redFault"));
             simHold.text=state.SpeedTarget.HasValue?Math.Round(state.SpeedTarget.Value)+" km/h · Release":"Hold speed";
-            Available(simGearbox,live);simGearbox.text=live?V("transmission"):"Gearbox";
-            bool paddles=live&&manual;
+            Available(simGearbox,operating);simGearbox.text=live?V("transmission"):"Gearbox";
+            bool paddles=operating&&manual;
             simDown.style.display=paddles?DisplayStyle.Flex:DisplayStyle.None;
             simUp.style.display=paddles?DisplayStyle.Flex:DisplayStyle.None;
             Available(simDown,state.CanShiftDown);Available(simUp,state.CanShiftUp);
             simDown.tooltip=state.DownshiftHint;
             simUp.tooltip=state.UpshiftHint;
-            bool parkingShortcut=F("park")&&F("engine")&&F("core")&&!F("redFault")&&!state.Starting;
+            bool parkingShortcut=F("park")&&F("engine")&&F("core")&&!F("redFault")&&!paused&&!state.Starting;
             simParking.style.display=parkingShortcut?DisplayStyle.Flex:DisplayStyle.None;
             autoReadout.style.display=reversing||paddles||parkingShortcut?DisplayStyle.None:DisplayStyle.Flex;
             if(!paddles && !parkingShortcut)autoReadout.text=F("core")?(F("park")?"P  ·  Park":V("gear")+"   ·   "+V("speed")+" km/h"):"Vehicle data lost";
             if(faultDrawer&&!reversing){
+                Available(simDrawer.Q<Button>("Sim Stage cold start"),state.CanStageColdStart);
+                Available(simDrawer.Q<Button>("Sim Stage warm restart"),state.CanStageColdStart);
                 Available(simDrawer.Q<Button>("Sim Reverse"),F("park")&&F("core")&&F("engine")&&!F("redFault")&&!state.Starting);
                 Available(simDrawer.Q<Button>("Sim Full simulator"),state.Scene!="reverse");
                 Available(simDrawer.Q<Button>("Sim Command test"),F("park")&&F("core")&&!F("lampTest"));

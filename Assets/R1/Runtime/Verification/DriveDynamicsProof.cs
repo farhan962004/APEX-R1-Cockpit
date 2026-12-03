@@ -7,6 +7,9 @@ namespace Apex.R1
     {
         public static string Verify(CockpitDocument document)
         {
+            ThermalProof.Verify(document);
+            PresenterRecoveryProof.Verify(document);
+            VehicleWarningProof.Verify(document);
             void Check(bool accepted, string message)
             {
                 if (!accepted) throw new InvalidOperationException(message);

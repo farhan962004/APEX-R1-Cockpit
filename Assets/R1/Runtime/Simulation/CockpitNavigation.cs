@@ -48,6 +48,12 @@ namespace Apex.R1
 
         public void Press(string name)
         {
+            if(name=="Dock · End call")
+            {
+                if(!Flag("callActive"))return;
+                if(Scene!="call"){ApplySignal("call","End call");return;}
+                name="End call";
+            }
             if(name=="Cockpit back"){ReturnToPreviousPage();return;}
             if(Scene=="reverse" && Get("gear")=="R" &&
                 !name.StartsWith("Park ",System.StringComparison.Ordinal) &&
@@ -55,7 +61,11 @@ namespace Apex.R1
                 !(!Flag("callActive") && (name=="Dock · Play or pause" || name=="Dock · ›")) &&
                 name!="Dock · Toggle front max defrost" && name!="Dock · −" && name!="Dock · +")return;
             string from=Scene;
+            bool switchingProfile=from=="profile" && (name=="Use guest" || name=="Return to Robert") && VerifiedPark && !Flag("valet");
+            bool wasGuest=Flag("guest");
+            if(switchingProfile && !wasGuest && name=="Use guest") SaveOwnerDisplayAndSound();
             ApplyInteraction(name);
+            if(switchingProfile) FinishProfileSwitch(wasGuest);
             if(from==Scene)return;
             if((from=="pairCode" || from=="managePhone") && (Scene=="phone" || Scene=="media") &&
                 (name=="Codes match" || name=="Connect / disconnect")){

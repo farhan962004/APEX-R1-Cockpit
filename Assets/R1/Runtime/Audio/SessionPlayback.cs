@@ -91,6 +91,7 @@ namespace Apex.R1
             if (!media || !media.clip || state.Get("source") != "Library" || !state.VerifiedPark || state.Flag("callActive")) return;
             int last = Mathf.Max(0, media.clip.samples - 1);
             media.timeSamples = Mathf.RoundToInt(Mathf.Clamp01(fraction) * last);
+            if (state.QueueFinished) { state.QueueFinished = false; Cabin?.RequestLayout(); }
             state.PlaybackSeconds = media.time;
             state.PlaybackPosition = last == 0 ? 0 : (float)media.timeSamples / last;
         }

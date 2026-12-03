@@ -48,9 +48,9 @@ namespace Apex.R1
             {
                 "FM radio" => "FM",
                 "Bluetooth" => "Bluetooth",
-                _ => "APEX Sessions"
+                _ => "Library"
             };
-            string status = !F("playing") ? (source == "FM" ? "Off" : "Paused") :
+            string status = !F("playing") ? (source == "FM" ? "Off" : source == "Library" && state.QueueFinished ? "Ended" : "Paused") :
                 Reading(V("volume"),0) == 0 ? "Muted" : source == "FM" ? "Tuned" : "Playing";
             return source + " · " + status;
         }
@@ -131,7 +131,8 @@ namespace Apex.R1
 
             const float x = 582, width = 686;
             Panel(p, x, 96, 4, 23, playing ? tint : Muted, 2);
-            Kicker(p, x + 16, 91, width - 16, fm ? (playing ? "ON AIR" : "TUNER OFF") : playing ? "NOW PLAYING" : "PAUSED");
+            Kicker(p, x + 16, 91, width - 16, fm ? (playing ? "ON AIR" : "TUNER OFF") : playing ? "NOW PLAYING" :
+                local && state.QueueFinished ? "QUEUE FINISHED" : "PAUSED");
             RevealRecording(Text(p, x - 3, 128, width + 2, 85, song, 76, Ink, true, TextAnchor.MiddleLeft, true));
             string credit = recording != null ? recording.Artist + "   /   " + recording.Album : fm ? "Windsor FM  ·  Stereo preset" : "Audio from R1 demo phone";
             Text(p, x, 207, width, 42, credit, 28, Muted);
@@ -143,9 +144,10 @@ namespace Apex.R1
             }
             const float transportY = 353;
             Round(p, x, transportY, 67, "Previous", "previous").tooltip = fm ? "Previous preset" : "Previous track";
-            string playText = fm ? (playing ? "Radio off" : "Radio on") : playing ? "Pause" : "Play";
+            string playText = fm ? (playing ? "Radio off" : "Radio on") : playing ? "Pause" : local && state.QueueFinished ? "Replay" : "Play";
             Key(p, x + 81, transportY, 200, 67, "Play or pause", playText, fm ? "power" : playing ? "pause" : "play", Control.Primary);
-            Round(p, x + 295, transportY, 67, "Next", "next", null, !local || state.QueuedNext != null).tooltip = fm ? "Next preset" : "Next track";
+            Round(p, x + 295, transportY, 67, "Next", "next", null, state.CanSkipRecording).tooltip = fm ? "Next preset" :
+                state.CanSkipRecording ? "Next track" : "End of queue";
             if (local)
             {
                 var shuffle = Touch(p, x + 390, transportY, 137, 67, "Shuffle recordings", () => dispatch("Shuffle recordings"),
@@ -153,9 +155,11 @@ namespace Apex.R1
                 MusicMark(shuffle, 12, 22, 23, "shuffle", Ink);
                 Text(shuffle, 40, 0, 92, 65, "Shuffle", 21, Ink, true);
                 var repeat = Touch(p, x + 539, transportY, 148, 67, "Repeat recording", () => dispatch("Repeat recording"),
-                    F("repeatOne") ? Control.Selected : Control.Soft);
-                Glyph(repeat, 11, 21, 25, "loop", Ink);
-                Text(repeat, 43, 0, 101, 65, "Repeat 1", 20, Ink, true);
+                    F("repeatOne") || F("repeatList") ? Control.Selected : Control.Soft);
+                Glyph(repeat, 9, 22, 23, "loop", Ink);
+                Text(repeat, 37, 0, 110, 65, state.RepeatLabel, 19, Ink, true);
+                repeat.tooltip = F("repeatOne") ? "One recording repeats. Tap to repeat the list." :
+                    F("repeatList") ? "The queue repeats. Tap to turn repeat off." : "Playback stops at the end. Tap to repeat one recording.";
                 Panel(p, x, 446, width, 1, Line);
                 var next = state.QueuedNext;
                 var preview = Touch(p, x, 456, width - 218, 77, "Play next recording",
@@ -191,11 +195,7 @@ namespace Apex.R1
             Source(283, "Bluetooth audio", "Bluetooth", phoneStatus, "bluetooth", !local && !fm);
             Panel(p, sx, 362, sw, 1, Line);
             Kicker(p, sx, 369, 200, "VOLUME");
-            var mute = Touch(p, sx + sw - 135, 362, 135, 49, "Mute output", () => {
-                float level = Mathf.Clamp01(Reading(V("volume"), 0) / 100);
-                if (level > 0) previousVolume = level;
-                volumeControl(level > 0 ? 0 : previousVolume, true);
-            }, Control.Ghost);
+            var mute = Touch(p, sx + sw - 135, 362, 135, 49, "Mute output", ToggleMediaMute, Control.Ghost);
             Live(mute, 0, 0, 132, 47, () => Reading(V("volume"), 0) > 0 ? "Mute" : "Unmute", 21, Aqua, true, TextAnchor.MiddleCenter);
             MusicVolume(p, sx, 407, sw);
             var sync = Touch(p, sx, 481, sw, 59, "Toggle music sync", () => dispatch("Toggle music sync"),
@@ -329,16 +329,25 @@ namespace Apex.R1
             });
         }
 
-        void MusicVolume(VisualElement host,float x,float y,float width)
+        void ToggleMediaMute()
         {
-            var target=new VisualElement{name="Audio volume slider",focusable=true,tabIndex=0};
-            Place(target,x,y,width,72);target.pickingMode=PickingMode.Position;host.Add(target);
-            Glyph(target,0,21,29,"volume",Muted);
-            float length=width-142;
-            Panel(target,50,33,length,6,Line,3);
-            var fill=Panel(target,50,33,0,6,Aqua,3);
-            var knob=Panel(target,42,24,22,24,Ink,9);
-            Live(target,width-86,4,86,62,()=>V("volume"),25,Ink,true,TextAnchor.MiddleRight);
+            float level=Mathf.Clamp01(Reading(V("volume"),0)/100);
+            if(level>0)previousVolume=level;
+            volumeControl(level>0?0:previousVolume,true);
+        }
+
+        void MusicVolume(VisualElement host,float x,float y,float width,bool compact=false)
+        {
+            var target=new VisualElement{name=compact?"Dock volume slider":"Audio volume slider",focusable=true,tabIndex=0,tooltip="Media volume"};
+            Place(target,x,y,width,compact?80:72);target.pickingMode=PickingMode.Position;host.Add(target);
+            if(!compact)Glyph(target,0,21,29,"volume",Muted);
+            float inset=compact?12:50, length=width-inset-(compact?68:92);
+            float centre=compact?37:36;
+            Panel(target,inset,centre-3,length,6,Line,3);
+            var fill=Panel(target,inset,centre-3,0,6,Aqua,3);
+            var knob=Panel(target,inset-11,centre-12,22,24,Ink,9);
+            float labelWidth=compact?65:86;
+            Live(target,width-labelWidth,4,labelWidth,62,()=>V("volume"),compact?22:25,Ink,true,TextAnchor.MiddleRight);
             void RememberVolume()
             {
                 float level = Reading(V("volume"),0) / 100;
@@ -346,13 +355,13 @@ namespace Apex.R1
             }
             void UpdateLevel(float local)
             {
-                volumeControl(Mathf.Clamp01((local-50)/length),false);
+                volumeControl(Mathf.Clamp01((local-inset)/length),false);
                 DrawLevel();
             }
             void DrawLevel(){
                 float fraction=Mathf.Clamp01(Reading(V("volume"),0)/100);
                 fill.style.width = length * fraction;
-                knob.style.left = 39 + length * fraction;
+                knob.style.left = inset - 11 + length * fraction;
                 fill.style.backgroundColor = fraction > 0 ? Aqua : Muted;
             }
             int pointer=-1;

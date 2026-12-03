@@ -15,6 +15,21 @@ namespace Apex.R1
         public bool BrakeHeld { get; private set; }
         public double RunMetres { get; private set; }
         public double FuelPercent { get; private set; } = 65;
+        internal bool CanTakeOverDrivingSample => !LiveDrive && !ParkingActive && Flag("core") && Flag("engine") &&
+            !Flag("park") && !Flag("pause") && Get("gearLabel")=="DRIVE" && int.TryParse(Get("speed"),out int speed) && speed>0;
+
+        bool TakeOverDrivingSample()
+        {
+            if (!CanTakeOverDrivingSample) return false;
+            int speed=Number("speed"), gear=Math.Clamp(Number("gear"),1,8);
+            double.TryParse(Get("rpm"),NumberStyles.Number,Invariant,out double rpm);
+            BeginDrive(Get("transmission")=="Manual");
+            drivetrain.ResumeSample(speed,gear,rpm);
+            Set("speed",speed.ToString(Invariant));Set("gear",gear.ToString(Invariant));
+            Set("rpm",drivetrain.Rpm.ToString("N0",Invariant));Flag("moving",true);
+            Refresh();
+            return true;
+        }
         internal double AppliedThrottle => drivetrain.Throttle;
         internal double AppliedBrake => drivetrain.Brake;
         internal double ExactSpeedKph => drivetrain.SpeedKph;
@@ -34,7 +49,7 @@ namespace Apex.R1
 
         internal void SetPedalDemand(double throttle, double brake)
         {
-            bool engaged = LiveDrive || ParkingActive;
+            bool engaged = !Flag("pause") && (LiveDrive || ParkingActive);
             double Demand(double input) => engaged && !double.IsNaN(input) && !double.IsInfinity(input) ? Math.Clamp(input, 0, 1) : 0;
             throttleDemand = Demand(throttle);
             brakeDemand = Demand(brake);

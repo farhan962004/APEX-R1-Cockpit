@@ -10,13 +10,13 @@ An editable Unity project for the Ottawa Infotainment challenge. One vehicle sta
 
 Unity Hub may show a deprecation notice for the built-in render pipeline used by this UI Toolkit project. The pinned Editor version is in `ProjectSettings/ProjectVersion.txt`.
 
-For a Windows demonstration, extract the whole ZIP. **Open side-by-side preview.cmd** opens a window sized for the OI display pair, with the instruments on the left. **Open in-car preview.cmd** opens the cockpit interior. **APEX R1.exe** also supports two monitors. Keep the adjacent files together. The player runs locally without signing in.
+For a Windows demonstration, extract the whole ZIP and keep the files together. On a laptop, double-click **Open laptop preview.cmd** to see the instruments above the touch display. Drag any window edge or double-click the title bar to maximize. **Open side-by-side preview.cmd** shows the Ottawa layout with the instruments on the left. **Open in-car preview.cmd** shows the cockpit interior. With two monitors in Windows **Extend** mode, open **APEX R1.exe** directly for one display per monitor. The player runs locally without signing in.
 
 ## A first drive
 
 [Driver and passenger journey map](Docs/Driver%20journeys.md) · [The mounted cockpit in Unity](Docs/Installed%20cockpit.jpg) · [One drive in six frames](Docs/Drive%20in%20six%20frames.jpg)
 
-In the Unity **Game** tab, **Both displays · F3** always puts the two 1920 × 720 screens side by side at their original aspect ratio. **F1** enlarges the instruments, **F2** enlarges the companion and **F4** shows the installation. [The OI layout running in Unity](Docs/OI%20paired%20displays.jpg)
+In the single-window player or Unity **Game** tab, use **F5** to stack the two displays, **F1** for instruments, **F2** for the touch companion, **F3** for the side-by-side Ottawa layout, or **F4** for the installation. The toolbar offers the same views. Switching views keeps the current drive and window size. Each 1920 × 720 display scales proportionally. [The OI layout running in Unity](Docs/OI%20paired%20displays.jpg)
 
 | Driver's intention | What to touch | What to look for |
 | --- | --- | --- |
@@ -27,9 +27,11 @@ In the Unity **Game** tab, **Both displays · F3** always puts the two 1920 × 7
 | Show the warning hierarchy | Open **Climate**. In **Sim → Test signals**, inject **Hot oil**, then **Low oil pressure**. Reopen the drawer for **Restore oil**. | Read the critical warning first. The rail’s **Back** returns to the same Climate tab. |
 | Arrive and shut down | During guidance tap **Sim → Test signals → Approach stop**. Wait for zero, tap **Park**, then **Home → Stop engine → Confirm stop**. | Guided approach slows the car to a stop. Park and ignition are interlocked with vehicle state. |
 
-**Hold speed** sets a target. Tap **Release** to coast. Holding a pedal applies it progressively. Drag your finger down while holding to ease the pressure, or lift to release. The short bars show the pressure reaching the car. Touching either pedal takes over from speed hold. **Sim → Close** returns the top bar to its usual status display. Under **Settings → System information → Demo controls**, **Vehicle inputs → Engine sound** mutes the simulated V8 independently of music. The same menu includes the parked lamp test and simulation reset.
+**Hold speed** sets a target. Tap **Release** to coast. Drag a held pedal down to ease pressure, or lift to release. The short bars show the pressure reaching the car. Either pedal takes over from speed hold. If a presenter has staged a speed sample, tap **Sim → Take control** to keep the displayed speed and gear and drive from there. **Resume** releases a paused simulation. **Hide Sim** restores the usual status bar. Under **Settings → System information → Demo controls**, **Vehicle inputs → Engine sound** mutes the simulated V8 independently of music. The same menu includes the parked lamp test and simulation reset.
 
 Road shifts earlier under a light pedal. Track holds a lower gear and changes ratios faster. The fictional R1 uses a 1,560 kg vehicle mass, a V8 torque curve, eight forward ratios, tyre grip, rolling resistance and aerodynamic drag. The **Verify simulation** benchmark measures Road at **2.94 s from 0–100 km/h** and **33.3 m from 100 km/h to rest** on level ground. McLaren publishes 2.8 s and 30 m for the 750S, which provided a performance reference for the team. [McLaren 750S specifications](https://cars.mclaren.com/us_en/750s)
+
+The default demonstration starts with warm oil at 92°C and coolant at 88°C. To rehearse a cold start, stage the cold engine in Park with ignition off. Oil and coolant begin at the simulated outside temperature. The cluster shows **Oil warm-up** while the car can drive. Oil heats more slowly than coolant, responds to time and engine load, and retains heat after shutdown. For this fictional R1, starting a performance run requires a valid oil reading from 70°C up to 125°C exclusive and clear oil warnings. At an 18°C start, idling takes about five simulated minutes to reach 70°C. The explicit warm-restart fixture provides a shorter track rehearsal.
 
 On a keyboard, click the Game view, start the engine and select **Sim → Drive** first. Hold **W / S** for accelerator and brake. In manual, **E / Q** shift up and down. The desktop preview offers **F1** for instruments, **F2** for the companion, **F3** for both and **F4** for the live displays inside the APEX cabin. You can switch views mid-drive and touch the displays in any view. On a two-monitor desktop, start with `-r1-window -r1-interior` to open the in-car preview in one window. With a started engine and active route in Park, **Shift+1** selects Drive and accelerates towards 60 km/h, **Shift+2** stages a final approach, and **Shift+3** parks after the car stops.
 
@@ -53,11 +55,11 @@ Open **Sim → Parking tests** to cut or restore the camera feed. A camera outag
 - Play **Blue Hour → Lyrics** in Park. The words follow the recorded vocal and show instrumental passages between lines. **Music-reactive light** on the player and **Lighting → Music sync** control the same preference. The three lit trim zones follow the audible music at or below the chosen brightness. Drive, mute, a call or Reduced motion restores steady ambience. Reading lamps and warning lights are independent.
 - **Audio → Sound** opens five working EQ bands, four tonal presets and a draggable stereo focus between the two seats. The EQ processes the media bus. The ignition, parking chime and V8 have separate outputs.
 - **Apps → Trip** records distance, elapsed, moving and stopped time, average speed including observed stops, and peak speed. Park to compare the current drive with the previous completed drive. Shutting down saves it for the next ignition in this simulation. Simulator route jumps and missing vehicle data are identified separately from measured driving.
-- At a saved circuit, choose **Rolling line → Arm rolling start** to time the next moving line crossing, or **Manual stopwatch → Start timer now** to start the run clock immediately. A manual out lap becomes a timed lap at the surveyed line. Results retain the peak speed, standing 0–60 mph and 0–100 km/h when measured, plus lap and sector records. A flying start leaves standing-launch figures blank.
+- At a saved circuit with the oil ready, choose **Manual stopwatch → Start countdown** and hold stationary through **3–2–1**. The stopwatch starts on **GO**. Move early to trigger a false start, or tap **Cancel countdown** to restage. When already moving, **Start timer now** starts the stopwatch at the touch. **Rolling line → Arm rolling start** waits for the next driven start-line crossing. A full driven lap sets a lap and sector record. Results keep the measured peak speed and standing 0–60 mph and 0–100 km/h times. Operator crossing pulses rehearse the display and stay outside measured lap history.
 
 [See the music, trip and track screens](Docs/Media%20and%20timing.jpg). The media navigation follows the separation between browsing, current playback and the queue in [Google’s automotive guidance](https://developers.google.com/cars/design/automotive-os/apps/media/interaction-model/playing-media). The seat control draws on [Tesla’s documented sound balance](https://www.tesla.com/ownersmanual/model3/en_us/GUID-7A85FB6B-9DF6-4C55-A2F9-793207E48E9D.html) and circuit results on [Porsche Track Precision](https://newsroom.porsche.com/en/2020/digital/porsche-track-precision-app-digital-trainer-20817.html).
 
-Run the Windows player with `-r1-gallery "C:\Temp\R1-full"` for the native walkthrough. For an individual journey use `-r1-flow=music-library`, `-r1-flow=soundstage`, `-r1-flow=trip`, `-r1-flow=track`, `-r1-flow=lighting`, `-r1-flow=navigation`, `-r1-flow=interaction` or `-r1-flow=fit`.
+Run the Windows player with `-r1-gallery "C:\Temp\R1-full"` for the native walkthrough and screenshots. Add `-r1-flow=presentation` to rehearse a continuous drive from ignition to shutdown. Other individual journeys include `-r1-flow=music-library`, `-r1-flow=soundstage`, `-r1-flow=trip`, `-r1-flow=track`, `-r1-flow=lighting`, `-r1-flow=navigation`, `-r1-flow=interaction` and `-r1-flow=fit`.
 
 ## Where to edit
 
@@ -75,15 +77,15 @@ The screens are native UI Toolkit elements built in C#. Open a script from the P
 
 ## Work together
 
-The integrated cockpit is on **feature/drive-experience**. To build on it, run these commands in your local clone. Replace `feature/cabin-audio` with a short name for your change.
+The shared default branch is **main**. This presentation candidate lives in Farhan’s local **feature/presentation-simulation** checkout. The accompanying editable project ZIP contains the complete candidate. When the candidate reaches main, start new work from the current remote main. For example, to work on cabin audio in your clone:
 
 ```sh
 git fetch origin
-git switch -c feature/cabin-audio origin/feature/drive-experience
+git switch -c feature/cabin-audio origin/main
 git push -u origin feature/cabin-audio
 ```
 
-Make and test your change in Unity, commit it, then run `git push`. Open a pull request with **feature/drive-experience** as its base while the team is integrating this drive. Once it lands on **main**, start new branches from **origin/main**.
+Make and test your change in Unity, commit it, then run `git push`. Open a pull request against the branch you started from. To collaborate on this exact candidate before it reaches main, use **feature/presentation-simulation** as the base once Farhan publishes it.
 
 Commit each asset with its adjacent **.meta** file. Move assets in Unity’s Project window to preserve their IDs. The repository includes the scene, text-serialized settings, packages and lockfile. Unity recreates Library, Temp, IDE files and local preferences on each workstation. Built players stay in **Builds/**.
 

@@ -105,19 +105,30 @@ namespace Apex.R1
             RoadFixture("Drive · 60 km/h");
             Check(!model.PositionAvailable && model.RouteMetres == 700 && model.TripMetres == 700 && model.LastValidFixUtc == fix,
                 "A sample cannot fast-forward a route or refresh its missing GPS fix");
+            model.Advance(6);
+            Check(model.RouteMetres==700 && model.MapMetres==700 && model.TripMetres==800 && model.LastValidFixUtc==fix,
+                "A moving car retains its published fix while the receiver is unavailable");
             model.Operate("Restore GPS");
+            Check(model.MapMetres==800 && model.RouteMetres==800 && model.Get("nextTurn")=="Arrive in 100 m",
+                "Reacquisition publishes the new position and immediate guidance without restaging the car");
             RoadFixture("Reach destination"); model.Advance(6);
             Check(model.Flag("arrived") && model.CanPark && model.TripMetres == 900 && model.Get("tripDistance") == "0.9 km",
                 "The Ridge sample accounts for the full 0.9 km and stops adding distance at arrival");
             model.Operate("Park"); model.SelectDestination(GroundsStop.Places[1]);
-            model.Press("Navigation"); model.Press("Start route"); model.Operate("Drive");
+            model.Press("Navigation");model.Press("Start route");
+            Check(!model.Flag("guide") && model.ForwardRouteIssue=="Already at this destination",
+                "Choosing the present position never restages the vehicle at the beginning of the survey");
+            model.SelectDestination(GroundsStop.Places[0]);model.Press("Start route");
+            Check(model.MapMetres==900 && model.RouteProgress==0 && model.Get("dRoute")=="1.5 km" && model.Get("nextTurn")=="Left in 800 m",
+                "Onward guidance begins at Ridge Overlook with a new progress scale");
+            model.Operate("Drive");
             model.Operate("Approach");
             double staged = model.TripMetres;
-            Check(staged == 900 + model.RouteMetres && model.RouteMetres > 600 && model.Operate("Approach") &&
+            Check(staged == model.RouteMetres && model.RouteMetres > 1700 && model.Operate("Approach") &&
                 model.TripMetres == staged, "A repeated live approach counts only the skipped distance");
             for (int tick=0; tick<3000 && !model.Flag("arrived"); tick++) { model.StepDrive(.02); model.Advance(.02); }
-            Check(model.Flag("arrived") && System.Math.Abs(model.TripMetres-1800) < .01 && model.Get("odo") == "12,481 km",
-                "Two Ridge drives total 1.8 km on the trip and advance the simulated odometer");
+            Check(model.Flag("arrived") && System.Math.Abs(model.TripMetres-2400) < .01 && model.Get("odo") == "12,482 km",
+                "Ridge followed by its 1.5 km onward leg totals 2.4 km and advances the odometer once");
         }
 
         IEnumerator ServiceJourney()
@@ -145,11 +156,18 @@ namespace Apex.R1
             yield return new WaitForEndOfFrame();
             ActivateAtCentre("End call");
             Check(!model.Flag("callActive")&&model.Flag("playing"),"Hanging up resumes interrupted music");
+            PathThrough("Call circuit desk","Navigation");
+            yield return new WaitForEndOfFrame();
+            ActivateAtCentre("Dock · End call");
+            Check(model.Scene=="nav" && !model.Flag("callActive") && model.Flag("playing"),
+                "The dock ends a call in one touch while leaving the map and media intent in place");
 
             PathThrough("Settings","Display & units","Brightness target 40%","Temperature °F");
             var dim=player.Cabin.Root.Q<VisualElement>("Companion brightness preview");
             Check(model.Get("bright")=="40%"&&dim!=null&&dim.style.backgroundColor.value.a>.2f,
                 "Selecting brightness dims the rendered companion content");
+            Check(dim.style.top.value.value==69 && dim.style.height.value.value==539,
+                "The dimming layer reaches both edges of the app surface");
             Check(player.Instruments.Root.Q<VisualElement>("Companion brightness preview")==null,
                 "Instrument telltales retain full contrast");
             PathThrough("Brightness target 100%","Route distance Miles");
@@ -169,8 +187,10 @@ namespace Apex.R1
             Check(model.HomeStartupPage=="Journey"&&model.Get("homeStartup")=="Journey","Owner can choose a startup Home page");
             foreach(var frame in ServiceFrame("34b Driver profile"))yield return frame;
             Tap("Use guest");
-            Check(model.HomeStartupPage=="Overview"&&model.Get("homeStartup")=="Journey","Guest Home keeps its neutral default without replacing the owner selection");
-            PathThrough("Return to Robert","Home start Overview");
+            Check(model.HomeStartupPage=="Overview"&&model.Get("homeStartup")=="Overview","Guest Home uses its own neutral default");
+            Tap("Return to Robert");
+            Check(model.HomeStartupPage=="Journey" && model.Get("homeStartup")=="Journey","Returning to Robert restores the owner's chosen startup page");
+            Tap("Home start Overview");
             Check(model.HomeStartupPage=="Overview"&&model.Get("homeStartup")=="Overview","Owner can restore Overview at startup");
 
             PathThrough("Home","Engine control");
@@ -204,6 +224,7 @@ namespace Apex.R1
                 "Ending the drive preserves device, display and vehicle selections");
             VerifyRestrictedControlsAndSignalRecovery();
             VerifyStagedRouteDistance();
+            foreach(var frame in LiveWarningList())yield return frame;
         }
     }
 }

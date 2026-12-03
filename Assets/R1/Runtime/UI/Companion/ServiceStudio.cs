@@ -86,9 +86,10 @@ namespace Apex.R1
             if(Instrument || page==null || state.Scene=="startup")return;
             if(brightnessLayer==null || brightnessLayer.parent!=page)
             {
-                brightnessLayer=Panel(page,146,81,1774,468,Color.clear);
+                brightnessLayer=Panel(page,146,CompanionContentTop,1774,CompanionDockTop-CompanionContentTop,Color.clear);
                 brightnessLayer.name="Companion brightness preview";
             }
+            brightnessLayer.style.height=(F("alerts")?CompanionWarningTop:CompanionDockTop)-CompanionContentTop;
             bool priorityView=state.Scene=="reverse" || state.Scene=="alerts" || state.Scene=="startupFailed";
             float amount=priorityView?0:V("bright")=="40%"?.27f:V("bright")=="100%"?0:.06f;
             brightnessLayer.style.backgroundColor=new Color(0,0,0,amount);

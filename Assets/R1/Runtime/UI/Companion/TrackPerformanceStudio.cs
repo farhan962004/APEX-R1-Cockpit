@@ -26,6 +26,40 @@ namespace Apex.R1
             Live(card, 32, 399, 680, 36, () => state.TrackLaunchCaption, 21, Muted);
         }
 
+        void StandingStartBoard(VisualElement card, bool go)
+        {
+            Kicker(card, 32, 21, 824, "MANUAL STOPWATCH  /  STANDING START");
+            Live(card, 27, 64, 244, 179, () => go ? "GO" : state.TrackCountdownDisplay, 152,
+                go ? Track : Ink, true, TextAnchor.MiddleCenter, true).name = "Track countdown numeral";
+            Panel(card, 284, 84, 2, 140, Line);
+            Text(card, 315, 83, 550, 70, go ? "Clock running" : "Hold stationary", 49, Ink, true, TextAnchor.MiddleLeft, true);
+            Text(card, 318, 157, 550, 63, go ? "Sprint times start at first motion." : "The run clock starts on GO.", 29, Muted);
+            var lights = new VisualElement[3];
+            const float gateWidth = 267;
+            for (int i = 0; i < lights.Length; i++)
+            {
+                var rail = Panel(card, 32 + 284 * i, 265, gateWidth, 9, Line);
+                lights[i] = Panel(rail, 0, 0, 0, 9, Track);
+            }
+            float displayed = -1;
+            void PaintGates(float dt)
+            {
+                float target = state.TrackCountdownProgress * lights.Length;
+                float next = Reduced ? Mathf.Min(lights.Length, Mathf.Floor(target + .0001f) + 1) :
+                    displayed < 0 ? target : Mathf.MoveTowards(displayed, target, 1.7f * dt);
+                if (Mathf.Abs(next - displayed) < .002f) return;
+                displayed = next;
+                for (int i = 0; i < lights.Length; i++)
+                    lights[i].style.width = gateWidth * Mathf.Clamp01(displayed - i);
+            }
+            PaintGates(0);
+            animation.Add(PaintGates);
+            if (go)
+                Key(card, 31, 346, 414, 74, "Finish session", "Finish session", "flag", Control.Soft);
+            else
+                Key(card, 31, 346, 414, 74, "Cancel track countdown", "Cancel countdown", "back", Control.Soft);
+        }
+
         void TrackApproach(VisualElement card)
         {
             const float gate = 787;

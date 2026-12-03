@@ -39,6 +39,14 @@ namespace Apex.R1
 
         double WheelRpm(int gear) => CockpitState.LimiterRpm * SpeedKph / GearLimitKph[gear];
 
+        internal void ResumeSample(double speed, int gear, double rpm)
+        {
+            Reset(true);
+            SpeedKph=Math.Clamp(speed, 0, TopSpeedKph);
+            Gear=Math.Clamp(gear, 1, GearLimitKph.Length-1);
+            Rpm=Math.Clamp(rpm, 900, CockpitState.LimiterRpm);
+        }
+
         static double TorqueAt(double rpm)
         {
             for (int i = 1; i < TorqueCurve.Length; i++)

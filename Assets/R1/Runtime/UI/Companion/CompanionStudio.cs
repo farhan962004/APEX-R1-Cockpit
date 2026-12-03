@@ -37,7 +37,7 @@ namespace Apex.R1
                 Glyph(stamp, 12, 12, 26, stop == GroundsStop.Places[0] ? "flag" : "pin", Aqua);
                 Text(result, 74, 0, 372, 42, stop.Name, 28, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(result, 75, 41, 383, 31, stop.Area, 20, Muted);
-                Text(result, 469, 8, 155, 56, state.RouteDistance(stop.Metres), 22, Muted, false, TextAnchor.MiddleRight);
+                Text(result, 469, 8, 155, 56, state.PlaceDistance(stop), 22, Muted, false, TextAnchor.MiddleRight);
                 Glyph(result, 648, 26, 21, "chevron", Muted);
                 if (row < matches) Panel(places, 96, y + 79, paneWidth - 132, 1, Line);
             }

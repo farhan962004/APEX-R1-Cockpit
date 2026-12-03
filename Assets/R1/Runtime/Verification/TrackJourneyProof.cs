@@ -142,7 +142,8 @@ namespace Apex.R1
             Check(model.CanPrepareTiming && model.SelectedCircuit.LengthMetres == 2350, "The second survey has its own circuit and length");
             PathThrough("Arm timing");
             yield return new WaitForEndOfFrame(); Shot(1, "Quarry circuit armed");
-            Check(model.Operate("Timing pulse") && model.Get("session") == "Timing", "Quarry timing accepts its own start line");
+            Check(model.Operate("Timing pulse") && model.Get("session") == "Timing" && model.RehearsalLap,
+                "Quarry rehearsal can demonstrate a crossing without recording a measured time");
             model.Operate("GPS unavailable"); player.Cabin.Refresh();
             Check(model.Get("session") == "Finished" && model.TimedLaps.Count == 0 && model.NearbyCircuit == null &&
                 !model.Operate("Timing pulse"), "Loss of a location fix discards an incomplete lap and inhibits further crossings");
@@ -150,10 +151,36 @@ namespace Apex.R1
             PathThrough("New session", "New session", "Manual start mode");
             yield return new WaitForEndOfFrame();
             ActivateAtCentre("Start manual timer");
-            Check(model.ManualOutLap && model.Scene == "trackLive" && model.TrackTopText == "—", "Manual stopwatch opens the untimed out lap");
+            Check(model.TrackCountdownDisplay == "3" && model.TrackElapsedSeconds == 0, "Standing start stages at three");
+            yield return new WaitForSecondsRealtime(.36f);
+            yield return new WaitForEndOfFrame(); Shot(1, "44 Standing countdown");
+            Check(player.Cabin.Root.Q<Button>("Cancel track countdown") != null, "Countdown has a touch cancel");
+            ActivateAtCentre("Cancel track countdown");
+            Check(model.Get("session") == "Idle" && model.TrackElapsedSeconds == 0, "Touch cancel leaves the clock at zero");
+            PathThrough("Simulation strip", "Sim Drive", "Sim Close");
+            Check(model.LiveDrive && model.ExactSpeedKph == 0, "The standing launch is staged in Drive at zero speed");
+            yield return new WaitForSecondsRealtime(.36f);
+            ActivateAtCentre("Start manual timer");
+            deadline = Time.realtimeSinceStartup + 6;
+            foreach (string gate in new[] { "3", "2", "1" })
+            {
+                float settled = (3 - int.Parse(gate) + .4f) / 3;
+                while ((model.TrackStartCue != gate || model.TrackCountdownProgress < settled) &&
+                    Time.realtimeSinceStartup < deadline) yield return null;
+                Check(model.TrackCountdownDisplay == gate, "Standing start shows " + gate);
+                player.Cabin.Refresh(); player.Instruments.Refresh();
+                yield return new WaitForEndOfFrame(); Shot(1, "44 Standing start " + gate);
+            }
+            while ((model.TrackCountdownActive || model.TrackElapsedSeconds < .4) &&
+                Time.realtimeSinceStartup < deadline) yield return null;
+            Check(model.ManualOutLap && model.Scene == "trackLive" && model.TrackStartCue == "GO" && model.TrackTopText == "—",
+                "GO opens the out lap before any measured speed");
+            player.Cabin.Refresh(); player.Instruments.Refresh();
+            yield return new WaitForEndOfFrame(); Shot(0, "44 Standing start GO cluster"); Shot(1, "44 Standing start GO");
+            model.Advance(1.5); player.Cabin.Refresh();
             yield return new WaitForSecondsRealtime(.36f);
             yield return new WaitForEndOfFrame(); Shot(1, "44 Manual stopwatch out lap");
-            model.Operate("Drive"); model.SetPedals(true, false);
+            model.SetPedals(true, false);
             for (int i = 0; i < 450 && !model.TrackZeroHundredSeconds.HasValue; i++)
             {
                 model.StepDrive(.025); model.Advance(.025);

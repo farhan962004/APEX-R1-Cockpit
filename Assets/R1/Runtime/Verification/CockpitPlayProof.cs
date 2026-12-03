@@ -70,6 +70,17 @@ namespace Apex.R1
                     Mathf.Abs(left.height-right.height)<1 && Mathf.Abs(left.width/left.height-8f/3)<.01f,
                     "Both displays keep their native proportions in one horizontal OI housing");
             }
+            if (mode == 4)
+            {
+                Rect driver = player.Instruments.Root.worldBound;
+                Rect companion = player.Cabin.Root.worldBound;
+                Rect toolbar = document.rootVisualElement.Q("Desktop preview controls").worldBound;
+                Require(driver.yMax < companion.yMin && companion.yMax <= toolbar.yMin + 1 &&
+                    Mathf.Abs(driver.xMin - companion.xMin) < 1 && Mathf.Abs(driver.width - companion.width) < 1 &&
+                    Mathf.Abs(driver.width / driver.height - 8f / 3) < .01f &&
+                    Mathf.Abs(companion.width / companion.height - 8f / 3) < .01f,
+                    "The laptop layout fits two aligned 8:3 displays above the controls");
+            }
         }
 
         static void Submit(Button button)
@@ -146,8 +157,10 @@ namespace Apex.R1
             capture.Create();
             document.panelSettings.targetTexture = capture;
             yield return new WaitForSecondsRealtime(.45f);
-            foreach (int mode in new[] { 1, 2, 0 })
+            foreach (int mode in new[] { 1, 2, 0, 4 })
                 foreach (var frame in SelectPreview(mode)) yield return frame;
+            foreach (var frame in HoldOnGlass("Engine control", .12f)) yield return frame;
+            Require(!player.State.Starting && !player.State.Flag("engine"), "The starter receives touch on the stacked companion");
             bool startedInCar = Array.IndexOf(Environment.GetCommandLineArgs(), "-r1-interior") >= 0;
             Require(startedInCar || document.rootVisualElement.Q("R1 interior lighting") == null, "F1–F3 have no cabin emission artwork to load");
             foreach (var frame in SelectPreview(3)) yield return frame;
@@ -169,6 +182,8 @@ namespace Apex.R1
             foreach (var frame in Use("Start route")) yield return frame;
             string routeScene = state.Scene, turn = state.Get("nextTurn");
             Require(state.Flag("guide") && state.ShowRoadGuidance, "Companion hands the next turn to the cluster");
+            foreach (var frame in SelectPreview(4)) yield return frame;
+            Require(player.State == state && state.Scene == routeScene && state.Get("nextTurn") == turn, "Stacking preserves active guidance");
             foreach (var frame in SelectPreview(3)) yield return frame;
             Require(player.State == state && state.Scene == routeScene && state.Get("nextTurn") == turn, "F2 to F4 keeps the same route and vehicle");
             CheckGlass(player.Instruments, "Driver glass");

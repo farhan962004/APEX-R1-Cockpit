@@ -355,7 +355,9 @@ namespace Apex.R1
             Directory.CreateDirectory(directory);yield return null;
             player=FindAnyObjectByType<CockpitPlayer>();Check(player!=null&&player.Panels.Count==2,"Two independent native panels");
             for(int i=0;i<2;i++){var rt=new RenderTexture(1920,720,24,RenderTextureFormat.ARGB32);rt.Create();displayTargets[i]=rt;player.Panels[i].targetTexture=rt;}
-            yield return new WaitForSecondsRealtime(2.2f);yield return new WaitForEndOfFrame();
+            float readyDeadline=Time.realtimeSinceStartup+10;
+            while(player.State.Scene=="startup" && Time.realtimeSinceStartup<readyDeadline)yield return null;
+            yield return new WaitForEndOfFrame();
             string flow=Array.Find(Environment.GetCommandLineArgs(),arg=>arg.StartsWith("-r1-flow="));
             if(flow!=null){
                 player.FilmClock=true;
@@ -364,6 +366,7 @@ namespace Apex.R1
                     "interaction"=>InteractionJourney(),
                     "music-library"=>MusicLibraryJourney(),
                     "soundstage"=>SoundstageJourney(),
+                    "presentation"=>PresentationDriveJourney(),
                     "fit"=>DisplayFitJourney(),"trip"=>TripJourney(),
                     "lighting"=>CabinLightJourney(),
                     "profile-save"=>SavedProfile(true),"profile-load"=>SavedProfile(false),
@@ -448,7 +451,7 @@ namespace Apex.R1
             yield return new WaitForEndOfFrame();Shot(1,"17 Stopped");
             var touch=TouchJourney();
             while(touch.MoveNext())yield return touch.Current;
-            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),CabinLightJourney(),ParkingJourney(),CallPlaybackJourney(),ConditionsJourney(),MapJourney(),InteractionJourney(),DisplayFitJourney(),TripJourney(),MusicLibraryJourney(),SoundstageJourney()})
+            foreach(IEnumerator journey in new[]{ServiceJourney(),TrackJourney(),CabinLightJourney(),ParkingJourney(),CallPlaybackJourney(),ConditionsJourney(),MapJourney(),InteractionJourney(),DisplayFitJourney(),TripJourney(),MusicLibraryJourney(),SoundstageJourney(),PresentationDriveJourney()})
                 while(journey.MoveNext())yield return journey.Current;
             player.FilmClock=false;small.Release();Destroy(small);
         }

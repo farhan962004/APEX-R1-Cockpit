@@ -11908,76 +11908,7 @@
   ],
   [
     {
-      "key": "core",
-      "value": true
-    },
-    {
-      "key": "coreLost",
-      "value": false
-    },
-    {
-      "key": "park",
-      "value": true
-    },
-    {
-      "key": "gear",
-      "value": "P"
-    },
-    {
-      "key": "gearLabel",
-      "value": "PARK"
-    },
-    {
-      "key": "speed",
-      "value": "0"
-    },
-    {
-      "key": "moving",
-      "value": false
-    },
-    {
-      "key": "rpmRoad",
-      "value": false
-    },
-    {
-      "key": "rpmTrack",
-      "value": false
-    },
-    {
-      "key": "secondarySpeed",
-      "value": ""
-    },
-    {
-      "when": {
-        "op": "EQUALS",
-        "a": {
-          "v": "engine"
-        },
-        "b": true
-      },
-      "yes": [
-        {
-          "key": "rpm",
-          "value": "900"
-        },
-        {
-          "key": "rpmIdle",
-          "value": true
-        }
-      ],
-      "no": [
-        {
-          "key": "rpm",
-          "value": "0"
-        },
-        {
-          "key": "rpmIdle",
-          "value": false
-        }
-      ]
-    },
-    {
-      "go": "home"
+      "retryInstrumentFeed": true
     }
   ],
   [

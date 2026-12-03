@@ -66,6 +66,13 @@ namespace Apex.R1
             Tap("Sim Close");
             ActivateAtCentre("Dock · Play or pause");Check(model.Flag("playing")&&model.ParkingActive,"Playback can start without leaving the camera");
             yield return new WaitForEndOfFrame();
+            string priorVolume=model.Get("volume");
+            ActivateAtCentre("Dock · Mute media");
+            Check(model.Get("volume")=="0%" && model.ParkingActive && !model.ParkingChimesMuted,
+                "Dock mute silences media without opening a page or muting proximity chimes");
+            ActivateAtCentre("Dock · Mute media");
+            Check(model.Get("volume")==priorVolume && model.ParkingActive,"Unmute restores the selected media level in Reverse");
+            yield return new WaitForEndOfFrame();
             string recording = model.Get("song");
             ActivateAtCentre("Dock · ›");Check(model.Get("song")!=recording&&model.ParkingActive,"Dock skips without leaving Reverse");
             yield return new WaitForEndOfFrame();

@@ -61,7 +61,7 @@ namespace Apex.R1
             if(id=="lighting"){
                 ButtonAt(0,"Left","Left indicator",true,F("left")&&!F("hazard"));ButtonAt(1,"Off","Indicators off");ButtonAt(2,"Right","Right indicator",true,F("right")&&!F("hazard"));
                 ButtonAt(3,"Hazards","Hazard flashers",true,F("hazard"));ButtonAt(4,"High beam","High beams",true,F("high"));ButtonAt(5,"Seat belt","Seat belt",true,F("belt"));
-                ButtonAt(6,"Parking brake","Parking brake",true,F("brake"));ButtonAt(7,"Lamp test","Open lamp check");
+                ButtonAt(6,"Parking brake","Parking brake",true,F("parkLamp"));ButtonAt(7,"Lamp test","Open lamp check");
                 ButtonAt(8,"Toggle driver door",F("door")?"Close driver door":"Open driver door",state.VerifiedPark || F("door"),F("door"));
             }else if(id=="faults"){
                 ButtonAt(0,"Oil temp 132°C","Hot oil · 132°C");ButtonAt(1,"Oil pressure low","Low oil pressure");ButtonAt(2,"Oil sensor lost","Lose oil signal");
@@ -93,7 +93,23 @@ namespace Apex.R1
             var explanation=Array.Find(layers,n=>n.t=="text"&&n.y>=150&&n.y<414&&string.IsNullOrEmpty(n.bind)&&n.size>=23&&n.size<40);
             var actions=Array.FindAll(layers,n=>n.t=="hit"&&n.y>=81&&n.y<545);
             var card=SurfaceCard(p,279,143,1510,366,true);
-            Glyph(card,34,35,46,id=="reset"?"reset":id=="demistInfo"?"air":id=="warningRules"?"driver":"lock",id=="startupFailed"?Amber:Aqua);
+            if(id=="startupFailed")
+            {
+                bool available=state.InstrumentFeedAvailable, retried=state.InstrumentRetryRequested;
+                Glyph(card,34,35,46,"driver",available?Aqua:Amber);
+                Text(card,103,18,1350,82,available?"Instrument feed restored":"Instrument feed unavailable",53,Ink,true);
+                var status=Text(card,37,111,1435,105,available
+                    ?"A valid gear and speed sample is available. Retry to resume the cockpit."
+                    :retried?"Still waiting for valid speed and gear. Use the simulator to restore a parked sample, then retry."
+                    :"Speed and gear are unavailable. Retry checks the latest vehicle sample.",30,Muted);
+                status.name="Instrument recovery status";
+                status.style.whiteSpace=WhiteSpace.Normal;
+                Key(card,37,258,418,72,"Retry initialization",retried&&!available?"Check again":"Retry initialization","reset",Control.Primary);
+                Key(card,475,258,529,72,"Sim/Restore parked data","Sim · Restore parked sample","demo",Control.Soft,null,!available);
+                Key(card,1024,258,442,72,"Demo controls","Open simulator","demo");
+                return;
+            }
+            Glyph(card,34,35,46,id=="reset"?"reset":id=="demistInfo"?"air":id=="warningRules"?"driver":"lock",Aqua);
             Text(card,103,18,1350,82,headline?.value??"Vehicle status",53,Ink,true);
             var copy=Text(card,37,117,1420,102,explanation?.value??"",28,Muted);
             copy.style.whiteSpace=WhiteSpace.Normal;

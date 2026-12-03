@@ -13,9 +13,11 @@ namespace Apex.R1
         readonly List<double[]> lapSectors = new List<double[]>();
         int bestLapIndex = -1;
         internal string TimingStopReason { get; private set; } = "";
+        internal int RehearsalCrossings { get; private set; }
+        internal bool RehearsalLap { get; private set; }
         internal IReadOnlyList<double> TimedLaps => completedLaps;
         internal bool TimingPulseAvailable => AtSelectedCircuit && Flag("trackMode") && Flag("core") && Flag("engine") &&
-            !Flag("pause") && !Flag("redFault") &&
+            !Flag("pause") && !Flag("redFault") && !TrackCountdownActive &&
             ((Get("session") == "Armed" || ManualOutLap) && (VerifiedPark || LiveDrive) || Flag("runningLap") && lapSeconds >= 1);
         internal double TimedCircuitFraction => 1 - Math.Clamp((nextTimingMark - RunMetres) / SelectedCircuit.LengthMetres, 0, 1);
         internal int CurrentSector => double.IsNaN(sectorEnds[0]) ? 0 : double.IsNaN(sectorEnds[1]) ? 1 : 2;
@@ -24,6 +26,7 @@ namespace Apex.R1
 
         internal string SectorCaption(int sector)
         {
+            if (RehearsalLap && Flag("runningLap")) return "S" + (sector + 1) + "  ·  rehearsal";
             bool hasReference = bestLapIndex >= 0 && !double.IsNaN(lapSectors[bestLapIndex][sector]);
             string source = Flag("runningLap") && sector < CurrentSector ? (hasReference ? "vs best" : "this lap") :
                 completedLaps.Count > 0 ? "last lap" : "split";
@@ -32,6 +35,7 @@ namespace Apex.R1
 
         internal string SectorResult(int sector)
         {
+            if (RehearsalLap && Flag("runningLap")) return "—";
             if (Flag("runningLap") && sector < CurrentSector)
             {
                 double seconds = sectorEnds[sector] - (sector == 0 ? 0 : sectorEnds[sector - 1]);
@@ -64,6 +68,8 @@ namespace Apex.R1
             Set("lap", "—"); Set("last", "—"); Set("best", "—"); Set("delta", "—");
             Set("laps", "0"); Set("sessionReport", "No completed laps");
             TimingStopReason = "";
+            RehearsalCrossings = 0;
+            RehearsalLap = false;
             ClearTrackRun();
         }
 
@@ -78,12 +84,29 @@ namespace Apex.R1
         void RefreshTimingValidity()
         {
             string session = Get("session");
+            if (TrackCountdownActive && session != "Armed") countdownRemaining = 0;
+            if (session == "Armed" && TrackCountdownActive)
+            {
+                string reason = !PositionAvailable ? "GPS signal lost" : !Flag("core") ? "Vehicle signal lost" :
+                    !AtSelectedCircuit ? "Outside circuit" : Flag("redFault") ? "Engine warning" :
+                    !Flag("engine") ? "Engine stopped" : !PerformanceThermallyReady ? ThermalStatus :
+                    !Flag("trackMode") ? "Track mode required" : Flag("pause") ? "Simulation paused" :
+                    Flag("guide") ? "Road guidance active" :
+                    !VerifiedPark && !(LiveDrive && Get("gearLabel") == "DRIVE") ? "Drive position changed" : null;
+                if (reason != null)
+                {
+                    CancelTrackCountdown("Countdown cancelled · " + reason);
+                    return;
+                }
+            }
             bool invalid = !AtSelectedCircuit || !Flag("core") || !Flag("engine") || Flag("redFault");
-            if (invalid && (session == "Armed" || session == "Timing"))
+            bool coldArm = session == "Armed" && !PerformanceThermallyReady;
+            if ((invalid || coldArm) && (session == "Armed" || session == "Timing"))
             {
                 bool active = session == "Timing";
                 TimingStopReason = !PositionAvailable ? "GPS signal lost" : !Flag("core") ? "Vehicle signal lost" :
-                    Flag("redFault") ? "Engine warning" : !Flag("engine") ? "Engine stopped" : "Outside circuit";
+                    Flag("redFault") ? "Engine warning" : !Flag("engine") ? "Engine stopped" :
+                    !AtSelectedCircuit ? "Outside circuit" : ThermalStatus;
                 Set("session", active ? "Finished" : "Idle");
                 launchEligible = false;
                 cueSeconds = 0;
@@ -97,6 +120,12 @@ namespace Apex.R1
         bool TryCrossTimingLine(string action)
         {
             if (HandleCircuitCommand(action)) return true;
+            if (TrackCountdownActive && (action == "Cancel track countdown" || action == "Disarm"))
+            {
+                CancelTrackCountdown("Countdown cancelled. Ready to stage again.");
+                Refresh();
+                return true;
+            }
             if (Scene == "track" && (action == "Rolling start mode" || action == "Manual start mode"))
             {
                 if (VerifiedPark && Get("session") == "Idle") ManualTimingStart = action == "Manual start mode";
@@ -108,7 +137,7 @@ namespace Apex.R1
                 ManualTimingStart = action == "Start manual timer";
                 ClearTimingMeasurements();
                 ResetTimingLine();
-                if (ManualTimingStart) StartManualClock();
+                if (ManualTimingStart) PrepareManualClock();
                 else
                 {
                     Set("session", "Armed");
@@ -138,25 +167,25 @@ namespace Apex.R1
         bool EmitTimingPulse()
         {
             if (!TimingPulseAvailable) return false;
-            launchEligible = false;
-            if (Get("session") == "Armed" || ManualOutLap)
-            {
-                if (!LiveDrive) BeginDrive(false);
-                StartLapTimer(RunMetres);
-            }
-            else
-            {
-                // An operator pulse certifies one finish crossing; it cannot manufacture missing sector splits.
-                RecordTimedLap();
-                nextTimingMark = RunMetres + SelectedCircuit.LengthMetres;
-            }
-            previousTimingMetres = RunMetres;
+            RehearsalCrossings++;
+            RehearsalLap = true;
+            Set("session", "Timing");
+            Flag("runningLap", true);
+            lapSeconds = 0;
+            Set("lap", TimeText(0));
+            sectorEnds[0] = sectorEnds[1] = double.NaN;
+            // Require a fresh pair of physical gate crossings before a measured lap can enter history.
+            ResetTimingLine();
+            if (Scene == "trackArmed") Scene = "trackLive";
+            ShowTrackCue("REHEARSAL CROSSING");
             Refresh();
             return true;
         }
 
         void StartLapTimer(double atMetres)
         {
+            RehearsalLap = false;
+            sectorEnds[0] = sectorEnds[1] = double.NaN;
             Set("session", "Timing");
             Flag("runningLap", true);
             ShowTrackCue("START LINE CROSSED");
@@ -186,6 +215,18 @@ namespace Apex.R1
         {
             cueSeconds = Math.Max(0, cueSeconds - seconds);
             RefreshTimingValidity();
+            if (TrackCountdownActive)
+            {
+                if (seconds < countdownRemaining - 1e-9)
+                {
+                    countdownRemaining -= seconds;
+                    return;
+                }
+                seconds = Math.Max(0, seconds - countdownRemaining);
+                countdownRemaining = 0;
+                StartManualClock(true);
+                cueSeconds = Math.Max(0, cueSeconds - seconds);
+            }
             bool timing = Flag("runningLap"), armed = Get("session") == "Armed", outLap = ManualOutLap;
             if (!timing && !armed && !outLap) return;
             if (!armed) TrackElapsedSeconds += seconds;
@@ -195,7 +236,7 @@ namespace Apex.R1
             if (LiveDrive && travelled > 0)
             {
                 double TimeTo(double gate) => seconds * Math.Clamp((gate - previousTimingMetres) / travelled, 0, 1);
-                if (timing)
+                if (timing && !RehearsalLap)
                 {
                     double lapStart = nextTimingMark - SelectedCircuit.LengthMetres;
                     for (int i = CurrentSector; i < 2; i++)
@@ -209,7 +250,7 @@ namespace Apex.R1
                 if (RunMetres >= nextTimingMark)
                 {
                     double before = TimeTo(nextTimingMark);
-                    if (armed || outLap)
+                    if (armed || outLap || RehearsalLap)
                     {
                         if (armed) TrackElapsedSeconds += seconds - before;
                         StartLapTimer(nextTimingMark);

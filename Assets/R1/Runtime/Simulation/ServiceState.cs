@@ -30,6 +30,21 @@ namespace Apex.R1
         {
             pairingOrigin=null;
             callClock.Reset();
+            ownerDisplayAndSound=null;
+        }
+
+        // HVAC and motion already have a guest handoff; lighting has separate profiles.
+        static readonly string[] GuestDisplayAndSound = { "distanceUnit","clockMode","bright","volume","balance","stereoPan","bass","lowMid","mid","highMid","treble","homeStartup" };
+        string[] ownerDisplayAndSound, guestDisplayDefaults;
+        string[] CurrentDisplayAndSound() => System.Array.ConvertAll(GuestDisplayAndSound,Get);
+        void SaveOwnerDisplayAndSound() => ownerDisplayAndSound=CurrentDisplayAndSound();
+        void FinishProfileSwitch(bool wasGuest)
+        {
+            if(wasGuest==Flag("guest") || ownerDisplayAndSound==null) return;
+            var values=wasGuest?ownerDisplayAndSound:guestDisplayDefaults;
+            for(int i=0;i<GuestDisplayAndSound.Length;i++)Set(GuestDisplayAndSound[i],values[i]);
+            if(wasGuest) ownerDisplayAndSound=null;
+            Refresh();
         }
 
         // Pairing initiated in Phone or Audio returns to the original task once the device connects.

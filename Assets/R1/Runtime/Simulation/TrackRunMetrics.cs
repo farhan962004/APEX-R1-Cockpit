@@ -6,8 +6,9 @@ namespace Apex.R1
     {
         const double SixtyMphInKph = 60 * 1.609344;
         const double StartCueSeconds = 1.4;
+        const double StandingCountdownSeconds = 3;
         bool launchEligible, launchInProgress;
-        double launchSeconds, cueSeconds;
+        double launchSeconds, cueSeconds, countdownRemaining;
         string timingCue = "";
 
         internal bool ManualTimingStart { get; private set; }
@@ -16,7 +17,12 @@ namespace Apex.R1
         internal double? TrackTopKph { get; private set; }
         internal double? TrackZeroHundredSeconds { get; private set; }
         internal double? TrackZeroSixtySeconds { get; private set; }
-        internal string TrackStartCue => cueSeconds > 0 ? timingCue : "";
+        internal bool TrackCountdownActive => countdownRemaining > 0;
+        internal float TrackCountdownProgress => (float)Math.Clamp(1 - countdownRemaining / StandingCountdownSeconds, 0, 1);
+        internal string TrackCountdownDisplay => TrackCountdownActive ?
+            Math.Max(1, (int)Math.Ceiling(countdownRemaining - 1e-9)).ToString(Invariant) : "";
+        internal string TrackCountdownNotice { get; private set; } = "";
+        internal string TrackStartCue => TrackCountdownActive ? TrackCountdownDisplay : cueSeconds > 0 ? timingCue : "";
         internal float TrackCueStrength => (float)Math.Clamp(cueSeconds / StartCueSeconds, 0, 1);
         internal double DistanceToTimingLine => Math.Max(0, nextTimingMark - previousTimingMetres);
         internal string TrackLineDistance
@@ -31,7 +37,7 @@ namespace Apex.R1
             }
         }
         internal bool CanStartTrackTimer => AtSelectedCircuit && Flag("core") && Flag("engine") &&
-            Flag("trackMode") && !Flag("redFault") && !Flag("pause") && Get("session") == "Idle" &&
+            Flag("trackMode") && PerformanceThermallyReady && !Flag("redFault") && !Flag("pause") && Get("session") == "Idle" &&
             (VerifiedPark || LiveDrive && Get("gearLabel") == "DRIVE" && !Flag("guide"));
 
         internal string SurveyLength(CircuitDefinition circuit) => Get("distanceUnit") == "Miles" ?
@@ -51,6 +57,8 @@ namespace Apex.R1
             TrackTopKph = TrackZeroHundredSeconds = TrackZeroSixtySeconds = null;
             launchEligible = launchInProgress = false;
             timingCue = "";
+            countdownRemaining = 0;
+            TrackCountdownNotice = "";
         }
 
         void ShowTrackCue(string caption)
@@ -59,21 +67,48 @@ namespace Apex.R1
             cueSeconds = StartCueSeconds;
         }
 
-        void StartManualClock()
+        void PrepareManualClock()
+        {
+            if (LiveDrive && ExactSpeedKph > 0)
+            {
+                StartManualClock(false);
+                return;
+            }
+            countdownRemaining = StandingCountdownSeconds;
+            Set("session", "Armed");
+            Flag("runningLap", false);
+            Scene = "trackArmed";
+        }
+
+        void CancelTrackCountdown(string reason)
+        {
+            countdownRemaining = 0;
+            TrackCountdownNotice = reason;
+            Set("session", "Idle");
+            Flag("runningLap", false);
+            if (Scene == "trackArmed") Scene = "track";
+        }
+
+        void StartManualClock(bool standing)
         {
             Set("session", "Timing");
             Set("lap", "—");
             Flag("runningLap", false);
             lapSeconds = 0;
             // Require an actual stationary car and start at first observed motion, independent of the stopwatch.
-            launchEligible = VerifiedPark || LiveDrive && ExactSpeedKph == 0;
+            launchEligible = standing;
             if (LiveDrive && ExactSpeedKph > 0) TrackTopKph = ExactSpeedKph;
-            Scene = "trackLive";
-            ShowTrackCue("TIMER STARTED");
+            if (Scene == "track" || Scene == "trackArmed") Scene = "trackLive";
+            ShowTrackCue(standing ? "GO" : "TIMER STARTED");
         }
 
         void RecordTrackMotion(double dt, double previousKph, double currentKph)
         {
+            if (TrackCountdownActive && currentKph > 0)
+            {
+                CancelTrackCountdown("False start. Remain stationary until GO.");
+                return;
+            }
             if (!AtSelectedCircuit || !Flag("core") || !Flag("engine") || Flag("redFault")) return;
             bool timing = Get("session") == "Timing";
             bool crossedWhileArmed = Get("session") == "Armed" && RunMetres >= nextTimingMark;

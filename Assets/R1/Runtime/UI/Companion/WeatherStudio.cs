@@ -109,7 +109,7 @@ namespace Apex.R1
         {
             Text(parent, 184, 81, 760, 72, "Weather", 58, Ink, true, TextAnchor.MiddleLeft, true);
             Glyph(parent, 1614, 106, 26, "signal", Muted);
-            Text(parent, 1655, 94, 207, 49, "Offline demo data", 22, Muted, false, TextAnchor.MiddleRight);
+            Text(parent, 1655, 94, 207, 49, "Demo stations", 22, Muted, false, TextAnchor.MiddleRight);
             var location = state.WeatherRegion;
             foreach (var circuit in CircuitDirectory.Saved)
                 if (detail == "weather " + circuit.Id) location = circuit;

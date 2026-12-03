@@ -11,6 +11,7 @@ namespace Apex.R1
         IEnumerator MusicLibraryJourney()
         {
             var model = player.State;
+            MusicQueueProof.Verify(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
             PathThrough("Settings", "System information", "Demo controls", "Reset simulation", "Reset");
             PathThrough("Dock · Open media", "APEX Sessions");
             Check(model.Scene == "collection" && SessionRecording.Library.Length == 6, "All six supplied masters are available locally");
@@ -20,6 +21,8 @@ namespace Apex.R1
                 Check(recording.Clip && recording.Clip.length > 1 && Resources.Load<Texture2D>("R1/" + recording.CoverPath),
                     "Recording has a playable master and its own sleeve: " + recording.Title);
             }
+            Check(Find("Blue Hour").Query<Label>().ToList().Exists(label => label.text.Contains("Lyrics")),
+                "The vocal master identifies its timed lyrics in the catalogue");
             string prior = model.Get("song");
             PathThrough("Search music", "Simulation strip", "Sim Signals", "Sim Oil temp 132°C", "Sim Close");
             Check(model.Flag("caution") && model.Scene == "musicSearch", "An advisory leaves the parked search and warning action available");
@@ -78,8 +81,29 @@ namespace Apex.R1
             Check(model.Flag("shuffleMusic") && shuffled.Length == 3 && shuffled.Distinct().Count() == 3 && !shuffled.Contains(model.Get("song")), "Shuffle retains every unplayed playlist track exactly once");
             Tap("Shuffle recordings");
             Check(!model.Flag("shuffleMusic") && model.QueuedNext.Title == "Blue Hour", "Turning shuffle off restores the remaining programme order");
-            PathThrough("APEX Sessions", "Rain on Glass", "Next");
-            Check(model.Get("song") == "Night Vector", "The complete catalogue wraps from its last release");
+            PathThrough("APEX Sessions", "Rain on Glass");
+            Check(model.RepeatLabel == "Repeat off" && !player.Cabin.Root.Q<Button>("Next").enabledInHierarchy &&
+                !player.Cabin.Root.Q<Button>("Dock · ›").enabledInHierarchy, "Both Next controls agree at the end of the list");
+            var output = player.transform.Find("Cabin media").GetComponent<AudioSource>();
+            float deadline = Time.realtimeSinceStartup + 4;
+            while ((!output.isPlaying || output.timeSamples == 0) && Time.realtimeSinceStartup < deadline) yield return null;
+            Check(output.isPlaying && !output.loop && output.clip == SessionRecording.For("Rain on Glass").Clip && output.timeSamples > 0,
+                "The final master is advancing on the non-looping cabin AudioSource");
+            player.SeekLocalRecording(1 - .65f / output.clip.length);
+            deadline = Time.realtimeSinceStartup + 4;
+            while ((output.isPlaying || !model.QueueFinished || model.PlaybackPosition != 1) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Check(!output.isPlaying && model.QueueFinished && !model.Flag("playing") && model.Get("song") == "Rain on Glass" && model.PlaybackPosition == 1,
+                "The final real recording stops with the playhead at its end. AudioSource playing=" + output.isPlaying +
+                ", queue finished=" + model.QueueFinished + ", transport=" + model.Flag("playing") +
+                ", song=" + model.Get("song") + ", timeline=" + model.PlaybackSeconds + "/" + model.ClipSeconds);
+            yield return new WaitForEndOfFrame(); Shot(1, "Music 06 Queue finished");
+            PathThrough("Repeat recording", "Repeat recording");
+            Check(model.RepeatLabel == "Repeat list" && !model.Flag("playing") && Find("Next").enabledInHierarchy && Find("Dock · ›").enabledInHierarchy,
+                "Explicit list repeat supplies the next pass without starting playback");
+            Tap("Dock · ›");
+            Check(model.Get("song") == "Night Vector" && !model.Flag("playing"), "An explicit dock skip preserves paused transport");
+            Tap("Repeat recording");
             PathThrough("APEX Sessions", "Blue Hour");
             yield return new WaitForSecondsRealtime(.30f);
             yield return new WaitForEndOfFrame();
@@ -98,6 +122,46 @@ namespace Apex.R1
             Tap("APEX Sessions");
             Check(!player.Cabin.Root.Q<Button>("Search music").enabledInHierarchy && player.Cabin.Root.Q<Button>("Recording options Blue Hour") == null,
                 "Driving keeps tap-to-play and closes the search keyboard and editor");
+        }
+    }
+
+    public static class MusicQueueProof
+    {
+        public static void Verify(CockpitDocument document)
+        {
+            var model = new CockpitState(document);
+            model.Ready();
+            void Press(params string[] actions) { foreach (string action in actions) model.Press(action); }
+            void Require(bool condition, string reason) { if (!condition) throw new InvalidOperationException("Music queue: " + reason); }
+            Press("Dock · Open media", "APEX Sessions", "Night Vector");
+            foreach (var expected in SessionRecording.Library)
+            {
+                Require(model.Get("song") == expected.Title && model.Flag("playing"), "catalogue order at " + expected.Title);
+                model.AdvanceSession();
+            }
+            Require(model.QueueFinished && !model.CanSkipRecording && !model.Flag("playing"), "repeat off stops at the end");
+            Press("Next", "Dock · ›");
+            Require(model.Get("song") == "Rain on Glass" && model.QueueFinished, "neither skip changes a finished queue");
+            Press("Dock · Play or pause");
+            Require(model.Flag("playing") && !model.QueueFinished && model.Get("song") == "Rain on Glass", "replay restarts the chosen last master");
+            Press("Repeat recording");
+            model.AdvanceSession();
+            Require(model.Flag("repeatOne") && !model.QueuesRecordings && model.Get("song") == "Rain on Glass" && model.Flag("playing"),
+                "repeat one leaves the current master looping without consuming the list");
+            Press("Repeat recording");
+            Require(model.RepeatLabel == "Repeat list" && model.QueuedNext.Title == "Night Vector", "list repeat exposes next pass");
+            Press("Repeat recording");
+            Require(!model.CanSkipRecording && model.RepeatLabel == "Repeat off", "turning list repeat off removes its pending next pass");
+            Press("APEX Sessions", "Open playlists", "Playlist Night drive", "Play playlist", "Repeat recording", "Repeat recording");
+            Press("Open music queue", "Queue remove Rain on Glass", "Queue raise Coastline", "Dock · Open media");
+            Require(model.MusicQueue.Select(item => item.Title).SequenceEqual(new[] {"Coastline", "Blue Hour"}), "edited list order");
+            model.AdvanceSession(); model.AdvanceSession();
+            Require(model.Get("song") == "Blue Hour" && model.MusicQueue.Select(item => item.Title).SequenceEqual(
+                new[] {"Night Vector", "Coastline", "Blue Hour"}), "repeat list honors the removal and the new order on the next pass");
+            Press("Play or pause", "Next");
+            Require(model.Get("song") == "Night Vector" && !model.Flag("playing"), "explicit next keeps paused audio paused");
+            model.AdvanceSession();
+            Require(model.Get("song") == "Night Vector", "an idle transport ignores clip-end notifications");
         }
     }
 }

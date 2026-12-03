@@ -47,6 +47,16 @@ namespace Apex.R1
             field.style.backgroundImage=FaceFinish(false);
             field.style.backgroundSize=new BackgroundSize(Length.Percent(100),Length.Percent(100));
             field.style.unityBackgroundImageTintColor=C("#a0a8aa");
+            // The Figma cockpit keeps its static etching at the edges, clear of labels and telemetry.
+            Drawing(field,0,0,1774,539,pen=>{
+                Shape(pen,C("#1d292e"),P(1580,0),P(1774,0),P(1774,88));
+                Stroke(pen,C("#35434a"),1,P(1580,0),P(1656,31),P(1674,31),P(1738,59));
+                Shape(pen,C("#1c272b"),P(0,477),P(127,539),P(0,539));
+                for(int col=0;col<10;col++) for(int row=0;row<4;row++){
+                    float x=1634+col*13,y=6+row*12;
+                    if(y<(x-1580)*.45f) Shape(pen,C("#394449"),P(x,y),P(x+1.7f,y),P(x+1.7f,y+1.7f),P(x,y+1.7f));
+                }
+            });
         }
     }
 }

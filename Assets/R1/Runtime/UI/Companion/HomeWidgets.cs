@@ -58,7 +58,8 @@ namespace Apex.R1
             Panel(tile, 245, photoH + 20, 1, 52, Line);
             ReadingPair(269, 225, "heat", "Oil temperature", () => F("core") && !F("oilUnknown") ? V("oilTemp") : "—");
             TileLink(tile, w - 30, photoH + 25, "Vehicle status");
-            TileTarget(tile, w, h, "Home vehicle", "Open vehicle status", () => dispatch("Vehicle"));
+            var statusLink=Touch(tile,1,photoH+1,w-2,90,"Home vehicle",()=>dispatch("Vehicle"),Control.Overlay,true,9);
+            statusLink.tooltip="Open vehicle status";
         }
 
         void HomeActiveGuidance(VisualElement parent, float w, float h)
@@ -86,7 +87,7 @@ namespace Apex.R1
             Text(tile, 34, h - 132, pane - 68, 32, state.Destination.Name, 25, Ink, true);
             var rail = Panel(tile, 35, h - 83, pane - 70, 4, Line, 2);
             var progress = Panel(rail, 0, 0, 0, 4, accent, 2);
-            readings.Add(() => progress.style.width = (pane - 70) * Mathf.Clamp01((float)(state.RouteMetres / state.Destination.Metres)));
+            readings.Add(() => progress.style.width = (pane - 70) * state.RouteProgress);
             Live(tile, 34, h - 68, pane - 67, 45, () => lost ? "Awaiting a fresh position" : arrived ? "Route complete" : V("dRoute") + " remaining", 25, Muted);
             var mapAction = Panel(tile, w - 208, h - 72, 182, 51, A(Base, .90f), 10);
             Glyph(mapAction, 15, 13, 25, "map", Aqua);
@@ -141,10 +142,10 @@ namespace Apex.R1
             bool lost = F("gpsLost") || !F("nav"), active = F("guide"), arrived = F("arrived");
             bool parkedArrival = arrived && F("park");
             float mapHeight = h - (compact ? 92 : 115);
-            GroundMap(tile, 2, 2, w - 4, mapHeight, active || arrived || F("park"), active && !lost && !state.VerifiedPark, false, true);
+            GroundMap(tile, 2, 2, w - 4, mapHeight, active || arrived, active && !lost && !state.VerifiedPark, false, true);
             Panel(tile, 2, mapHeight + 1, w - 4, 2, lost ? Amber : active ? Aqua : Line);
             string label = lost ? (state.LastValidFixUtc.HasValue ? "LAST KNOWN POSITION" : "GPS UNAVAILABLE") : arrived ? "DESTINATION REACHED" :
-                active ? "NEXT MANOEUVRE" : journey ? "GROUNDS MAP" : "DESTINATION";
+                active ? "NEXT MANOEUVRE" : journey ? "GROUNDS MAP" : "SUGGESTED DESTINATION";
             Text(tile, 26, mapHeight + 8, w - 259, 31, label, 18, lost ? Amber : active ? Aqua : Muted, true);
             Live(tile, 23, mapHeight + 34, w - 265, compact ? 48 : 57,
                 () => lost ? (active ? "Guidance paused" : "GPS unavailable") :
@@ -184,7 +185,7 @@ namespace Apex.R1
             bool compact = h < 270;
             allowAction &= state.VerifiedPark;
             bool next = arrived && state.VerifiedPark;
-            string heading = next ? "Next journey" : guiding ? "Destination" : "Route plan";
+            string heading = next ? "Next journey" : guiding ? "Destination" : "Suggested destination";
             TileLabel(tile, 28, 18, w - 60, heading, next ? "pin" : "nav", lost ? Amber : Aqua);
             string title = next ? "Choose a destination" : state.Destination.Name;
             Text(tile, 24, compact ? 51 : 67, w - 50, compact ? 62 : 85, title, compact ? 39 : 51, Ink, true, TextAnchor.MiddleLeft, true);
@@ -196,13 +197,13 @@ namespace Apex.R1
                 float trackWidth = w - 63, railY = compact ? 110 : h - (allowAction ? 168 : 104);
                 var rail = Panel(tile, 30, railY, trackWidth, 5, Line, 2);
                 var progress = Panel(rail, 0, 0, 0, 5, Aqua, 2);
-                readings.Add(() => progress.style.width = trackWidth * Mathf.Clamp01((float)(state.RouteMetres / state.Destination.Metres)));
+                readings.Add(() => progress.style.width = trackWidth * state.RouteProgress);
                 Live(tile, 29, railY + 13, w - 58, 41, () => V("dRoute") + " remaining", 29, Ink, true);
             }
             else if (!compact && !next)
             {
                 string detail = lost ? (guiding ? "Destination retained" : "Waiting for GPS") :
-                    arrived ? "Select Park to review the drive" : state.RouteDistance(state.Destination.Metres) + " planned";
+                    arrived ? "Select Park to review the drive" : state.ForwardRouteIssue.Length!=0 ? state.ForwardRouteIssue : state.RouteDistance(state.PlannedMetres) + " from here";
                 Text(tile, 29, h - 156, w - 59, 52, detail, 31, lost ? Amber : Ink, true);
             }
             if (!allowAction) return;

@@ -32,6 +32,9 @@ namespace Apex.R1
             Check(overview.Q<Button>("Plan route") != null && overview.Q<Button>("Widget Now playing") == null &&
                 overview.Q<Button>("Widget Climate") == null && overview.Q<Image>("R1 departure photograph")?.image != null &&
                 overview.Q<Button>("Home vehicle readings") == null, "Parked Home loads the R1 artwork and a single vehicle-status entry");
+            Check(overview.Q("Survey route line")==null && overview.Q("Destination map flag")!=null &&
+                overview.Q<Button>("Home vehicle").style.height.value.value<=92,
+                "Before ignition Home marks a suggested destination and only the vehicle status strip opens Vehicle");
             PathThrough("Open apps");
             CheckAppGrid();
             PathThrough("Warnings", "Cockpit back");

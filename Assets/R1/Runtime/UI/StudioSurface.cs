@@ -21,7 +21,7 @@ namespace Apex.R1
         static readonly Color Surface=C("#192124"), Line=C("#344144"), Road=C("#D7F56D"), Track=C("#ffad78");
         static readonly Color Aqua=C("#78CFFF"), Danger=C("#ff7579"), Amber=C("#ffcd63");
         string previous="", detail="";
-        int lastStructure=-1;
+        int lastStructure=-1, lastWarningSignature=-1, warningListPage;
         bool rebuild=true;
         float modeBlend;
         VisualElement page;
@@ -166,7 +166,9 @@ namespace Apex.R1
                 (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|
                 (state.VerifiedPark?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0)|
                 (state.WeatherFresh?8192:0)|(state.SurfaceReportFresh?16384:0);
-            if(previous!=id||rebuild||lastStructure!=structure)
+            int warningSignature=id is "alerts" or "vehicle" ? state.WarningDisplaySignature : 0;
+            bool warningsChanged=warningSignature!=lastWarningSignature;
+            if(previous!=id||rebuild||lastStructure!=structure||warningsChanged)
             {
                 bool changed=previous!=id;
                 string focused=(Root.panel?.focusController?.focusedElement as Button)?.name;
@@ -176,7 +178,9 @@ namespace Apex.R1
                     if (previous=="reverse") ResetParkingView();
                     detail="";
                 }
-                BeginPageChange(id, changed, lastStructure != structure);
+                if(id=="alerts" && (changed || warningsChanged)) warningListPage=0;
+                BeginPageChange(id, changed, lastStructure != structure || warningsChanged);
+                lastWarningSignature=warningSignature;
                 previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();contentRoot.Clear();
                 if (departingSurface != null) contentRoot.Add(departingSurface);
                 page=Box(contentRoot,0,0,1920,720);
@@ -206,19 +210,8 @@ namespace Apex.R1
         }
         void Boot(VisualElement p)
         {
-            Original(p,646,235,628,88,"a001");
-            Text(p,455,360,1010,63,Instrument?"Instrument check":"Preparing the cockpit",33,Muted,false,TextAnchor.MiddleCenter);
-            float t=0;
-            var flag=Drawing(p,664,458,594,42,pen=>{
-                for(int i=0;i<32;i++)for(int j=0;j<3;j++){
-                    float x=i*18+5-j*1.4f,y=j*10;
-                    bool live=Reduced||i<32*Mathf.SmoothStep(0,1,Mathf.Clamp01(t/1.05f));
-                    Color c=live?((i+j)%2==0?Road:Color.Lerp(Road,Base,.38f)):C("#253032");
-                    Shape(pen,c,P(x+2,y),P(x+14,y),P(x+12,y+7),P(x,y+7));
-                }
-            });
-            animation.Add(dt=>{if(t<1.1f&&!Reduced){t+=dt;flag.MarkDirtyRepaint();}});
-            if(!Instrument)Key(p,1620,590,210,73,"Skip","Skip","right",Control.Ghost);
+            if (Instrument) DrawInstruments(p);
+            else WelcomeSequence(p);
         }
     }
 }
