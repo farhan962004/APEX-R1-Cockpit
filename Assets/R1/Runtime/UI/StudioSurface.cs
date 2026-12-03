@@ -166,7 +166,7 @@ namespace Apex.R1
                 (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|
                 (state.VerifiedPark?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0)|
                 (state.WeatherFresh?8192:0)|(state.SurfaceReportFresh?16384:0);
-            int warningSignature=id is "alerts" or "vehicle" ? state.WarningDisplaySignature : 0;
+            int warningSignature=id is "alerts" or "vehicle" or "apps" ? state.WarningDisplaySignature : 0;
             bool warningsChanged=warningSignature!=lastWarningSignature;
             if(previous!=id||rebuild||lastStructure!=structure||warningsChanged)
             {

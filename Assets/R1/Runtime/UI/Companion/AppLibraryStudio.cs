@@ -50,62 +50,84 @@ namespace Apex.R1
             Row(vehicle,2,838,"System information","System information","Software and simulation controls","settings");
         }
 
-        void Apps(VisualElement p)
+        void Apps(VisualElement parent)
         {
-            Text(p,184,78,726,78,"Apps",62,Ink,true,TextAnchor.MiddleLeft,true);
-            var library=Box(p,177,160,1710,F("alerts")?382:419);
-            library.name="App launcher";
+            Text(parent,184,78,730,77,"Apps",60,Ink,true,TextAnchor.MiddleLeft,true);
+            const float gridWidth=1680, pitch=gridWidth/6, hitWidth=252;
+            float rowHeight=F("alerts")?186:207;
+            var grid=Box(parent,189,157,gridWidth,2*rowHeight);
+            grid.name="App launcher";
+            var first=Box(grid,0,0,gridWidth,rowHeight);first.name="App row 1";
+            var second=Box(grid,0,rowHeight,gridWidth,rowHeight);second.name="App row 2";
             bool parked=state.VerifiedPark;
-            Color drive=Aqua,cabin=C("#cac2a2"),vehicle=C("#bdcfb3");
-            float groupW=552,rowH=F("alerts")?79:88;
+            var warnings=state.ActiveWarnings();
+            Color warningTone=warnings.Count==0?Amber:warnings[0].Level switch {
+                WarningLevel.Stop=>Danger, WarningLevel.Reminder=>Ink, _=>Amber
+            };
 
-            VisualElement Group(int column,string title,Color tone)
+            void App(VisualElement row,int column,string action,string title,string symbol,Color ink,bool parkOnly=false)
             {
-                float left=column*576;
-                var group=Box(library,left,0,groupW,54+4*rowH);
-                group.name="App group "+title;
-                Panel(group,0,0,groupW,2,C("#46554f"));
-                Panel(group,0,0,65,3,tone);
-                Text(group,0,8,groupW,38,title,24,tone,true);
-                return group;
-            }
-
-            void Row(VisualElement group,int index,string action,string name,string glyph,Func<string> detail,Color tone,bool locked=false)
-            {
-                var button=Touch(group,0,51+index*rowH,groupW,rowH-3,action,
-                    ()=>dispatch(action=="Weather app"?"Outside conditions":action),Control.Ghost,!locked,8);
-                // The reason remains legible when an interlock disables the target.
+                bool locked=parkOnly&&!parked;
+                var button=Touch(row,column*pitch+(pitch-hitWidth)/2,1,hitWidth,rowHeight-8,action,
+                    ()=>dispatch(action=="Weather app"?"Outside conditions":action),Control.Overlay,!locked,18);
+                button.tooltip=locked?title+" · Select Park":title;
                 if(locked)button.style.opacity=1;
-                var mark=Panel(button,8,(rowH-51)*.5f,51,51,Color.Lerp(C("#192223"),tone,locked?.06f:.13f),12);
+                float size=F("alerts")?93:103, x=(hitWidth-size)/2, y=(rowHeight-size-53)/2;
+                Color tone=locked?C("#83918d"):ink;
+                var icon=Box(button,x,y,size,size);
+                AppIconFinish(icon,size,tone,locked);
                 if(action=="Weather app" && state.WeatherFresh)
                 {
                     var report=state.WeatherAt(state.WeatherRegion);
-                    WeatherSymbol(mark,9,9,33,report.Sky,WeatherNight(report.ObservedUtc??DateTime.UtcNow),tone);
+                    WeatherSymbol(icon,size*.20f,size*.20f,size*.60f,report.Sky,WeatherNight(report.ObservedUtc??DateTime.UtcNow),tone);
                 }
-                else if(action=="Cabin lighting")AmbientMark(mark,11,11,29,locked?Muted:tone);
-                else Glyph(mark,11,11,29,glyph,locked?Muted:tone);
-                Text(button,78,5,groupW-133,rowH*.47f,name,29,locked?Muted:Ink,true);
-                Live(button,79,rowH*.49f,groupW-136,rowH*.38f,detail,21,locked?Amber:Muted);
-                Glyph(button,groupW-38,(rowH-23)*.5f,locked?20:15,locked?"lock":"chevron",locked?Amber:Quiet);
-                Panel(group,76,50+(index+1)*rowH,groupW-80,1,C("#34413f"));
-                button.tooltip=locked?name+" · Select Park":name;
+                else if(action=="Cabin lighting")AmbientMark(icon,size*.21f,size*.21f,size*.58f,tone);
+                else Glyph(icon,size*.235f,size*.235f,size*.53f,symbol,tone);
+                Text(button,0,y+size+9,hitWidth,44,title,29,locked?Muted:Ink,true,TextAnchor.MiddleCenter);
+                if(locked)
+                {
+                    var lockMark=Panel(button,x+size-18,y-3,73,30,C("#202727"),10);
+                    lockMark.name="Park required for "+action;
+                    Border(lockMark,C("#8a7959"));
+                    Glyph(lockMark,6,7,16,"lock",Amber);
+                    Text(lockMark,29,0,41,28,"Park",17,Ink,true);
+                }
+                else if(action=="Warnings" && warnings.Count>0)
+                {
+                    button.tooltip=title+" · "+state.WarningName(warnings[0]);
+                    var mark=Panel(button,x+size-15,y-4,36,32,warningTone,15);
+                    Text(mark,0,0,36,30,warnings.Count.ToString(),20,Base,true,TextAnchor.MiddleCenter).name="Launcher warning count";
+                }
             }
 
-            var road=Group(0,"Driving",drive);
-            Row(road,0,"Navigation","Navigation","nav",()=>F("guide")?V("nextTurn"):F("arrived")?"Destination reached":"Map and saved places",drive);
-            Row(road,1,"Track","Track","flag",()=>V("session")=="Idle"?"Circuits and lap timing":state.SelectedCircuit.Name+"  ·  "+V("session"),drive);
-            Row(road,2,"Weather app","Weather","light",()=>state.WeatherFresh?state.AmbientText+"  ·  "+state.SkyText:state.SkyText,drive);
-            Row(road,3,"Trip summary","Trip","trip",()=>parked?V("tripDistance")+"  ·  Trip computer":"Select Park for the trip report",drive,!parked);
-            var room=Group(1,"Cabin",cabin);
-            Row(room,0,"Media","Audio","audio",()=>F("callActive")?"Call in progress":V("song"),cabin);
-            Row(room,1,"Phone","Phone","phone",()=>F("callActive")?"Call in progress":F("valet")?"Personal devices hidden":F("phone")?"R1 demo phone":parked?"Connect a phone":"Park to pair a phone",cabin);
-            Row(room,2,"Climate","Climate","fan",()=>V("tempDisplay")+"  ·  "+ClimateSummary(),cabin);
-            Row(room,3,"Cabin lighting","Lighting","light",()=>state.AmbientSummary,cabin);
-            var car=Group(2,"Vehicle",vehicle);
-            Row(car,0,"Warnings","Warnings","hazard",()=>F("alerts")?V("alertTitle"):"Vehicle warnings and telltales",F("redFault")?Danger:F("caution")?Amber:vehicle);
-            Row(car,1,"Vehicle","Vehicle status","vehicle",()=>F("core")?"Fuel  "+V("fuel")+"  ·  "+state.ThermalStatus:"Vehicle data unavailable",vehicle);
-            Row(car,2,"Driver view","Instruments","driver",()=>V("driverView")+" view",vehicle);
-            Row(car,3,"Assistance","Roadside","help",()=>parked?"Assistance and vehicle location":"Select Park for assistance",vehicle,!parked);
+            App(first,0,"Navigation","Navigation","nav",C("#9adae9"));
+            App(first,1,"Media","Audio","audio",C("#c6c5e6"));
+            App(first,2,"Phone","Phone","phone",C("#a9d2b6"));
+            App(first,3,"Climate","Climate","fan",C("#9ad3ca"));
+            App(first,4,"Weather app","Weather","light",C("#e8d29d"));
+            App(first,5,"Track","Track","flag",C("#e5b68d"));
+            App(second,0,"Vehicle","Vehicle","vehicle",C("#c7d1b7"));
+            App(second,1,"Driver view","Instruments","driver",C("#b5c9d4"));
+            App(second,2,"Trip summary","Trip","trip",C("#adcccb"),true);
+            App(second,3,"Warnings","Warnings","hazard",warnings.Count>0?warningTone:C("#dfc48f"));
+            App(second,4,"Assistance","Roadside","help",C("#c6bfd8"),true);
+            App(second,5,"Cabin lighting","Lighting","light",C("#d6b4a4"));
+        }
+
+        static void AppIconFinish(VisualElement parent,float size,Color tint,bool locked)
+        {
+            Drawing(parent,0,0,size,size,pen=>{
+                Vector2 At(float x,float y)=>P(1+x*(size-2),1+y*(size-2));
+                pen.fillColor=Color.Lerp(C("#1a2225"),tint,locked?.055f:.16f);
+                pen.strokeColor=Color.Lerp(C("#293336"),tint,locked?.17f:.37f);
+                pen.lineWidth=1.4f;
+                pen.BeginPath();pen.MoveTo(At(.45f,0));pen.LineTo(At(.55f,0));
+                pen.BezierCurveTo(At(.94f,0),At(1,.06f),At(1,.45f));pen.LineTo(At(1,.55f));
+                pen.BezierCurveTo(At(1,.94f),At(.94f,1),At(.55f,1));pen.LineTo(At(.45f,1));
+                pen.BezierCurveTo(At(.06f,1),At(0,.94f),At(0,.55f));pen.LineTo(At(0,.45f));
+                pen.BezierCurveTo(At(0,.06f),At(.06f,0),At(.45f,0));
+                pen.ClosePath();pen.Fill();pen.Stroke();
+            });
         }
     }
 }

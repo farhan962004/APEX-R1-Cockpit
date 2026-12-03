@@ -12,10 +12,20 @@ namespace Apex.R1
             string[] actions = { "Navigation", "Media", "Phone", "Climate", "Weather app", "Track",
                 "Vehicle", "Driver view", "Trip summary", "Warnings", "Assistance", "Cabin lighting" };
             Check(grid != null && grid.Query<Button>().ToList().Count == actions.Length, "The launcher has twelve unique app places");
-            foreach (string section in new[] { "Driving", "Cabin", "Vehicle" })
-                Check(grid.Q("App group " + section)?.Query<Button>().ToList().Count == 4, "Four stable controls in the " + section + " group");
-            foreach (string action in actions)
-                Check(grid.Query<Button>(action).ToList().Count == 1, "One launcher button for " + action);
+            for(int row=0;row<2;row++)
+            {
+                var buttons=grid.Q("App row "+(row+1)).Query<Button>().ToList();
+                Check(buttons.Count==6,"Six familiar app positions on launcher row "+(row+1));
+                for(int column=0;column<buttons.Count;column++)
+                {
+                    var button=buttons[column];
+                    Check(button.name==actions[row*6+column] && grid.Query<Button>(button.name).ToList().Count==1,
+                        "Stable launcher place for "+actions[row*6+column]);
+                    int labelCount=button.Query<Label>().ToList().Count;
+                    Check(labelCount==(button.Q("Launcher warning count")!=null || !button.enabledSelf?2:1),
+                        "Each app has one name and adds a badge only when its condition requires one");
+                }
+            }
         }
 
         IEnumerator ConditionsJourney()
@@ -39,6 +49,20 @@ namespace Apex.R1
                 "Before ignition Home marks a suggested destination and only the vehicle status strip opens Vehicle");
             PathThrough("Open apps");
             CheckAppGrid();
+            model.Set("abs","true");model.Refresh();player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q<Label>("Launcher warning count")?.text=="1",
+                "A live secondary controller signal appears on the Warnings app without a page change");
+            var cautionTone=player.Cabin.Root.Q<Label>("Launcher warning count").parent.style.backgroundColor.value;
+            model.Set("brake","true");model.Refresh();player.Cabin.Refresh();
+            var stopBadge=player.Cabin.Root.Q<Label>("Launcher warning count");
+            Check(stopBadge?.text=="2" && stopBadge.parent.style.backgroundColor.value!=cautionTone &&
+                player.Cabin.Root.Q<Button>("Warnings").tooltip.Contains("Brake system warning"),
+                "The launcher promotes a brake stop warning over a concurrent ABS caution");
+            model.Set("brake","false");model.Refresh();player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q<Label>("Launcher warning count")?.parent.style.backgroundColor.value==cautionTone,
+                "Clearing a stop warning restores the surviving ABS caution colour");
+            model.Set("abs","false");model.Refresh();player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q("Launcher warning count")==null,"The warning badge disappears when the signal clears");
             PathThrough("Warnings", "Cockpit back");
             Check(model.Scene == "apps", "Opening Warnings directly from the grid returns to Apps");
             PathThrough("Weather app", "Weather location quarry");
@@ -105,7 +129,8 @@ namespace Apex.R1
             Tap("Open apps");
             CheckAppGrid();
             Check(!player.Cabin.Root.Q<Button>("Trip summary").enabledInHierarchy && !player.Cabin.Root.Q<Button>("Assistance").enabledInHierarchy &&
-                player.Cabin.Root.Q<Button>("Climate").enabledInHierarchy, "The app directory keeps its places and explains the two parked interlocks in Drive");
+                player.Cabin.Root.Q("Park required for Trip summary")!=null && player.Cabin.Root.Q("Park required for Assistance")!=null &&
+                player.Cabin.Root.Q<Button>("Climate").enabledInHierarchy, "The app grid keeps its places and explains the two parked interlocks in Drive");
         }
     }
 }

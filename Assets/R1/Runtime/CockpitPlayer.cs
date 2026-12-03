@@ -22,9 +22,9 @@ namespace Apex.R1
         bool proofRun,monitorProof,galleryRun;
         string preferencePrefix;
         internal bool FilmClock;
-        enum PreviewMode { SideBySide, Instruments, Companion, InCar, Stacked, DriveDesk }
+        internal enum PreviewMode { SideBySide, Instruments, Companion, InCar, Stacked }
         PreviewMode currentPreview;
-        internal bool UsesMonitorDesk => previewLayout!=null && currentPreview==PreviewMode.DriveDesk;
+        internal bool UsesMonitorDesk => previewLayout!=null && currentPreview==PreviewMode.SideBySide;
         DesktopDriveDesk driveDesk;
         Action<PreviewMode> previewLayout;
         InteriorPreview desktopInterior;
@@ -33,9 +33,7 @@ namespace Apex.R1
         internal StudioSurface Cabin => surfaces.Find(s => !s.Instrument);
         internal StudioSurface Instruments => surfaces.Find(s => s.Instrument);
         static bool Argument(string value) => Array.IndexOf(Environment.GetCommandLineArgs(),value)>=0;
-        const int ScreenWidth=1920, ScreenHeight=720, PreviewGap=20, PreviewBarHeight=54;
-        static readonly string[] PreviewLabels = { "Side by side  ·  F3", "Instruments  ·  F1", "Companion  ·  F2", "In car  ·  F4", "Stacked  ·  F5", "Drive desk  ·  F6" };
-        static readonly string[] CompactPreviewLabels = { "Side by side", "Driver", "Companion", "In car", "Stacked", "Drive desk" };
+        const int ScreenWidth=1920, ScreenHeight=720, PreviewGap=12;
 
         void Start()
         {
@@ -61,19 +59,17 @@ namespace Apex.R1
             if(!Application.isEditor && Application.platform==RuntimePlatform.WindowsPlayer && !gallery && !proofRun)
             {
                 Screen.fullScreenMode=dual?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;
-                if(!dual && !Argument("-screen-width") && (Screen.width>Display.main.systemWidth-20 || Screen.height>Display.main.systemHeight-65))
-                {
-                    int width=Mathf.Min(1440,Mathf.RoundToInt(Display.main.systemWidth*.92f));
-                    int height=Mathf.Min(Mathf.RoundToInt(width*9f/16),Mathf.RoundToInt(Display.main.systemHeight*.86f));
-                    Screen.SetResolution(width,height,FullScreenMode.Windowed);
-                }
             }
             if(gallery || dual)
             {
                 if(dual && !gallery)Display.displays[1].Activate();
                 MakePanel(0,true,false);MakePanel(1,false,true);
             }
-            else MakePanel(0,true,true);
+            else
+            {
+                MakePanel(0,true,true);
+                if(!proofRun && !Argument("-screen-width") && !Argument("-screen-height"))FitMonitorWindow();
+            }
             Cabin?.UseStartupHomePage(state.HomeStartupPage);
             InitializeMonitorWelcome();
             Refresh();

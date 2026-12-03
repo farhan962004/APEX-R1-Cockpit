@@ -1,6 +1,6 @@
 # R1 display installation
 
-In the desktop player, **In car · F4** puts the running driver cluster and companion into the freestanding APEX dashboard unit. Choose **Inspect dash** to enlarge the two active screens together with the top of the wheel. **Full cabin** restores the seating view. **F2** opens the same companion at full size and **F6** returns to the monitor desk. The Unity Editor command **APEX R1 → Installation dimensions** shows the display and vehicle reference at one engineering scale.
+The Windows player opens with the two native screens side by side. **More → In car (F4)** puts the live cluster and infotainment into the freestanding APEX dashboard unit. Use **Inspect dash** to enlarge the glass and the steering wheel, then **Full cabin** to see the seating position. **F2** enlarges infotainment and **F3** returns to Both. The Unity Editor command **APEX R1 → Installation dimensions** shows the display and vehicle reference at one engineering scale.
 
 ![The two live displays on their freestanding mount, captured in the Windows player](Installed%20cockpit.jpg)
 

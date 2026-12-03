@@ -4,7 +4,7 @@ using UnityEngine.UIElements;
 
 namespace Apex.R1
 {
-    internal enum DeskControl { Ignition, Drive, Reverse, Park, Throttle, Brake, Gearbox, Downshift, Upshift, Home, Navigation, Audio, Apps, Back, Replay, WelcomePlay, WelcomeEnter, WelcomeRestart, WelcomeEarlier, WelcomeLater, ProjectCompanion }
+    internal enum DeskControl { Ignition, Drive, Reverse, Park, Throttle, Brake, Gearbox, Downshift, Upshift, Home, Navigation, Audio, Apps, Back, Replay, WelcomePlay, WelcomeEnter, WelcomeRestart, WelcomeEarlier, WelcomeLater }
 
     public sealed partial class CockpitPlayer
     {
@@ -13,7 +13,7 @@ namespace Apex.R1
         readonly HashSet<KeyCode> eventPedals=new();
         readonly HashSet<KeyCode> eventCommands=new();
         readonly Dictionary<KeyCode,int> dispatchedKeyFrame=new();
-        static readonly KeyCode[] MonitorKeys={KeyCode.F1,KeyCode.F2,KeyCode.F3,KeyCode.F4,KeyCode.F5,KeyCode.F6,KeyCode.I,KeyCode.Y,KeyCode.D,KeyCode.R,KeyCode.P,KeyCode.M,KeyCode.Q,KeyCode.E,KeyCode.H,KeyCode.N,KeyCode.A,KeyCode.G,KeyCode.Escape,KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Backspace};
+        static readonly KeyCode[] MonitorKeys={KeyCode.F1,KeyCode.F2,KeyCode.F3,KeyCode.F4,KeyCode.F5,KeyCode.F6,KeyCode.F11,KeyCode.Space,KeyCode.Home,KeyCode.LeftArrow,KeyCode.RightArrow,KeyCode.Return,KeyCode.KeypadEnter,KeyCode.I,KeyCode.Y,KeyCode.D,KeyCode.R,KeyCode.P,KeyCode.M,KeyCode.Q,KeyCode.E,KeyCode.H,KeyCode.N,KeyCode.A,KeyCode.G,KeyCode.Escape,KeyCode.Alpha1,KeyCode.Alpha2,KeyCode.Alpha3,KeyCode.Backspace};
 
         bool EditingMonitorText
         {
@@ -32,7 +32,7 @@ namespace Apex.R1
         bool MonitorLiveInput=>!proofRun || monitorProof;
         static bool AcceleratorKey(KeyCode key)=>key is KeyCode.W or KeyCode.UpArrow;
         static bool BrakeKey(KeyCode key)=>key is KeyCode.S or KeyCode.DownArrow;
-        static bool PreviewKey(KeyCode key)=>key>=KeyCode.F1 && key<=KeyCode.F6;
+        static bool PreviewKey(KeyCode key)=>(key>=KeyCode.F1 && key<=KeyCode.F6) || key==KeyCode.F11;
 
         internal bool DeskAvailable(DeskControl action)
         {
@@ -69,7 +69,6 @@ namespace Apex.R1
                 case DeskControl.WelcomeRestart: ReplayMonitorWelcome();break;
                 case DeskControl.WelcomeEarlier: HandleMonitorWelcomeKey(KeyCode.LeftArrow);break;
                 case DeskControl.WelcomeLater: HandleMonitorWelcomeKey(KeyCode.RightArrow);break;
-                case DeskControl.ProjectCompanion: previewLayout?.Invoke(PreviewMode.Companion);break;
                 case DeskControl.Replay: ReplayMonitorWelcome();break;
                 case DeskControl.Ignition:
                     if(state.Scene=="stop")Dispatch("Stop engine");
@@ -95,35 +94,13 @@ namespace Apex.R1
             driveDesk?.Refresh();
         }
 
-        internal string DeskStatus
-        {
-            get
-            {
-                if(MonitorWelcomeShowing || state.Scene=="startup")return state.WelcomeState switch {
-                    WelcomeTransport.Playing=>"Opening playing",WelcomeTransport.Paused=>"Opening paused",
-                    WelcomeTransport.Finished=>"Welcome complete  ·  Enter the cockpit",_=>"Opening ready  ·  Press Space to play"
-                };
-                if(!state.Flag("core"))return "Instrument feed unavailable";
-                if(state.Flag("redFault"))return "Low oil pressure  ·  Stop safely";
-                if(state.Scene=="stop")return "Confirm shutdown or choose Back";
-                if(MonitorModal)return "Complete the prompt on the companion";
-                if(state.Flag("pause"))return "Simulation paused  ·  Resume in Sim";
-                if(state.Starting)return "Starter engaged";
-                if(state.CanTakeOverDrivingSample)return state.Get("speed")+" km/h sample  ·  Select Drive to take control";
-                if(state.ParkingActive)return "Reverse  ·  Hold the brake to stop";
-                if(state.LiveDrive)return (state.Get("transmission")=="Manual"?"Manual":"Automatic")+"  ·  Brake to stop";
-                return state.Flag("engine")?"Engine running  ·  Select Drive or Reverse":"Park  ·  Start the engine";
-            }
-        }
-
         void BindMonitorKeyboard(VisualElement root)
         {
             root.RegisterCallback<KeyDownEvent>(ev=>{
-                if(galleryRun || !monitorFocused || EditingMonitorText || ev.altKey || ev.ctrlKey || ev.commandKey)return;
-                if(MonitorWelcomeShowing)
+                if(galleryRun || !monitorFocused || (EditingMonitorText && !PreviewKey(ev.keyCode)) || ev.altKey || ev.ctrlKey || ev.commandKey)return;
+                if(MonitorWelcomeShowing || PreviewKey(ev.keyCode))
                 {
-                    if(eventCommands.Contains(ev.keyCode) || HandleMonitorWelcomeKey(ev.keyCode) ||
-                        PreviewKey(ev.keyCode) && RunMonitorKey(ev.keyCode,ev.shiftKey))
+                    if(eventCommands.Contains(ev.keyCode) || RunMonitorKey(ev.keyCode,ev.shiftKey))
                     {
                         eventCommands.Add(ev.keyCode);
 #pragma warning disable CS0618
@@ -149,9 +126,26 @@ namespace Apex.R1
 
         bool RunMonitorKey(KeyCode key,bool shift)
         {
-            if(!monitorFocused || EditingMonitorText || MonitorWelcomeShowing && (!PreviewKey(key) || shift))return false;
+            if(!monitorFocused)return false;
             if(dispatchedKeyFrame.TryGetValue(key,out int frame) && frame==Time.frameCount)return true;
             void Consumed()=>dispatchedKeyFrame[key]=Time.frameCount;
+            if(!shift && PreviewKey(key) && previewLayout!=null)
+            {
+                Consumed();
+                if(key==KeyCode.F11)ToggleMonitorFullscreen();
+                else previewLayout(key switch {
+                    KeyCode.F1=>PreviewMode.Instruments, KeyCode.F2=>PreviewMode.Companion,
+                    KeyCode.F4=>PreviewMode.InCar, KeyCode.F5=>PreviewMode.Stacked, _=>PreviewMode.SideBySide
+                });
+                return true;
+            }
+            if(EditingMonitorText)return false;
+            if(key==KeyCode.Escape && driveDesk?.CloseOptions()==true){Consumed();return true;}
+            if(MonitorWelcomeShowing)
+            {
+                if(shift || !HandleMonitorWelcomeKey(key))return false;
+                Consumed();return true;
+            }
             if(shift)
             {
                 if(MonitorModal)return false;
@@ -164,12 +158,6 @@ namespace Apex.R1
                     default:return false;
                 }
                 Consumed();Presenter(step);return true;
-            }
-            if(PreviewKey(key))
-            {
-                if(MonitorModal || previewLayout==null)return false;
-                var mode=key switch {KeyCode.F1=>PreviewMode.Instruments,KeyCode.F2=>PreviewMode.Companion,KeyCode.F3=>PreviewMode.SideBySide,KeyCode.F4=>PreviewMode.InCar,KeyCode.F5=>PreviewMode.Stacked,_=>PreviewMode.DriveDesk};
-                Consumed();previewLayout(mode);return true;
             }
             DeskControl action;
             switch(key)
@@ -209,17 +197,11 @@ namespace Apex.R1
                 return;
             }
             needsPedalRelease=true;eventPedals.Clear();eventCommands.Clear();dispatchedKeyFrame.Clear();
-            deskThrottle=deskBrake=0;driveDesk?.ReleasePedals();Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);
+            deskThrottle=deskBrake=0;driveDesk?.CloseOptions();driveDesk?.ReleasePedals();Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);
         }
         void UpdateMonitorInput()
         {
             if(!MonitorLiveInput || !monitorFocused)return;
-            if(MonitorWelcomeShowing)
-            {
-                if(!HandleMonitorWelcomeKeyboard())
-                    for(var key=KeyCode.F1;key<=KeyCode.F6;key++)if(Input.GetKeyDown(key))RunMonitorKey(key,false);
-                return;
-            }
             if(Input.GetKeyUp(KeyCode.W))eventPedals.Remove(KeyCode.W);
             if(Input.GetKeyUp(KeyCode.S))eventPedals.Remove(KeyCode.S);
             if(Input.GetKeyUp(KeyCode.UpArrow))eventPedals.Remove(KeyCode.UpArrow);
@@ -232,12 +214,12 @@ namespace Apex.R1
                 eventPedals.Clear();
             }
             if(needsPedalRelease && !gas && !brake)needsPedalRelease=false;
-            if(!typing && !modified)
+            if(!modified)
             {
                 bool shift=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
-                foreach(var key in MonitorKeys)if(Input.GetKeyDown(key))RunMonitorKey(key,shift);
+                foreach(var key in MonitorKeys)if((!typing || PreviewKey(key)) && Input.GetKeyDown(key))RunMonitorKey(key,shift);
             }
-            bool usePedals=!typing && !modified && !MonitorModal && !needsPedalRelease;
+            bool usePedals=!MonitorWelcomeShowing && !typing && !modified && !MonitorModal && !needsPedalRelease;
             ApplyDeskPedals(usePedals && gas,usePedals && brake);
         }
     }

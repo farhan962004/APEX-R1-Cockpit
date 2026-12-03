@@ -82,13 +82,5 @@ namespace Apex.R1
             }
             return true;
         }
-
-        static readonly KeyCode[] WelcomeKeys = { KeyCode.Space, KeyCode.Home, KeyCode.LeftArrow, KeyCode.RightArrow,
-            KeyCode.Return, KeyCode.KeypadEnter, KeyCode.Escape };
-        internal bool HandleMonitorWelcomeKeyboard()
-        {
-            foreach (var key in WelcomeKeys) if (Input.GetKeyDown(key)) return HandleMonitorWelcomeKey(key);
-            return false;
-        }
     }
 }

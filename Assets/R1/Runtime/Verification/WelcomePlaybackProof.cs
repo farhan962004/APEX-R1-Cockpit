@@ -32,22 +32,31 @@ namespace Apex.R1
             yield return new WaitForSecondsRealtime(3.0f);
             yield return new WaitForEndOfFrame();
             Require(model.Scene=="startup" && model.WelcomeState==WelcomeTransport.Ready && model.WelcomePosition==0,"The launch waits for the presenter");
+            if(DefaultPreviewRequested())CheckHorizontalPair("The held opening starts with both displays across the window");
             player.SetMonitorFocus(true);
             Frame("Opening 01 - ready");
-            Require(DeskButton(DeskControl.WelcomePlay).parent.resolvedStyle.display!=DisplayStyle.None && DeskButton(DeskControl.WelcomePlay).enabledInHierarchy &&
-                DeskButton(DeskControl.Ignition).parent.resolvedStyle.display==DisplayStyle.None,"The opening desk offers transport and reserves vehicle controls for the drive");
+            var bar=document.rootVisualElement.Q("Desktop preview controls");
+            foreach(var command in new[]{DeskControl.WelcomePlay,DeskControl.WelcomeEnter})
+            {
+                var button=DeskButton(command);
+                Require(Shown(button) && button.enabledInHierarchy && bar.worldBound.Contains(button.worldBound.center),
+                    "The compact bar offers "+command+" while the opening is held");
+            }
+            var ignition=DeskButton(DeskControl.Ignition);
+            Require(!Shown(ignition) || !ignition.enabledInHierarchy,"The opening cannot operate the starter");
             PressDeskKey(KeyCode.F2);yield return new WaitForEndOfFrame();yield return null;
-            Require(!player.UsesMonitorDesk && player.Instruments.Root.resolvedStyle.display==DisplayStyle.None &&
-                player.Cabin.Root.resolvedStyle.display!=DisplayStyle.None && model.WelcomeState==WelcomeTransport.Ready && model.WelcomePosition==0,
+            Require(!Shown(player.Instruments.Root) && Shown(player.Cabin.Root) && Shown(DeskButton(DeskControl.WelcomeEnter)) &&
+                model.WelcomeState==WelcomeTransport.Ready && model.WelcomePosition==0,
                 "F2 enlarges the opening on the companion without advancing");
             Frame("Opening 01b - projected companion");
             PressDeskKey(KeyCode.I);PressDeskKey(KeyCode.D);PressDeskKey(KeyCode.H);
             Require(!model.Flag("engine") && !model.Starting && !model.LiveDrive && model.Scene=="startup",
                 "Driving and navigation keys stay inactive across opening views");
             PressDeskKey(KeyCode.F6);yield return new WaitForEndOfFrame();yield return null;
-            Require(player.UsesMonitorDesk && model.WelcomeState==WelcomeTransport.Ready && model.WelcomePosition==0,
+            CheckHorizontalPair("F6 restores the original horizontal opening");
+            Require(model.WelcomeState==WelcomeTransport.Ready && model.WelcomePosition==0,
                 "F6 returns to both displays with the same held opening");
-            PressDeskKey(KeyCode.Space);
+            ClickMonitor(DeskButton(DeskControl.WelcomePlay),"play the opening from the compact bar");
             yield return new WaitForSecondsRealtime(.45f);
             PressDeskKey(KeyCode.Space);
             float held=model.WelcomePosition;
@@ -75,8 +84,10 @@ namespace Apex.R1
             Require(model.Scene=="home" && model.VerifiedPark && !model.Flag("engine"),"Entering the HMI preserves parked ignition");
             player.Dispatch("Dock · Open climate");yield return null;
             string before=model.Get("cabin");
-            player.ReplayMonitorWelcome();yield return null;
-            Submit(Find("Skip"));yield return null;
+            foreach(var frame in SetMonitorOptions(true))yield return frame;
+            ClickMonitor(DeskButton(DeskControl.Replay),"replay the opening from More");yield return new WaitForEndOfFrame();yield return null;
+            Require(!Shown(document.rootVisualElement.Q("Monitor options")) && model.Scene=="startup","Replay dismisses More and opens the retained intro");
+            ClickMonitor(DeskButton(DeskControl.WelcomeEnter),"enter the HMI from the compact bar");yield return null;
             Require(model.Scene=="climate" && model.Get("cabin")==before,"Replaying in Park returns to the same active app");
             player.Dispatch("Home");
             settings.targetTexture=previous;film.Release();Destroy(film);

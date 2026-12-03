@@ -61,8 +61,10 @@ namespace Apex.R1
                 if(reversing)b.tooltip="Select Park to open " + title;
                 if(selected){var mark=Panel(b,0,26,3,46,Accent);animation.Add(_=>{g.tintColor=Accent;mark.style.backgroundColor=Accent;});}
             }
-            Rail(100,"Home","Home","house",In(id,"home","stop"));Rail(212,"Navigation","Map","map",map);
-            Rail(324,"Dock · Open media","Audio","audio",audio);Rail(436,"Open apps","Apps","apps",!In(id,"home","stop")&&!map&&!audio&&!settings);
+            Rail(100,"Home","Home","house",In(id,"home","stop"));
+            Rail(212,"Open apps","Apps","apps",id=="apps");
+            Rail(324,"Navigation","Map","map",map);
+            Rail(436,"Dock · Open media","Audio","audio",audio);
             var sim=Touch(p,12,545,122,56,"Simulation strip",()=>SetSimOpen(!simOpen),Control.Soft);
             Glyph(sim,10,14,28,"demo",Aqua);Text(sim,45,0,72,54,"Sim",23,Ink,true);
             var gear=Touch(p,13,612,119,94,"Settings",()=>dispatch("Settings"),settings?Control.Selected:Control.Rail,!reversing);
@@ -95,70 +97,101 @@ namespace Apex.R1
                 var sym=F("redFault")?"a024":"a029";Original(warn,50,8,40,37,sym);
                 Text(warn,111,0,1270,55,V("banner"),25,Ink,true);Text(warn,1340,0,365,55,reversing ? "Park for warning details" : "Warning details   ›",23,Ink,true,TextAnchor.MiddleRight);
             }
-            Panel(p,146,CompanionDockTop,1774,112,C("#121a1c"));Panel(p,146,CompanionDockTop,1774,1,Line);
-            if (F("callActive"))
+            QuickControls(p,id,reversing);
+        }
+
+        void QuickControls(VisualElement parent,string id,bool reversing)
+        {
+            var dock=Panel(parent,146,CompanionDockTop,1774,112,C("#11191b"));
+            dock.name="Companion quick controls";
+            Panel(dock,0,0,1774,1,C("#45504e"));
+            Panel(dock,801,26,1,60,Line);
+            Panel(dock,1226,26,1,60,Line);
+
+            if(F("callActive"))
             {
-                var current=Touch(p,160,620,394,88,"Dock · Play or pause",()=>dispatch("Dock · Open media"),Control.Ghost,!reversing);
-                Glyph(current,16,26,32,"phone",Aqua);
-                Live(current,70,6,278,41,()=>V("call"),27,Ink,true);
-                Live(current,70,48,282,29,()=>"In call  ·  "+state.CallDuration.ToString(@"mm\:ss"),21,Muted);
-                if (!reversing) Glyph(current,347,33,18,"chevron",Muted);
-                current.tooltip="Open current call";
-                var end=Touch(p,566,623,266,82,"Dock · End call",()=>dispatch("Dock · End call"),Control.Soft);
-                Glyph(end,34,24,33,"phoneOff",Ink);
-                Text(end,81,0,167,80,"End call",26,Ink,true);
+                var caller=Touch(dock,21,12,443,86,"Dock · Play or pause",()=>dispatch("Dock · Open media"),Control.Overlay,!reversing);
+                Glyph(caller,10,25,33,"phone",Aqua);
+                Live(caller,62,7,365,42,()=>V("call"),27,Ink,true);
+                Live(caller,63,52,368,28,()=>"In call  ·  "+state.CallDuration.ToString(@"mm\:ss"),20,Muted);
+                caller.tooltip="Open current call";
+                var end=Touch(dock,485,20,253,72,"Dock · End call",()=>dispatch("Dock · End call"),Control.Soft);
+                Glyph(end,24,20,32,"phoneOff",Ink);
+                Text(end,75,0,159,70,"End call",25,Ink,true);
             }
             else
             {
                 if(id=="media")
                 {
-                    var sound=Touch(p,159,621,224,84,"Audio sound settings",()=>dispatch("Audio sound settings"),Control.Ghost,state.VerifiedPark);
-                    Glyph(sound,13,24,31,"audio",Aqua);
-                    Text(sound,59,4,160,36,"Cabin sound",23,Ink,true);
-                    Live(sound,59,42,154,31,()=>state.SoundPreset,18,Muted);
+                    var sound=Touch(dock,21,12,408,86,"Audio sound settings",()=>dispatch("Audio sound settings"),Control.Overlay,state.VerifiedPark);
+                    Glyph(sound,10,27,31,"audio",Aqua);
+                    Text(sound,61,6,308,41,"Cabin sound",26,Ink,true);
+                    Live(sound,62,48,307,31,()=>state.VerifiedPark?state.SoundPreset:"Park to adjust",20,Muted);
                     sound.tooltip=state.VerifiedPark?"Open equalizer and stereo focus":"Park to adjust sound";
                 }
                 else
                 {
-                    var now=Touch(p,159,621,216,87,"Audio source",()=>dispatch("Dock · Open media"),Control.Ghost,!reversing);
-                    Live(now,10,2,198,32,AudioSummary,18,Muted);
-                    Live(now,9,32,200,43,()=>V("song"),25,Ink,true);
-                    AudioPlaybackProgress(now,11,78,189);
-                    Round(p,389,631,64,"Dock · Play or pause",V("source")=="FM radio" ? "power" : F("playing") ? "pause" : "play")
-                        .tooltip = V("source")=="FM radio" ? (F("playing") ? "Radio off" : "Radio on") : V("playText");
-                    bool dockCanSkip = state.CanSkipRecording, dockPlaying = F("playing");
-                    Round(p,475,631,64,"Dock · ›","next",null,dockCanSkip)
-                        .tooltip = V("source")=="FM radio" ? "Next preset" : dockCanSkip ? "Next track" : "End of queue";
-                    readings.Add(() => { if (dockCanSkip != state.CanSkipRecording || dockPlaying != F("playing")) RequestLayout(); });
+                    var now=Touch(dock,18,12,250,86,"Audio source",()=>dispatch("Dock · Open media"),Control.Overlay,!reversing);
+                    Live(now,9,6,233,40,()=>V("song"),26,Ink,true);
+                    Live(now,10,49,230,31,AudioSummary,19,Muted);
+                    now.tooltip="Open audio player";
+                    var transport=Panel(dock,279,20,168,72,C("#1e292b"),18);
+                    Panel(transport,84,19,1,34,C("#394443"));
+                    bool playing=F("playing"), canSkip=state.CanSkipRecording, fm=V("source")=="FM radio";
+                    var play=Touch(transport,0,0,82,72,"Dock · Play or pause",()=>dispatch("Dock · Play or pause"),Control.Overlay,true,18);
+                    Glyph(play,25,19,33,fm?"power":playing?"pause":"play",Ink);
+                    play.tooltip=fm?(playing?"Radio off":"Radio on"):V("playText");
+                    var next=Touch(transport,86,0,82,72,"Dock · ›",()=>dispatch("Dock · ›"),Control.Overlay,canSkip,18);
+                    Glyph(next,25,19,32,"next",Ink);
+                    next.tooltip=fm?"Next preset":canSkip?"Next track":"End of queue";
+                    readings.Add(()=>{if(playing!=F("playing")||canSkip!=state.CanSkipRecording)RequestLayout();});
                 }
-                var mute=Touch(p,id=="media"?395:555,623,80,82,"Dock · Mute media",ToggleMediaMute,Control.Ghost);
-                Glyph(mute,22,12,32,"volume",Ink);
-                Live(mute,0,47,78,29,()=>Reading(V("volume"))>0?"Mute":"Unmute",18,Aqua,true,TextAnchor.MiddleCenter);
-                mute.tooltip="Mute or restore media volume";
-                float volumeX=id=="media"?489:644;
-                MusicVolume(p,volumeX,627,853-volumeX,true);
+                var mute=Touch(dock,469,17,78,78,"Dock · Mute media",ToggleMediaMute,Control.Overlay,true,12);
+                Glyph(mute,22,22,33,"volume",Ink);
+                var slash=Drawing(mute,19,19,40,40,pen=>{
+                    Stroke(pen,C("#11191b"),6,P(4,35),P(35,4));
+                    Stroke(pen,Amber,3,P(4,35),P(35,4));
+                });
+                Show(slash,()=>Reading(V("volume"),0)==0);
+                readings.Add(()=>mute.tooltip=Reading(V("volume"),0)>0?"Mute media":"Restore media volume");
+                MusicVolume(dock,547,19,228,true);
             }
-            Panel(p,871,631,1,66,Line);
-            {
-                var cc=Touch(p,881,620,120,87,"Dock · Open climate",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);
-                Glyph(cc,44,9,31,"fan",F("defrost") ? Aqua : Muted);
-                Text(cc,0,46,118,33,"Climate",21,Ink,true,TextAnchor.MiddleCenter);
-                Round(p,1017,631,64,"Dock · −","minus",null,Reading(V("cabin"))>16);
-                var temp=Touch(p,1090,622,106,80,"Cabin temperature",()=>dispatch("Dock · Open climate"),Control.Ghost,!reversing);
-                ClimateTemperatureFeedback(Text(temp,0,4,104,72,V("tempDisplay"),37,Ink,true,TextAnchor.MiddleCenter,true));
-                Round(p,1203,631,64,"Dock · +","plus",null,Reading(V("cabin"))<28);
-            }
-            Panel(p,1298,631,1,66,Line);
-            FooterSwitch(p,1310,310,"Dock · Toggle front max defrost","Front defrost","a034",F("defrost"),F("defrost")?"MAX":"Off");
 
-            FooterSwitch(p,1657,235,"Dock · Hazard flashers","Hazards","a035",F("hazard"),F("hazard")?"On":"Off");
+            var climate=Panel(dock,837,18,355,76,C("#202c2d"),18);
+            Border(climate,C("#3d4b49"));
+            Panel(climate,77,18,1,40,C("#45524e"));
+            Panel(climate,277,18,1,40,C("#45524e"));
+            void TemperatureStep(float x,string id,string symbol,bool allowed,string tip)
+            {
+                var step=Touch(climate,x,0,76,74,id,()=>dispatch(id),Control.Overlay,allowed,16);
+                Glyph(step,24,23,28,symbol,Ink);
+                step.tooltip=tip;
+            }
+            TemperatureStep(0,"Dock · −","minus",Reading(V("cabin"))>16,"Cooler");
+            var open=Touch(climate,79,0,196,74,"Dock · Open climate",()=>dispatch("Dock · Open climate"),Control.Overlay,!reversing);
+            Glyph(open,13,22,30,"fan",F("defrost")?Aqua:Muted);
+            Text(open,58,4,126,24,"Climate",17,Muted);
+            var temperature=Live(open,56,26,132,43,()=>V("tempDisplay"),36,Ink,true,TextAnchor.MiddleLeft,true);
+            temperature.name="Cabin temperature";
+            ClimateTemperatureFeedback(temperature);
+            open.tooltip=reversing?"Select Park to open Climate":"Open climate controls";
+            TemperatureStep(279,"Dock · +","plus",Reading(V("cabin"))<28,"Warmer");
+            FooterSwitch(dock,1247,258,"Dock · Toggle front max defrost","Front defrost","a034",F("defrost"),"MAX",Aqua);
+            FooterSwitch(dock,1519,225,"Dock · Hazard flashers","Hazards","a035",F("hazard"),"On",Danger);
         }
-        void FooterSwitch(VisualElement p,float x,float w,string id,string title,string art,bool on,string value)
+
+        void FooterSwitch(VisualElement dock,float x,float width,string id,string title,string art,bool on,string active,Color tone)
         {
-            var b=Touch(p,x,622,w,85,id,()=>dispatch(id),on?Control.Selected:Control.Ghost);
-            Original(b,13,23,37,37,art);
-            Text(b,64,on?6:0,w-68,on?38:83,title,25,on?Ink:Muted,on);
-            if(on)Text(b,65,47,w-70,28,value,21,Ink,true);
+            var hit=Touch(dock,x,17,width,78,id,()=>dispatch(id),Control.Overlay,true,13);
+            if(on)
+            {
+                var face=Panel(hit,1,1,width-2,76,Color.Lerp(C("#192023"),tone,.11f),12);
+                Border(face,A(tone,.58f));
+            }
+            Original(hit,17,20,39,38,art);
+            Text(hit,70,on?7:0,width-78,on?35:77,title,24,on?Ink:Muted,true);
+            if(on)Text(hit,71,44,width-82,27,active,18,tone,true);
+            hit.tooltip=on?"Turn "+title.ToLowerInvariant()+" off":"Turn "+title.ToLowerInvariant()+" on";
         }
     }
 }

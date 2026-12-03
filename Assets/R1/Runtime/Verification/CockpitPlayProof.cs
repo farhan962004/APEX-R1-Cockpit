@@ -51,25 +51,68 @@ namespace Apex.R1
             if (!pass) throw new InvalidOperationException(reason);
         }
 
+        static bool DefaultPreviewRequested() => !Array.Exists(Environment.GetCommandLineArgs(),
+            arg => arg is "-r1-interior" or "-r1-stacked" or "-r1-instruments" or "-r1-companion");
+
+        static bool Shown(VisualElement control)
+        {
+            if (control?.panel == null || control.worldBound.width <= 0 || control.worldBound.height <= 0) return false;
+            for (var item = control; item != null; item = item.parent)
+                if (item.resolvedStyle.display == DisplayStyle.None || item.resolvedStyle.visibility == Visibility.Hidden) return false;
+            return true;
+        }
+
+        static void ClickMonitor(Button button, string action)
+        {
+            Require(Shown(button) && button.enabledInHierarchy, "A visible, enabled button is available for " + action);
+            var point = button.worldBound.center;
+            var hit = button.panel.Pick(point);
+            Require(hit == button || (hit != null && button.Contains(hit)), "The mouse reaches " + action + " at " + point);
+            Pointer(hit, point, true);
+            Pointer(hit, point, false);
+        }
+
+        IEnumerable SetMonitorOptions(bool open)
+        {
+            var root = document.rootVisualElement;
+            if (Shown(root.Q("Monitor options")) != open)
+            {
+                ClickMonitor(root.Q<Button>("Monitor more"), open ? "open More" : "close More");
+                yield return new WaitForEndOfFrame();
+                yield return null;
+            }
+            Require(Shown(root.Q("Monitor options")) == open, "The monitor options are " + (open ? "visible" : "closed"));
+        }
+
+        void CheckHorizontalPair(string reason)
+        {
+            var root = document.rootVisualElement;
+            var left = player.Instruments.Root;
+            var right = player.Cabin.Root;
+            Rect a = left.worldBound, b = right.worldBound, viewport = root.worldBound;
+            Rect bar = root.Q("Desktop preview controls").worldBound;
+            Require(Shown(left) && Shown(right) && a.xMax <= b.xMin + .5f &&
+                Mathf.Abs(a.yMin - b.yMin) <= 1.5f && Mathf.Abs(a.height - b.height) <= 1.5f &&
+                Mathf.Abs(a.width / a.height - 8f / 3) < .01f && Mathf.Abs(b.width / b.height - 8f / 3) < .01f &&
+                b.xMax - a.xMin >= viewport.width * .965f && a.xMin >= viewport.xMin - 1 && b.xMax <= viewport.xMax + 1 &&
+                a.yMin >= viewport.yMin - 1 && b.yMax <= bar.yMin + 1,
+                reason + ": " + a + ", " + b + " in " + viewport);
+        }
+
         IEnumerable SelectPreview(int mode)
         {
-            var control = document.rootVisualElement.Q<Button>("Preview " + mode);
-            Require(control != null, "Desktop mode " + mode + " is available");
-            Submit(control);
+            var root = document.rootVisualElement;
+            foreach (var frame in SetMonitorOptions(mode == 3 || mode == 4)) yield return frame;
+            var control = root.Q<Button>("Preview " + mode);
+            ClickMonitor(control, "select monitor view " + mode);
             yield return new WaitForEndOfFrame();
             yield return null;
+            Require(!Shown(root.Q("Monitor options")), "Selecting a view closes More");
             Require((player.Instruments.Root.resolvedStyle.display != DisplayStyle.None) == (mode != 2) &&
                 (player.Cabin.Root.resolvedStyle.display != DisplayStyle.None) == (mode != 1), "Visible native surfaces match mode " + mode);
             var backdrop = document.rootVisualElement.Q("R1 photographed cockpit");
             Require((backdrop.resolvedStyle.display != DisplayStyle.None) == (mode == 3), "Cockpit photograph belongs to the In car view");
-            if (mode == 0)
-            {
-                var left=player.Instruments.Root.worldBound;
-                var right=player.Cabin.Root.worldBound;
-                Require(left.xMax < right.xMin && Mathf.Abs(left.yMin-right.yMin)<1 &&
-                    Mathf.Abs(left.height-right.height)<1 && Mathf.Abs(left.width/left.height-8f/3)<.01f,
-                    "Both displays keep their native proportions in one horizontal OI housing");
-            }
+            if (mode == 0) CheckHorizontalPair("Both displays fill the monitor width at the native OI proportions");
             if (mode == 4)
             {
                 Rect driver = player.Instruments.Root.worldBound;

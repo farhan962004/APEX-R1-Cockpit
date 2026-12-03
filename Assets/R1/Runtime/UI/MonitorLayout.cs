@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -6,111 +5,177 @@ namespace Apex.R1
 {
     public sealed partial class CockpitPlayer
     {
+        Vector2Int windowedSize;
+        Vector2Int fittedSize;
+        bool resumeWindowFit;
+
+        bool HasFittedSize => fittedSize.x > 0 && Mathf.Abs(Screen.width - fittedSize.x) <= 3 &&
+            Mathf.Abs(Screen.height - fittedSize.y) <= 3;
+
         static PreviewMode InitialPreview()
         {
-            if(Argument("-r1-interior"))return PreviewMode.InCar;
-            if(Argument("-r1-stacked"))return PreviewMode.Stacked;
-            if(Argument("-r1-side-by-side"))return PreviewMode.SideBySide;
-            if(Argument("-r1-instruments"))return PreviewMode.Instruments;
-            if(Argument("-r1-companion"))return PreviewMode.Companion;
-            return PreviewMode.DriveDesk;
+            if (Argument("-r1-interior")) return PreviewMode.InCar;
+            if (Argument("-r1-stacked")) return PreviewMode.Stacked;
+            if (Argument("-r1-instruments")) return PreviewMode.Instruments;
+            if (Argument("-r1-companion")) return PreviewMode.Companion;
+            return PreviewMode.SideBySide;
         }
 
-        void ConfigureDesktopPreview(VisualElement root,VisualElement wall,VisualElement instruments,VisualElement companion)
+        void ConfigureDesktopPreview(VisualElement root, VisualElement wall, VisualElement instruments, VisualElement companion)
         {
-            currentPreview=InitialPreview();
-            driveDesk=new DesktopDriveDesk(this,root);
-            var bar=new VisualElement{name="Desktop preview controls"};
-            bar.style.position=Position.Absolute;bar.style.bottom=bar.style.left=bar.style.right=0;
-            bar.style.height=PreviewBarHeight;bar.style.flexDirection=FlexDirection.Row;bar.style.justifyContent=Justify.Center;
-            bar.style.alignItems=Align.Center;bar.style.backgroundColor=new Color(.055f,.074f,.078f);
-            root.Add(bar);
-            var buttons=new Dictionary<PreviewMode,Button>();
-            bool inspectDash=false;
-            foreach(var mode in new[]{PreviewMode.DriveDesk,PreviewMode.Instruments,PreviewMode.Companion,PreviewMode.SideBySide,PreviewMode.InCar,PreviewMode.Stacked})
+            currentPreview = InitialPreview();
+            bool inspectDash = false;
+            root.style.backgroundColor = (Color)new Color32(8, 11, 12, 255);
+
+            void Arrange(float width, float height)
             {
-                var pick=mode;
-                var button=new Button(()=>previewLayout(pick)){name="Preview "+(int)pick,tooltip=PreviewLabels[(int)pick]};
-                button.style.height=36;
-                button.style.fontSize=15;
-                button.style.backgroundImage=new StyleBackground(StyleKeyword.None);
-                button.style.borderBottomWidth=button.style.borderTopWidth=button.style.borderLeftWidth=button.style.borderRightWidth=0;
-                button.style.borderBottomLeftRadius=button.style.borderBottomRightRadius=button.style.borderTopLeftRadius=button.style.borderTopRightRadius=6;
-                buttons.Add(pick,button);bar.Add(button);
-            }
-            var zoom=new Button{name="In car framing"};
-            zoom.clicked+=()=>{inspectDash=!inspectDash;Arrange(root.contentRect.width,root.contentRect.height);};
-            zoom.style.height=36;zoom.style.fontSize=15;zoom.style.marginLeft=8;
-            zoom.style.backgroundImage=new StyleBackground(StyleKeyword.None);
-            zoom.style.backgroundColor=new Color(.15f,.21f,.22f);zoom.style.color=Color.white;
-            bar.Add(zoom);
-            void Arrange(float w,float h)
-            {
-                if(w<=1 || h<=1 || float.IsNaN(w) || float.IsNaN(h))return;
-                float chromeScale=Mathf.Clamp(Mathf.Min(w/1920f,h/1080f),1,2.5f);
-                bar.style.height=PreviewBarHeight*chromeScale;
-                float usable=Mathf.Max(1,h-PreviewBarHeight*chromeScale);
-                bool desk=currentPreview==PreviewMode.DriveDesk, inCar=currentPreview==PreviewMode.InCar;
-                bool side=currentPreview==PreviewMode.SideBySide, stacked=currentPreview==PreviewMode.Stacked;
+                if (!(width > 1 && height > 1)) return;
+                float usable = Mathf.Max(1, height - driveDesk.Arrange(width, height));
+                bool inCar = currentPreview == PreviewMode.InCar;
+                bool side = currentPreview == PreviewMode.SideBySide;
+                bool stacked = currentPreview == PreviewMode.Stacked;
                 desktopInterior.Show(inCar);
-                zoom.style.display=inCar?DisplayStyle.Flex:DisplayStyle.None;
-                zoom.text=inspectDash?"Full cabin":"Inspect dash";
-                zoom.tooltip=inspectDash?"Return to the full cabin":"Enlarge the installed instrument cluster and companion";
-                zoom.style.height=36*chromeScale;zoom.style.fontSize=15*chromeScale;zoom.style.marginLeft=8*chromeScale;
-                Rect screens=new(0,0,w,usable);
-                root.style.backgroundColor=desk?new Color(.045f,.062f,.068f):Color.black;
-                if(desk)
+                instruments.style.display = currentPreview == PreviewMode.Companion ? DisplayStyle.None : DisplayStyle.Flex;
+                companion.style.display = currentPreview == PreviewMode.Instruments ? DisplayStyle.None : DisplayStyle.Flex;
+
+                float designWidth = inCar ? InteriorPreview.Width : side ? 2 * ScreenWidth + PreviewGap : ScreenWidth;
+                float designHeight = inCar ? InteriorPreview.Height : stacked ? 2 * ScreenHeight + PreviewGap : ScreenHeight;
+                if (inCar)
                 {
-                    const float gutter=12;
-                    bool wide=w/usable>=2.25f && w>=1040;
-                    side=wide;stacked=!wide;
-                    if(wide)
-                    {
-                        float controlsHeight=Mathf.Clamp(usable*.34f,200,450);
-                        float screenHeight=Mathf.Min((w-2*gutter)*ScreenHeight/(2*ScreenWidth+PreviewGap),Mathf.Max(1,usable-controlsHeight-3*gutter));
-                        screens=new Rect(gutter,gutter,w-2*gutter,screenHeight);
-                        driveDesk.Arrange(new Rect(gutter,screens.yMax+gutter,w-2*gutter,Mathf.Max(1,usable-screens.yMax-2*gutter)),true);
-                    }
-                    else
-                    {
-                        // Two equal 8:3 displays use the monitor height. Give the remaining width to the operator.
-                        float minControls=Mathf.Min(w*.42f,Mathf.Clamp(w*.26f,260,490));
-                        float screenWidth=Mathf.Min((usable-2*gutter)*ScreenWidth/(2*ScreenHeight+PreviewGap),Mathf.Max(1,w-minControls-3*gutter));
-                        screens=new Rect(gutter,gutter,screenWidth,Mathf.Max(1,usable-2*gutter));
-                        driveDesk.Arrange(new Rect(screens.xMax+gutter,gutter,Mathf.Max(1,w-screens.xMax-2*gutter),screens.height),false);
-                    }
+                    InteriorPreview.FitGlass(instruments, true);
+                    InteriorPreview.FitGlass(companion, false);
                 }
-                driveDesk.SetVisible(desk);
-                instruments.style.display=currentPreview==PreviewMode.Companion?DisplayStyle.None:DisplayStyle.Flex;
-                companion.style.display=currentPreview==PreviewMode.Instruments?DisplayStyle.None:DisplayStyle.Flex;
-                float designWidth=inCar?InteriorPreview.Width:side?2*ScreenWidth+PreviewGap:ScreenWidth;
-                float designHeight=inCar?InteriorPreview.Height:stacked?2*ScreenHeight+PreviewGap:ScreenHeight;
-                if(inCar) {InteriorPreview.FitGlass(instruments,true);InteriorPreview.FitGlass(companion,false);}
-                else {InteriorPreview.PlaceSurface(instruments,0,0);InteriorPreview.PlaceSurface(companion,side?ScreenWidth+PreviewGap:0,stacked?ScreenHeight+PreviewGap:0);}
-                var framing=inCar && inspectDash?InteriorPreview.DashInspection:new Rect(0,0,designWidth,designHeight);
-                float scale=Mathf.Min(screens.width/framing.width,screens.height/framing.height);
-                wall.style.width=designWidth;wall.style.height=designHeight;wall.style.scale=new Scale(new Vector3(scale,scale,1));
-                wall.style.left=screens.x+(screens.width-framing.width*scale)/2-framing.x*scale;
-                wall.style.top=screens.y+(screens.height-framing.height*scale)/2-framing.y*scale;
-                foreach(var entry in buttons)
+                else
                 {
-                    bool active=entry.Key==currentPreview, compact=w<1000;
-                    var button=entry.Value;
-                    button.text=compact?CompactPreviewLabels[(int)entry.Key]:PreviewLabels[(int)entry.Key];
-                    button.style.paddingLeft=button.style.paddingRight=(compact?6:12)*chromeScale;
-                    button.style.height=36*chromeScale;button.style.fontSize=(w/chromeScale<630?11:15)*chromeScale;
-                    button.style.backgroundColor=active?new Color(.21f,.27f,.21f):Color.clear;
-                    button.style.color=active?new Color(.84f,.95f,.47f):Color.white;
+                    InteriorPreview.PlaceSurface(instruments, 0, 0);
+                    InteriorPreview.PlaceSurface(companion, side ? ScreenWidth + PreviewGap : 0, stacked ? ScreenHeight + PreviewGap : 0);
                 }
+
+                // Each physical glass is 8:3. Use the entire available width and never stretch the dials or trim a control.
+                Rect frame = inCar && inspectDash ? InteriorPreview.DashInspection : new Rect(0, 0, designWidth, designHeight);
+                float scale = Mathf.Min(width / frame.width, usable / frame.height);
+                wall.style.width = designWidth;
+                wall.style.height = designHeight;
+                wall.style.scale = new Scale(new Vector3(scale, scale, 1));
+                wall.style.left = (width - frame.width * scale) / 2 - frame.x * scale;
+                wall.style.top = (usable - frame.height * scale) / 2 - frame.y * scale;
+                driveDesk.SetView(currentPreview, inspectDash);
             }
-            previewLayout=pick=>{
-                if(currentPreview!=pick)driveDesk.ReleasePedals();
-                if(pick!=PreviewMode.InCar)inspectDash=false;
-                currentPreview=pick;
-                Arrange(root.contentRect.width,root.contentRect.height);
+
+            previewLayout = mode =>
+            {
+                bool refit = mode != currentPreview && HasFittedSize && !Screen.fullScreen;
+                if (mode != currentPreview)
+                {
+                    driveDesk.ReleasePedals();
+                    if (mode == PreviewMode.Instruments && EditingMonitorText)
+                        (root.panel?.focusController?.focusedElement as VisualElement)?.Blur();
+                }
+                currentPreview = mode;
+                if (mode != PreviewMode.InCar) inspectDash = false;
+                driveDesk.CloseOptions();
+                Arrange(root.contentRect.width, root.contentRect.height);
+                if (refit) FitMonitorWindow();
             };
-            root.RegisterCallback<GeometryChangedEvent>(e=>Arrange(e.newRect.width,e.newRect.height));
-            Arrange(root.contentRect.width,root.contentRect.height);
+
+            driveDesk = new DesktopDriveDesk(this, root, previewLayout, () =>
+            {
+                inspectDash = !inspectDash;
+                driveDesk.CloseOptions();
+                Arrange(root.contentRect.width, root.contentRect.height);
+            }, ToggleMonitorFullscreen, FitMonitorWindow);
+            root.RegisterCallback<GeometryChangedEvent>(e => Arrange(e.newRect.width, e.newRect.height));
+            Arrange(root.contentRect.width, root.contentRect.height);
+        }
+
+        // Use the work area of the monitor hosting this window, including space for the OS title bar.
+        // A manual resize or maximize naturally breaks the fitted-size match until Fit window is chosen again.
+        internal static Vector2Int FittedMonitorSize(PreviewMode view, int availableWidth, int availableHeight)
+        {
+            float aspect = view switch {
+                PreviewMode.SideBySide => (2f * ScreenWidth + PreviewGap) / ScreenHeight,
+                PreviewMode.Stacked => ScreenWidth / (2f * ScreenHeight + PreviewGap),
+                PreviewMode.InCar => (float)InteriorPreview.Width / InteriorPreview.Height,
+                _ => (float)ScreenWidth / ScreenHeight
+            };
+            int width = Mathf.Max(1, availableWidth);
+            float HeightAt(int pixels) => pixels / aspect + DesktopDriveDesk.HeightForWidth(pixels);
+            // Run both candidates around the one-row/two-row breakpoint when height constrains the fit.
+            if (HeightAt(width) > availableHeight)
+            {
+                int low = 1, high = Mathf.Min(969, width);
+                int FitRange(int first, int last)
+                {
+                    int fit = 0;
+                    while (first <= last)
+                    {
+                        int middle = first + (last - first) / 2;
+                        if (Mathf.CeilToInt(HeightAt(middle)) <= availableHeight) { fit = middle; first = middle + 1; }
+                        else last = middle - 1;
+                    }
+                    return fit;
+                }
+                int wide = FitRange(970, width);
+                width = Mathf.Max(1, wide > 0 ? wide : FitRange(low, high));
+            }
+            return new Vector2Int(width, Mathf.CeilToInt(HeightAt(width)));
+        }
+
+        void FitMonitorWindow()
+        {
+            if (Application.platform != RuntimePlatform.WindowsPlayer) return;
+            driveDesk?.CloseOptions();
+            var display = Screen.mainWindowDisplayInfo;
+            int w = display.workArea.width > 0 ? display.workArea.width : Display.main.systemWidth;
+            int h = display.workArea.height > 0 ? display.workArea.height : Display.main.systemHeight;
+            int margin = Mathf.Clamp(Mathf.RoundToInt(w * .025f), 24, 90);
+            fittedSize = FittedMonitorSize(currentPreview, w - margin, h - margin - 42);
+            Screen.SetResolution(fittedSize.x, fittedSize.y, FullScreenMode.Windowed);
+        }
+
+        internal bool MonitorFullscreen
+        {
+            get
+            {
+#if UNITY_EDITOR
+                var game = GameViewWindow();
+                return game != null && game.maximized;
+#else
+                return Screen.fullScreen;
+#endif
+            }
+        }
+
+#if UNITY_EDITOR
+        static UnityEditor.EditorWindow GameViewWindow()
+        {
+            var type = typeof(UnityEditor.EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            if (type == null) return null;
+            var windows = Resources.FindObjectsOfTypeAll(type);
+            return windows.Length > 0 ? windows[0] as UnityEditor.EditorWindow : null;
+        }
+#endif
+
+        void ToggleMonitorFullscreen()
+        {
+#if UNITY_EDITOR
+            if (GameViewWindow() is { } game) game.maximized = !game.maximized;
+#else
+            if (!Screen.fullScreen)
+            {
+                resumeWindowFit = HasFittedSize;
+                fittedSize = default;
+                windowedSize = new Vector2Int(Screen.width, Screen.height);
+                var monitor = Screen.mainWindowDisplayInfo;
+                Screen.SetResolution(monitor.width, monitor.height, FullScreenMode.FullScreenWindow);
+            }
+            else if (resumeWindowFit) FitMonitorWindow();
+            else
+            {
+                if (windowedSize.x == 0) windowedSize = new Vector2Int(1280, 720);
+                Screen.SetResolution(windowedSize.x, windowedSize.y, FullScreenMode.Windowed);
+            }
+#endif
         }
     }
 }

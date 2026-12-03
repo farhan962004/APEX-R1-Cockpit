@@ -6,27 +6,27 @@ An editable Unity project for the Ottawa Infotainment challenge. One vehicle sta
 
 1. Clone the team repository or extract the project archive. In Unity Hub choose **Projects → Add → Add project from disk**. Select the folder that directly contains **Assets**, **Packages** and **ProjectSettings**.
 2. Use **Unity 6000.6.9f1**. Hub can install that Editor if needed. Let Unity finish its first import and package restore.
-3. Select **APEX R1 → Open cockpit scene**, press **Play ▶** and click the **Game** tab to give it keyboard focus. The scene is `Assets/R1/Scenes/Cockpit.unity`. It opens the same Drive desk as the Windows player. Stop Play before editing.
+3. Select **APEX R1 → Open cockpit scene**, press **Play ▶** and click the **Game** tab to give it keyboard focus. The scene is `Assets/R1/Scenes/Cockpit.unity`. The driver display opens on the left and infotainment on the right, just as in the Windows player. Stop Play before editing.
 
 Unity Hub may show a deprecation notice for the built-in render pipeline used by this UI Toolkit project. The pinned Editor version is in `ProjectSettings/ProjectVersion.txt`.
 
-For the Windows demonstration, extract the whole ZIP, keep the player files together, and double-click **APEX R1.exe** or **Open drive desk.cmd**. A resizable window opens even when several monitors are connected. Drag an edge to resize it or double-click the title bar to maximize. For separate full-screen instrument and companion outputs, set Windows to **Extend** and run **Open dual displays.cmd**.
+For the Windows demonstration, extract the entire ZIP and double-click **APEX R1.exe**. The window opens fitted around the wide pair and its bottom strip. In a fitted window, **F1 / F2 / F3** resize the window for the selected glass. Drag an edge or maximize to keep a size of your choosing across view changes. **More → Fit window** restores automatic sizing. **F11** enters or leaves full screen. For two separate outputs, set Windows to **Extend** and run **Open dual displays.cmd**.
 
 ## A first drive
 
 [Monitor review and checked rehearsal plan](Docs/Monitor%20presentation%20review.md) · [Driver and passenger journey map](Docs/Driver%20journeys.md) · [The mounted cockpit in Unity](Docs/Installed%20cockpit.jpg) · [One drive in six frames](Docs/Drive%20in%20six%20frames.jpg)
 
-The opening waits for the presenter. Press **Space** to play or pause, **← / →** to move a second, **Home** to restart, or **Enter** to enter the cockpit. **F2** enlarges the opening on the companion for a projector. **F6** returns to the desk at the same moment. The desk offers mouse controls for playback and seeking. Use **Replay intro** while safely parked to show it again.
+The opening waits for the presenter. Press **Space** to play or pause, **← / →** to move a second, **Home** to restart, or **Enter** to enter the cockpit. With a mouse, choose **Play opening** or **Enter cockpit** on the bottom strip. **More → Opening timeline** has single-second steps and restart. Choose **More → Replay opening** in Park to show it again.
 
-**F6 · Drive desk** stacks the two native screens beside mouse controls on a regular monitor. On an ultrawide, it puts the driver on the left and companion on the right above those controls. **F1** enlarges the instruments, **F2** enlarges the companion, **F3** pairs them in the Ottawa arrangement, **F4** places both live outputs in the photographed cabin, and **F5** stacks them without the presenter controls. In F4 choose **Inspect dash** for a closer view of both active screens and the top of the steering wheel. **Full cabin** restores the original framing. You can operate the companion in either view. Every preview uses the current vehicle state and preserves each screen's 1920 × 720 proportions. [OI paired displays](Docs/OI%20paired%20displays.jpg)
+**Both (F3)** is the default presentation. The two native 1920 × 720 screens sit side by side across the window, with compact mouse controls underneath. Select **Driver (F1)** or **Infotainment (F2)** there to give that screen the width. Select **Both** to return. You can switch directly between the two single-screen views during the same drive. **F6** also selects Both for older shortcuts. **More** contains the photographed cabin (**F4**), the stacked view (**F5**), transmission controls and replay. In the cabin choose **Inspect dash** for a closer view, then **Full cabin** to pull back. [Paired displays](Docs/OI%20paired%20displays.jpg)
 
 | Desktop task | Keyboard or mouse |
 | --- | --- |
 | Start or shut down | **I** starts the engine in Park. **I** while running asks for shutdown. Press **Y** to confirm or **Esc** to keep running. |
 | Drive, reverse, park | **D** selects Drive or takes control of a staged speed sample. **R** selects Reverse from Park. Brake to a complete stop before **P**. |
-| Accelerate and brake | Hold **W / ↑** to accelerate or creep in Reverse. Hold **S / ↓** to brake. The desk also has two holdable mouse pedals. |
-| Shift | **M** switches between automatic and manual in Drive. **Q / E** shift down or up when the gear is available. |
-| Open a companion app | **H** Home, **N** Map, **A** Audio, **G** Apps, **Esc** Back. Search fields receive typed letters. Switching away from the Windows player releases held pedals. |
+| Accelerate and brake | Hold **W / ↑** to accelerate or creep in Reverse. Hold **S / ↓** to brake. You can also hold the mouse pedals in the bottom strip. |
+| Shift | Open **More** for the transmission and paddles. **M** switches automatic/manual in Drive, and **Q / E** shift down/up when the next gear is available. |
+| Open a companion app | **H** Home, **N** Map, **A** Audio, **G** Apps, **Esc** Back. Search fields receive typed letters. Use the mouse wheel over Home to change pages or over the parked map to zoom. Switching away from the Windows player releases held pedals. |
 
 | Driver's intention | What to touch | What to look for |
 | --- | --- | --- |
@@ -53,7 +53,9 @@ Open **Sim → Parking tests** to cut or restore the camera feed. A camera outag
 
 ## Try the cabin and circuit
 
-- **In car · F4** shows both live displays standing on the R1 dash. Use **Companion · F2** for closer touch work. On the bench, the driver and companion each use their own native 1920 × 720 output.
+- **In car (F4)** shows both displays standing on the R1 dash. Select **Infotainment (F2)** for closer touch work. On the bench, each screen uses its own native 1920 × 720 output.
+- **Apps** opens a fixed two-row grid of twelve icons. Navigation, Audio, Phone, Climate, Weather and Track make up the top row. Vehicle, Instruments, Trip, Warnings, Roadside and Lighting are below. Trip and Roadside keep their places when they require Park. The adjacent Home button opens the usual Overview, Journey and Cabin widgets.
+- On the infotainment footer, tap the **centre temperature** to open Climate or use the rocker to adjust it directly. Media volume and mute occupy a fixed spot during normal listening. A call replaces that group with the caller and **End call**. Temperature, front defrost and hazards stay available.
 - **Home → Cabin → Lighting** opens the cabin configurator. In Park, select Apex, Glacier, Ember or Ultraviolet, drag the dimmer and choose Dashboard, Doors or Footwells. In **Reading lights**, try the passenger lamp independently. Under **Sim → Test signals**, open the driver door to demonstrate courtesy lighting. Drive offers simplified controls.
 - **Apps → Track → Saved circuits** lets you browse APEX Test Circuit and Quarry. A circuit you browse can be miles from the car. At the garage, choose APEX and follow its surveyed route to the paddock. For a short rehearsal, use **Settings → System information → Demo controls → Track timing → Load APEX session**. Arm timing, select Drive and cross the line. The first completed lap is the reference. The next lap shows measured sector and lap differences. Quarry has its own surveyed lap and a simulator location.
 - **Apps → Weather** shows observations and the hourly outlook for each saved location, with the marshal's separate surface report. The weather data are local scenarios. **Map → Find a place** opens the surveyed destinations. In Park you can also tap a place directly on the map.
@@ -61,9 +63,9 @@ Open **Sim → Parking tests** to cut or restore the camera feed. A camera outag
 
 ## Audio, trip and timing
 
-- **Audio → APEX Sessions** opens six local recordings with touch search by title, artist or album. Choose **Playlists** for a ready-made sequence or add several recordings to **My mix**. From a recording’s options, play it next or append it to the queue. The queue supports reordering and removal in Park. FM presets and the paired demo phone have their own playback controls. A call interrupts music and returns to it afterwards.
+- **Audio → APEX Sessions** opens six recordings in Park. Search by title, artist or album using the physical or touch keyboard. Choose **Playlists** for a ready-made sequence or add recordings to **My mix**. You can play an item next, append it or reorder the queue. Drive offers three quick picks. FM presets and the paired demo phone have their own playback controls. A call pauses the active recording and restores its previous playback state.
 - Play **Blue Hour → Lyrics** in Park. The words follow the recorded vocal and show instrumental passages between lines. **Music-reactive light** on the player and **Lighting → Music sync** control the same preference. The three lit trim zones follow the audible music at or below the chosen brightness. Drive, mute, a call or Reduced motion restores steady ambience. Reading lamps and warning lights are independent.
-- **Audio → Sound** opens five working EQ bands, four tonal presets and a draggable stereo focus between the two seats. The EQ processes the media bus. The ignition, parking chime and V8 have separate outputs.
+- **Audio → Cabin sound** opens five working EQ bands, four tonal presets and a draggable stereo focus between the two seats. The EQ processes the media bus. The ignition, parking chime and V8 have separate outputs.
 - **Apps → Trip** records distance, elapsed, moving and stopped time, average speed including observed stops, and peak speed. Park to compare the current drive with the previous completed drive. Shutting down saves it for the next ignition in this simulation. Simulator route jumps and missing vehicle data are identified separately from measured driving.
 - At a saved circuit with the oil ready, choose **Manual stopwatch → Start countdown** and hold stationary through **3–2–1**. The stopwatch starts on **GO**. Move early to trigger a false start, or tap **Cancel countdown** to restage. When already moving, **Start timer now** starts the stopwatch at the touch. **Rolling line → Arm rolling start** waits for the next driven start-line crossing. A full driven lap sets a lap and sector record. Results keep the measured peak speed and standing 0–60 mph and 0–100 km/h times. Operator crossing pulses rehearse the display and stay outside measured lap history.
 
@@ -106,4 +108,4 @@ Before merging, run **APEX R1 → Verify simulation**, then play through the mat
 
 The team can compare display size and the vehicle reference under **APEX R1 → Installation dimensions**. The physical assumptions and on-device checks are in the [installation notes](Docs/Display%20installation.md).
 
-The Windows player opens Drive desk by default and supports separate full-screen driver and companion outputs through the dual-display launcher. GPS, weather, Bluetooth, FM presets and vehicle signals are local scenarios. The recorded music actually plays. The engine and eight-speed calibration describe the fictional R1. The Ottawa target still needs a device run to check deployment, frame rate, physical touch targets, display order and telltale visibility. See `Licences/Asset credits.txt` for the symbol and artwork references.
+The Windows player opens in the paired monitor view and supports separate full-screen outputs through the dual-display launcher. GPS, weather, Bluetooth, FM presets and vehicle signals are local scenarios. The recorded music plays through the actual audio output. The engine and eight-speed calibration describe the fictional R1. The Ottawa target needs a device run to check deployment, frame rate, physical touch targets, display order and telltale visibility. See `Licences/Asset credits.txt` for symbol and artwork references.

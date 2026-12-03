@@ -1,218 +1,376 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using View = Apex.R1.CockpitPlayer.PreviewMode;
 
 namespace Apex.R1
 {
-    // The Windows workstation surrounds the native 1920 × 720 displays. It never crops or recreates either HMI.
+    // The monitor toolbar lives outside both native panels and stays put when either display is enlarged.
     internal sealed class DesktopDriveDesk
     {
-        static readonly Color Back=new(.075f,.102f,.11f), Face=new(.13f,.17f,.18f), Edge=new(.23f,.29f,.30f),
-            Ink=new(.94f,.95f,.91f), Muted=new(.70f,.76f,.75f), Accent=new(.84f,.96f,.43f);
         readonly CockpitPlayer player;
-        readonly VisualElement pane,canvas,header,power,driving,pages,welcomePlayback,welcomeSeek,welcomeView;
-        readonly Label status;
-        readonly Dictionary<DeskControl,Button> controls=new();
-        readonly Dictionary<DeskControl,Label> names=new(), keys=new();
-        readonly Dictionary<DeskControl,int> pointers=new();
-        readonly Dictionary<DeskControl,int> appearance=new();
-        readonly Font font;
-        bool visible,hasGeometry,lastWide,showingWelcome;
-        Rect lastRect;
+        readonly VisualElement bar, views, ignitionRow, openingRow, gears, utilities, readout, lamp, options;
+        readonly VisualElement shiftSection, replaySection, openingSection;
+        readonly ScrollView optionList;
+        readonly Label speed, stateLabel;
+        readonly Button optionsButton, fullscreen, inspect, start, gas, brake, play, enter, gearbox;
+        readonly Dictionary<View, Button> viewButtons = new();
+        readonly Dictionary<DeskControl, Button> actions = new();
+        readonly Dictionary<DeskControl, int> pedalPointers = new();
+        bool optionsOpen, opening, shortLabels, hasLayout;
+        float width, height, layoutScale, nextFullscreenRead;
+        View view;
+        string shownSpeed;
+        int shownOpeningSecond = -1;
+        static readonly Color LiveLamp = new Color32(190, 221, 119, 255);
+        static readonly Color IdleLamp = new Color32(116, 135, 134, 255);
+        static readonly Color FaultLamp = new Color32(247, 149, 113, 255);
 
-        static void Position(VisualElement e,float x,float y,float w,float h)
+        public DesktopDriveDesk(CockpitPlayer player, VisualElement root, Action<View> select, Action inspectDash, Action toggleFullscreen, Action fitWindow)
         {
-            e.style.position=UnityEngine.UIElements.Position.Absolute;e.style.left=x;e.style.top=y;e.style.width=w;e.style.height=h;
-        }
-        static VisualElement Group(VisualElement parent)
-        {
-            var element=new VisualElement{pickingMode=PickingMode.Ignore};parent.Add(element);return element;
-        }
-        Label Type(VisualElement parent,string value,float x,float y,float w,float h,int size,Color color,bool bold=false)
-        {
-            var label=new Label(value){pickingMode=PickingMode.Ignore};
-            Position(label,x,y,w,h);label.style.color=color;label.style.fontSize=size;
-            label.style.unityTextAlign=TextAnchor.MiddleLeft;label.style.unityFontDefinition=FontDefinition.FromFont(font);
-            label.style.unityFontStyleAndWeight=bold?FontStyle.Bold:FontStyle.Normal;
-            label.style.marginLeft=label.style.marginRight=label.style.marginTop=label.style.marginBottom=0;
-            label.style.paddingLeft=label.style.paddingRight=label.style.paddingTop=label.style.paddingBottom=0;
-            label.style.whiteSpace=WhiteSpace.NoWrap;label.style.overflow=Overflow.Hidden;label.style.textOverflow=TextOverflow.Ellipsis;
-            parent.Add(label);return label;
-        }
-        internal DesktopDriveDesk(CockpitPlayer player,VisualElement parent)
-        {
-            this.player=player;font=Resources.Load<Font>("R1/Fonts/Interface");
-            pane=Group(parent);pane.name="Windows drive desk";pane.style.backgroundColor=Back;pane.style.overflow=Overflow.Hidden;
-            pane.style.borderTopColor=Edge;pane.style.borderTopWidth=1;
-            canvas=Group(pane);canvas.style.transformOrigin=new TransformOrigin(Length.Percent(0),Length.Percent(0));
-            header=Group(canvas);power=Group(canvas);driving=Group(canvas);pages=Group(canvas);
-            Type(header,"Drive desk",0,0,214,39,29,Ink,true);
-            status=Type(header,"",0,43,337,42,17,Muted);
-            status.style.whiteSpace=WhiteSpace.Normal;status.style.unityTextAlign=TextAnchor.UpperLeft;
-            status.name="Drive desk status";
-            Add(header,DeskControl.Replay,"Replay intro","",223,0,114,36);
-            Heading(power,"Powertrain");
-            Add(power,DeskControl.Ignition,"Start engine","I",0,32,337,45);
-            Add(power,DeskControl.Drive,"Drive","D",0,85,108,45);
-            Add(power,DeskControl.Reverse,"Reverse","R",115,85,109,45);
-            Add(power,DeskControl.Park,"Park","P",231,85,106,45);
-            Heading(driving,"Driving");
-            Add(driving,DeskControl.Throttle,"Accelerate","W / ↑",0,32,165,59);
-            Add(driving,DeskControl.Brake,"Brake","S / ↓",172,32,165,59);
-            Add(driving,DeskControl.Gearbox,"Automatic","M",0,100,145,43);
-            Add(driving,DeskControl.Downshift,"Shift −","Q",152,100,89,43);
-            Add(driving,DeskControl.Upshift,"Shift +","E",248,100,89,43);
-            Heading(pages,"Companion");
-            Add(pages,DeskControl.Home,"Home","H",0,32,165,43);
-            Add(pages,DeskControl.Navigation,"Map","N",172,32,165,43);
-            Add(pages,DeskControl.Audio,"Audio","A",0,82,165,43);
-            Add(pages,DeskControl.Apps,"Apps","G",172,82,165,43);
-            Add(pages,DeskControl.Back,"Back","Esc",0,132,337,43);
-            welcomePlayback=Group(canvas);welcomeSeek=Group(canvas);welcomeView=Group(canvas);
-            Heading(welcomePlayback,"Opening playback");
-            Add(welcomePlayback,DeskControl.WelcomePlay,"Play opening","Space",0,32,337,48);
-            Add(welcomePlayback,DeskControl.WelcomeEnter,"Enter cockpit","Enter",0,88,337,48);
-            Heading(welcomeSeek,"Timeline");
-            Add(welcomeSeek,DeskControl.WelcomeEarlier,"Back 1 s","←",0,32,165,45);
-            Add(welcomeSeek,DeskControl.WelcomeLater,"Forward 1 s","→",172,32,165,45);
-            Add(welcomeSeek,DeskControl.WelcomeRestart,"Restart opening","Home",0,85,337,45);
-            Heading(welcomeView,"Projection");
-            Add(welcomeView,DeskControl.ProjectCompanion,"Full-size companion","F2",0,32,337,47);
-            Type(welcomeView,"F6 returns to both displays.",0,85,337,32,15,Muted);
-        }
-        void Heading(VisualElement group,string title)
-        {
-            var line=Group(group);Position(line,0,0,337,1);line.style.backgroundColor=Edge;
-            Type(group,title,0,4,337,24,15,Muted,true);
-        }
-        void Add(VisualElement parent,DeskControl action,string caption,string key,float x,float y,float w,float h)
-        {
-            bool pedal=action is DeskControl.Throttle or DeskControl.Brake;
-            var b=new Button{name="Desk "+action,tooltip=key==""?caption:caption+"  ·  "+key};
-            Position(b,x,y,w,h);b.style.marginLeft=b.style.marginRight=b.style.marginTop=b.style.marginBottom=0;
-            b.style.paddingLeft=b.style.paddingRight=b.style.paddingTop=b.style.paddingBottom=0;
-            b.style.backgroundImage=new StyleBackground(StyleKeyword.None);b.style.backgroundColor=Face;
-            b.style.borderLeftWidth=b.style.borderRightWidth=b.style.borderTopWidth=b.style.borderBottomWidth=1;
-            b.style.borderLeftColor=b.style.borderRightColor=b.style.borderTopColor=b.style.borderBottomColor=Edge;
-            b.style.borderTopLeftRadius=b.style.borderTopRightRadius=b.style.borderBottomLeftRadius=b.style.borderBottomRightRadius=5;
-            parent.Add(b);controls[action]=b;
-            if(!pedal)b.clicked+=()=>player.UseDeskControl(action);
-            bool compact=w<151;
-            float keyWidth=key.Length>3?55:key.Length>1?44:20;
-            if(pedal)
+            this.player = player;
+            root.styleSheets.Add(Resources.Load<StyleSheet>("R1/Monitor"));
+            bar = Part(root, "Desktop preview controls", "monitor-bar");
+            bar.style.position = Position.Absolute;
+            bar.style.transformOrigin = new TransformOrigin(Length.Percent(0), Length.Percent(0));
+            bar.style.unityFontDefinition = FontDefinition.FromFont(Resources.Load<Font>("R1/Fonts/Interface"));
+
+            views = Row(bar, "Screen selector");
+            views.AddToClassList("monitor-views");
+            AddView(views, View.SideBySide, "Both", "Show both displays side by side  ·  F3", select);
+            AddView(views, View.Instruments, "Driver", "Enlarge the driver display  ·  F1", select);
+            AddView(views, View.Companion, "Infotainment", "Enlarge the infotainment display  ·  F2", select);
+
+            openingRow = Row(bar, "Opening controls");
+            play = Command(openingRow, DeskControl.WelcomePlay, "Play opening", "Play or pause the opening  ·  Space");
+            play.AddToClassList("monitor-go");
+            enter = Command(openingRow, DeskControl.WelcomeEnter, "Enter cockpit", "Enter the cockpit  ·  Enter");
+
+            ignitionRow = Row(bar, "Driving controls");
+            start = Command(ignitionRow, DeskControl.Ignition, "Start engine", "Start the engine in Park  ·  I");
+            gears = Row(ignitionRow, "Gear selector");
+            gears.AddToClassList("monitor-gears");
+            foreach (var item in new[] {(DeskControl.Park,"P","Park"), (DeskControl.Reverse,"R","Reverse"), (DeskControl.Drive,"D","Drive")})
             {
-                names[action]=Type(b,caption,12,7,w-22,25,18,Ink,true);
-                keys[action]=Type(b,"Hold  "+key,12,31,w-22,23,14,Muted);
-                WirePedal(b,action);
+                var button = Command(gears, item.Item1, item.Item2, item.Item3 + "  ·  " + item.Item2);
+                button.AddToClassList("monitor-gear");
             }
-            else
-            {
-                names[action]=Type(b,caption,compact?8:12,0,key==""?w-14:w-keyWidth-(compact?14:21),h-2,compact?15:17,Ink,true);
-                keys[action]=Type(b,key,w-keyWidth-8,0,keyWidth,h-2,13,Muted,true);
-                keys[action].style.unityTextAlign=TextAnchor.MiddleRight;
-            }
-            b.RegisterCallback<PointerEnterEvent>(_=>{if(b.enabledInHierarchy)b.style.borderLeftColor=b.style.borderRightColor=b.style.borderTopColor=b.style.borderBottomColor=Muted;});
-            b.RegisterCallback<PointerLeaveEvent>(_=>b.style.borderLeftColor=b.style.borderRightColor=b.style.borderTopColor=b.style.borderBottomColor=Edge);
-            b.RegisterCallback<FocusInEvent>(_=>b.style.borderBottomColor=Accent);
-            b.RegisterCallback<FocusOutEvent>(_=>b.style.borderBottomColor=Edge);
+            gas = Command(ignitionRow, DeskControl.Throttle, "Accelerate", "Hold the accelerator  ·  W or ↑");
+            brake = Command(ignitionRow, DeskControl.Brake, "Brake", "Hold the brake  ·  S or ↓");
+            WirePedal(gas, DeskControl.Throttle);
+            WirePedal(brake, DeskControl.Brake);
+
+            readout = Part(bar, "Monitor readings");
+            lamp = Part(readout, "Monitor signal");
+            lamp.style.borderBottomLeftRadius = lamp.style.borderBottomRightRadius = 4;
+            lamp.style.borderTopLeftRadius = lamp.style.borderTopRightRadius = 4;
+            stateLabel = Readout(readout, "Monitor state", "monitor-state");
+            speed = Readout(readout, "Monitor speed", "monitor-speed");
+            utilities = Row(bar, "Monitor utilities");
+            optionsButton = MakeButton(utilities, "Monitor more", "More  ▴", "More controls and views", ToggleOptions);
+            optionsButton.AddToClassList("monitor-utility");
+            fullscreen = MakeButton(utilities, "Monitor fullscreen", "", "Enter full screen  ·  F11", toggleFullscreen);
+            fullscreen.AddToClassList("monitor-utility");
+            var expand = new Image {
+                image = Resources.Load<Texture2D>("R1/Studio/expand"), scaleMode = ScaleMode.ScaleToFit,
+                tintColor = new Color32(221, 230, 222, 255), pickingMode = PickingMode.Ignore
+            };
+            expand.style.width = expand.style.height = 20;
+            expand.style.alignSelf = Align.Center;
+            fullscreen.style.justifyContent = Justify.Center;
+            fullscreen.Add(expand);
+
+            options = Part(bar, "Monitor options", "monitor-menu");
+            options.AddToClassList("monitor-key-menu");
+            options.pickingMode = PickingMode.Position;
+            options.style.display = DisplayStyle.None;
+            optionList = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            options.Add(optionList);
+            var menuBody = optionList.contentContainer;
+            SectionTitle(menuBody, "Views");
+            var extraViews = MenuRow(menuBody);
+            AddView(extraViews, View.InCar, "In car", "View the mounted display  ·  F4", select).style.width = 130;
+            AddView(extraViews, View.Stacked, "Stacked", "Stack the two displays  ·  F5", select).style.width = 130;
+            inspect = MakeButton(menuBody, "In car framing", "Inspect dash", "Enlarge the installed glass", inspectDash);
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            MakeButton(menuBody, "Fit monitor window", "Fit window", "Fit the window around the current display", fitWindow);
+#endif
+            shiftSection = Part(menuBody, "Transmission options");
+            SectionTitle(shiftSection, "Transmission");
+            var shifts = MenuRow(shiftSection);
+            gearbox = Command(shifts, DeskControl.Gearbox, "Automatic", "Switch automatic or manual  ·  M");
+            gearbox.style.width = 130;
+            Command(shifts, DeskControl.Downshift, "Shift −", "Shift down  ·  Q").style.width = 63;
+            Command(shifts, DeskControl.Upshift, "Shift +", "Shift up  ·  E").style.width = 63;
+            replaySection = Part(menuBody, "Replay options");
+            var replay = Command(replaySection, DeskControl.Replay, "Replay opening", "Replay the opening while parked");
+            replay.clicked += () => CloseOptions();
+            openingSection = Part(menuBody, "Timeline options");
+            SectionTitle(openingSection, "Opening timeline");
+            var seek = MenuRow(openingSection);
+            Command(seek, DeskControl.WelcomeEarlier, "Back 1 s", "Seek back one second  ·  ←").style.width = 130;
+            Command(seek, DeskControl.WelcomeLater, "Forward 1 s", "Seek forward one second  ·  →").style.width = 130;
+            Command(openingSection, DeskControl.WelcomeRestart, "Restart opening", "Restart the opening  ·  Home");
+
+            root.RegisterCallback<PointerDownEvent>(ev => {
+                if (!optionsOpen || ev.target is not VisualElement target || options.Contains(target) ||
+                    target == options || target == optionsButton || optionsButton.Contains(target)) return;
+                CloseOptions();
+            }, TrickleDown.TrickleDown);
         }
-        void WirePedal(Button button,DeskControl action)
+
+        static VisualElement Part(VisualElement parent, string name, string css = null)
         {
-            bool gas=action==DeskControl.Throttle;
-            void End()
-            {
-                if(!pointers.Remove(action,out int id))return;
-                player.SetDeskPedal(gas,false);
-                if(button.HasPointerCapture(id))button.ReleasePointer(id);
-                button.style.backgroundColor=Face;
-            }
-            button.RegisterCallback<PointerDownEvent>(ev=>{
-                if(ev.button!=0 || pointers.ContainsKey(action) || !player.DeskAvailable(action))return;
-                pointers[action]=ev.pointerId;button.CapturePointer(ev.pointerId);
-                button.style.backgroundColor=new Color(.24f,.33f,.27f);player.SetDeskPedal(gas,true);
-            },TrickleDown.TrickleDown);
-            button.RegisterCallback<PointerUpEvent>(ev=>{if(pointers.TryGetValue(action,out int id)&&ev.pointerId==id)End();},TrickleDown.TrickleDown);
-            button.RegisterCallback<PointerCancelEvent>(_=>End());
-            button.RegisterCallback<PointerCaptureOutEvent>(_=>End());
-            button.RegisterCallback<DetachFromPanelEvent>(_=>End());
+            var element = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            if (css != null) element.AddToClassList(css);
+            parent.Add(element);
+            return element;
         }
+        static VisualElement Row(VisualElement parent, string name) => Part(parent, name, "monitor-row");
+        static VisualElement MenuRow(VisualElement parent) => Part(parent, null, "monitor-option-row");
+        static void SectionTitle(VisualElement parent, string text)
+        {
+            var title = new Label(text) { pickingMode = PickingMode.Ignore };
+            title.AddToClassList("monitor-section");
+            parent.Add(title);
+        }
+        static Label Readout(VisualElement parent, string name, string css)
+        {
+            var label = new Label { name = name, pickingMode = PickingMode.Ignore };
+            label.AddToClassList("monitor-readout");
+            label.AddToClassList(css);
+            parent.Add(label);
+            return label;
+        }
+        static Button MakeButton(VisualElement parent, string name, string text, string hint, Action action)
+        {
+            var button = new Button { name = name, text = text, tooltip = hint };
+            if (action != null) button.clicked += action;
+            button.AddToClassList("monitor-button");
+            parent.Add(button);
+            return button;
+        }
+        Button AddView(VisualElement parent, View mode, string text, string hint, Action<View> select)
+        {
+            var button = MakeButton(parent, "Preview " + (int)mode, text, hint, () => select(mode));
+            if (parent == views) button.AddToClassList("monitor-switch");
+            viewButtons.Add(mode, button);
+            return button;
+        }
+        Button Command(VisualElement parent, DeskControl command, string text, string hint)
+        {
+            bool pedal = command is DeskControl.Throttle or DeskControl.Brake;
+            var button = MakeButton(parent, "Desk " + command, text, hint, pedal ? null : () => player.UseDeskControl(command));
+            actions.Add(command, button);
+            return button;
+        }
+
+        void WirePedal(Button button, DeskControl command)
+        {
+            void Release()
+            {
+                if (!pedalPointers.Remove(command, out var pointer)) return;
+                player.SetDeskPedal(command == DeskControl.Throttle, false);
+                if (button.HasPointerCapture(pointer)) button.ReleasePointer(pointer);
+            }
+            button.RegisterCallback<PointerDownEvent>(ev => {
+                if (ev.button != 0 || pedalPointers.ContainsKey(command) || !player.DeskAvailable(command)) return;
+                pedalPointers.Add(command, ev.pointerId);
+                button.CapturePointer(ev.pointerId);
+                player.SetDeskPedal(command == DeskControl.Throttle, true);
+            }, TrickleDown.TrickleDown);
+            button.RegisterCallback<PointerUpEvent>(ev => {
+                if (pedalPointers.TryGetValue(command, out var pointer) && pointer == ev.pointerId) Release();
+            }, TrickleDown.TrickleDown);
+            button.RegisterCallback<PointerCancelEvent>(_ => Release());
+            button.RegisterCallback<PointerCaptureOutEvent>(_ => Release());
+            button.RegisterCallback<DetachFromPanelEvent>(_ => Release());
+        }
+
         internal void ReleasePedals()
         {
-            foreach(var action in new[]{DeskControl.Throttle,DeskControl.Brake})
+            foreach (var command in new[] {DeskControl.Throttle, DeskControl.Brake})
             {
-                if(pointers.Remove(action,out int id) && controls[action].HasPointerCapture(id))controls[action].ReleasePointer(id);
-                controls[action].style.backgroundColor=Face;player.SetDeskPedal(action==DeskControl.Throttle,false);
+                var button = actions[command];
+                if (pedalPointers.Remove(command, out var pointer) && button.HasPointerCapture(pointer))
+                    button.ReleasePointer(pointer);
+                player.SetDeskPedal(command == DeskControl.Throttle, false);
             }
         }
-        internal void SetVisible(bool show)
+
+        static void Place(VisualElement item, float x, float y, float w, float h)
         {
-            if(visible && !show)ReleasePedals();
-            visible=show;pane.style.display=show?DisplayStyle.Flex:DisplayStyle.None;
-            if(show)Refresh();
+            item.style.position = Position.Absolute;
+            item.style.left = x;
+            item.style.top = y;
+            item.style.width = w;
+            item.style.height = h;
         }
-        internal void Arrange(Rect rect,bool horizontal)
+        static void Size(Button item, float w, float margin = 0)
         {
-            lastRect=rect;lastWide=horizontal;hasGeometry=true;
-            showingWelcome=player.MonitorWelcomeShowing;
-            var usual=showingWelcome?DisplayStyle.None:DisplayStyle.Flex;
-            var opening=showingWelcome?DisplayStyle.Flex:DisplayStyle.None;
-            power.style.display=driving.style.display=pages.style.display=controls[DeskControl.Replay].style.display=usual;
-            welcomePlayback.style.display=welcomeSeek.style.display=welcomeView.style.display=opening;
-            Position(pane,rect.x,rect.y,rect.width,rect.height);
-            float w=horizontal?1087:337, h=showingWelcome?(horizontal?209:527):(horizontal?252:595);
-            float scale=Mathf.Min((rect.width-18)/w,(rect.height-14)/h);
-            scale=Mathf.Clamp(scale,.05f,3.8f);
-            Position(canvas,(rect.width-w*scale)/2,(rect.height-h*scale)/2,w,h);
-            canvas.style.scale=new Scale(new Vector3(scale,scale,1));
-            Position(header,0,0,horizontal?1087:337,83);
-            Position(power,0,horizontal?71:94,337,138);
-            Position(driving,horizontal?373:0,horizontal?71:247,337,149);
-            Position(pages,horizontal?750:0,horizontal?71:418,337,177);
-            Position(welcomePlayback,0,horizontal?71:94,337,138);
-            Position(welcomeSeek,horizontal?373:0,horizontal?71:249,337,134);
-            Position(welcomeView,horizontal?750:0,horizontal?71:405,337,118);
-            if(horizontal)
+            item.style.width = w;
+            item.style.marginRight = margin;
+        }
+        static void Open(VisualElement item, bool show) => item.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+
+        static float ScaleForWidth(float pixels) => pixels < 420 ? pixels / 420 : Mathf.Clamp(pixels / 1520, 1, 2.25f);
+        static float RowHeight(float logicalWidth) => logicalWidth < 970 ? 98 : 58;
+
+        internal static float HeightForWidth(float pixels)
+        {
+            float scale = ScaleForWidth(pixels);
+            return RowHeight(pixels / scale) * scale;
+        }
+
+        internal float Arrange(float screenWidth, float screenHeight)
+        {
+            layoutScale = ScaleForWidth(screenWidth);
+            width = screenWidth / layoutScale;
+            bool twoRows = width < 970;
+            shortLabels = width < 650;
+            height = RowHeight(width);
+            float margin = shortLabels ? 8 : 16;
+            float viewWidth = shortLabels ? 213 : 263;
+            float utilityWidth = shortLabels ? 96 : 112;
+            float shiftWidth = shortLabels ? 84 : 102;
+            float driveWidth = shortLabels ? 274 : 354;
+            float readingWidth = shortLabels ? 75 : 95;
+            float mainY = twoRows ? 51 : 10;
+            float middleLeft = twoRows ? margin : margin + viewWidth + 12;
+            float middleRight = twoRows ? width - margin - readingWidth - 5 : width - margin - readingWidth - utilityWidth - 16;
+            float drivingX = twoRows ? middleLeft : (middleLeft + middleRight - driveWidth) / 2;
+            float openWidth = shortLabels ? 221 : 264;
+            float openingX = twoRows ? middleLeft : (middleLeft + middleRight - openWidth) / 2;
+
+            Place(bar, 0, screenHeight - height * layoutScale, width, height);
+            bar.style.scale = new Scale(new Vector3(layoutScale, layoutScale, 1));
+            Place(views, margin, twoRows ? 6 : 10, viewWidth, 36);
+            Size(viewButtons[View.SideBySide], shortLabels ? 53 : 66);
+            Size(viewButtons[View.Instruments], shortLabels ? 60 : 76);
+            Size(viewButtons[View.Companion], shortLabels ? 96 : 117);
+            Place(utilities, width - utilityWidth - margin, twoRows ? 6 : 10, utilityWidth, 36);
+            Size(optionsButton, utilityWidth - 41);
+            Size(fullscreen, 41);
+
+            Place(ignitionRow, drivingX, mainY, driveWidth, 36);
+            Size(start, shortLabels ? 73 : 95, 5);
+            gears.style.width = shiftWidth + 4;
+            gears.style.flexShrink = 0;
+            gears.style.marginRight = 5;
+            foreach (var item in new[] {DeskControl.Park, DeskControl.Reverse, DeskControl.Drive})
             {
-                Position(status,193,0,615,39);
-                status.style.unityTextAlign=TextAnchor.MiddleLeft;
-                Position(controls[DeskControl.Replay],950,0,137,36);
+                var key = actions[item];
+                Size(key, shiftWidth / 3);
+                key.style.paddingLeft = key.style.paddingRight = 0;
+            }
+            Size(gas, shortLabels ? 58 : 79, 4);
+            Size(brake, shortLabels ? 41 : 55);
+            Place(openingRow, openingX, mainY, openWidth, 36);
+            Size(play, shortLabels ? 109 : 130, 6);
+            Size(enter, shortLabels ? 105 : 125);
+            Place(readout, width - margin - readingWidth - (twoRows ? 0 : utilityWidth + 8), mainY, readingWidth, 36);
+            Place(lamp, 0, 3, 6, 6);
+            Place(stateLabel, 11, -4, readingWidth - 9, 20);
+            Place(speed, 0, 14, readingWidth, 22);
+            options.style.right = margin;
+            options.style.bottom = height + 4;
+            float menuRoom = screenHeight / layoutScale - height - 32;
+            optionList.style.maxHeight = Mathf.Max(40, menuRoom);
+            options.style.width = menuRoom < 260 ? 312 : 292;
+            hasLayout = true;
+            UpdatePhase();
+            return height * layoutScale;
+        }
+
+        internal void SetView(View mode, bool inspectDash)
+        {
+            view = mode;
+            foreach (var item in viewButtons)
+                item.Value.EnableInClassList("monitor-selected", item.Key == mode);
+            inspect.text = inspectDash ? "Full cabin" : "Inspect dash";
+            inspect.tooltip = inspectDash ? "Return to the full cabin" : "Enlarge both displays in the mounted cockpit";
+            Open(inspect, view == View.InCar);
+        }
+
+        void UpdatePhase()
+        {
+            opening = player.MonitorWelcomeShowing;
+            Open(openingRow, opening);
+            Open(ignitionRow, !opening);
+            Open(openingSection, opening);
+            Open(shiftSection, !opening);
+            Open(replaySection, !opening);
+        }
+        void ToggleOptions()
+        {
+            optionsOpen = !optionsOpen;
+            Open(options, optionsOpen);
+            optionsButton.EnableInClassList("monitor-selected", optionsOpen);
+            optionsButton.text = optionsOpen ? "More  ▾" : "More  ▴";
+        }
+        internal bool CloseOptions()
+        {
+            if (!optionsOpen) return false;
+            ToggleOptions();
+            return true;
+        }
+
+        internal void Refresh()
+        {
+            if (!hasLayout) return;
+            if (opening != player.MonitorWelcomeShowing) UpdatePhase();
+            var state = player.State;
+            bool core = state.Flag("core");
+            bool engine = state.Flag("engine");
+            string activity = opening ? "Opening" : !core ? "No signal" : state.Flag("pause") ? "Paused" :
+                state.Flag("redFault") ? "Oil warning" : state.Starting ? "Starting" : state.CanTakeOverDrivingSample ? "Staged" :
+                state.LiveDrive || state.ParkingActive ? "Live" : engine ? "Idle" : "Parked";
+            if (stateLabel.text != activity)
+            {
+                stateLabel.text = activity;
+                lamp.style.backgroundColor = activity is "Live" or "Idle" ? LiveLamp : activity is "No signal" or "Oil warning" ? FaultLamp : IdleLamp;
+            }
+            if (opening)
+            {
+                int second = Mathf.FloorToInt(state.WelcomePosition);
+                if (second != shownOpeningSecond)
+                    speed.text = "0:0" + second + " / 0:0" + Mathf.FloorToInt(CockpitState.WelcomeLength);
+                shownOpeningSecond = second;
             }
             else
             {
-                Position(status,0,43,337,42);status.style.unityTextAlign=TextAnchor.UpperLeft;
-                Position(controls[DeskControl.Replay],223,0,114,36);
+                // Match the primary speedometer, including its missing-signal state.
+                string raw = core ? state.Get("speed") : "—";
+                if (shownOpeningSecond >= 0 || raw != shownSpeed) speed.text = raw + " km/h";
+                shownOpeningSecond = -1;
+                shownSpeed = raw;
             }
-        }
-        internal void Refresh()
-        {
-            if(!visible)return;
-            if(hasGeometry && player.MonitorWelcomeShowing!=showingWelcome)Arrange(lastRect,lastWide);
-            var state=player.State;
-            if(status.text!=player.DeskStatus)status.text=player.DeskStatus;
-            string ignition=state.Scene=="stop"?"Confirm stop":state.Starting?"Starting…":state.Flag("engine")?"Stop engine":"Start engine";
-            names[DeskControl.Ignition].text=ignition;
-            keys[DeskControl.Ignition].text=state.Scene=="stop"?"Y":"I";
-            names[DeskControl.Drive].text=state.CanTakeOverDrivingSample?"Take over":"Drive";
-            names[DeskControl.Gearbox].text=state.Get("transmission")=="Manual"?"Manual":"Automatic";
-            names[DeskControl.Throttle].text=state.ParkingActive?"Reverse creep":"Accelerate";
-            names[DeskControl.WelcomePlay].text=state.WelcomeState switch {
-                WelcomeTransport.Playing=>"Pause opening",WelcomeTransport.Paused=>"Resume opening",WelcomeTransport.Finished=>"Play again",_=>"Play opening"
+
+            start.text = state.Scene == "stop" ? (shortLabels ? "Confirm" : "Confirm stop") : state.Starting ? "Starting" :
+                engine ? (shortLabels ? "Stop" : "Stop engine") : (shortLabels ? "Start" : "Start engine");
+            start.tooltip = state.Scene == "stop" ? "Confirm shutdown  ·  Y" : engine ? "Stop the engine in Park  ·  I" : "Start the engine in Park  ·  I";
+            gas.text = state.ParkingActive ? "Creep" : shortLabels ? "Accel" : "Accelerate";
+            actions[DeskControl.Drive].tooltip = state.CanTakeOverDrivingSample ? "Take control of this staged speed  ·  D" : "Select Drive  ·  D";
+            gearbox.text = state.Get("transmission") == "Manual" ? "Manual" : "Automatic";
+            play.text = state.WelcomeState switch {
+                WelcomeTransport.Playing => "Pause", WelcomeTransport.Paused => "Resume", WelcomeTransport.Finished => "Play again", _ => "Play opening"
             };
-            foreach(var entry in controls)
+            foreach (var action in actions)
             {
-                var control=entry.Value;
-                bool enabled=player.DeskAvailable(entry.Key);
-                bool selected=entry.Key switch {
-                    DeskControl.Park=>state.VerifiedPark, DeskControl.Drive=>state.LiveDrive, DeskControl.Reverse=>state.ParkingActive,
-                    DeskControl.Brake=>state.BrakeHeld, DeskControl.Throttle=>state.ThrottleHeld, _=>false
-                };
-                int style=(enabled?1:0)|(selected?2:0);
-                if(appearance.TryGetValue(entry.Key,out int old) && old==style)continue;
-                appearance[entry.Key]=style;
-                control.SetEnabled(enabled);
-                control.style.opacity=enabled || selected?1:.52f;
-                control.style.backgroundColor=selected?new Color(.19f,.27f,.23f):Face;
-                names[entry.Key].style.color=selected?Accent:Ink;
+                var button = action.Value;
+                var available = player.DeskAvailable(action.Key);
+                if (button.enabledSelf != available) button.SetEnabled(available);
+            }
+            actions[DeskControl.Drive].EnableInClassList("monitor-selected", state.LiveDrive);
+            actions[DeskControl.Reverse].EnableInClassList("monitor-selected", state.ParkingActive);
+            actions[DeskControl.Park].EnableInClassList("monitor-selected", state.VerifiedPark);
+            gas.EnableInClassList("monitor-pedal-held", state.ThrottleHeld);
+            brake.EnableInClassList("monitor-pedal-held", state.BrakeHeld);
+            if (Time.unscaledTime >= nextFullscreenRead)
+            {
+                nextFullscreenRead = Time.unscaledTime + .5f;
+                fullscreen.tooltip = player.MonitorFullscreen ? "Leave full screen  ·  F11" : "Enter full screen  ·  F11";
             }
         }
     }

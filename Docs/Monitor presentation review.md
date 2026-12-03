@@ -1,46 +1,33 @@
 # APEX R1 · Monitor rehearsal
 
-The presentation takes place on a Windows monitor with a keyboard and mouse. The audience follows the same drive a driver would experience. The operator also needs to be able to stop, explain a decision and repeat it without resetting the car.
+On one Windows monitor, the window opens fitted around the driver display on the left, infotainment on the right and a compact strip underneath. Use this view for the navigation handoff, a shift or a warning. Enlarge either screen when the audience needs to read a control.
 
-## What the installed build showed
+## A five-minute drive
 
-| Journey | What broke the experience | Acceptance check |
+| Moment | Presenter action | What the audience should see |
 | --- | --- | --- |
-| Walk up, wake the cockpit | The companion dismissed its opening after 2.45 seconds. Someone looking for the Unity Game tab could miss it entirely. The only control was Skip. | The first frame holds until input. Play, pause, scrub, replay and enter work. Replaying in Park preserves the car and its current task. |
-| Start and drive | Two ultrawide device surfaces became tiny on a conventional monitor. A new operator had to enter a simulator menu to discover the pedals. | Both displays and the presenter controls fit a resizable monitor. Ignition, selector and pedals work with the mouse and keyboard. Focus loss releases pedals. |
-| Understand the driver display | The old thin speed strip gave little scale. The RPM pattern read as eight banks of dots. The oil-warming message had no visual indication of progress. | The numeric speed remains authoritative. A graduated speed scale, chequered RPM field, measured thermal band and distinct redline remain legible in Road and Track. Critical signals keep their positions. |
-| Recognize the same vehicle | The drive-mode chooser showed a different car from Home. The lighting preview showed a different steering wheel, vents and centre tunnel from the installation view. | Garage, introduction and drive-mode imagery depict one exterior. Home, Lighting and the in-car view share one interior photograph and one set of registered emission masks. |
-| Set off and return Home | The parked, on-route and cabin pages repeated content. It was hard to tell which action advanced the journey. | Ignition, route preview, active guidance and return-to-cabin have distinct priorities. Home tabs, pointer gestures and persistent controls remain predictable. |
-| Find an app or a destination | The launcher gave everything equal weight. Map and music searches used on-screen input on a computer with a physical keyboard. | Apps have stable positions and readable availability. Search accepts ordinary text and backspace without selecting a gear or opening another app. |
-| Assess conditions and choose a circuit | A static circuit photo competed with local conditions. Off-circuit, GPS loss, a rolling line crossing and a standing start need different guidance. | Local conditions are immediately readable, parked users can browse forecasts, and timing clearly distinguishes location, arming, countdown, line crossing and recorded results. |
-| Adjust sound, air and light | Fan control, audio transport and cabin settings had competing controls. Configured lighting could be mistaken for what was illuminated. | Primary controls respond directly. Music, station, call interruption, airflow and actual cabin output agree with the underlying state. |
-| Reverse, park and review | The camera shared too much space with operator controls. Stale readings and warning recovery are important parts of this project. | Reverse takes visual priority, a lost feed is explicit, Park returns to the relevant task, and a fault pre-empts lower-priority information. |
-| Repeat the presentation | The shared build, editor version, startup scene and controls needed one repeatable rehearsal path. | Build the editable checkout with its pinned editor. Exercise a normal Windows launch, automatic checks and representative screenshots. Provide the player, controls and record of what was tested. |
+| Welcome | Play the opening with **Space**, pause at the signature, then press **Enter**. | The driver display stays live throughout the welcome. Opening playback waits for the presenter. |
+| Leave the garage | Start with **I**. On the infotainment map select Ridge Overlook and start guidance. Select **D** and hold **W**. | The next turn moves from the route planner to the fixed cluster slot. Speed, gear and the chequered RPM ribbon respond to the same car. |
+| Show an adjustment | Choose **Infotainment (F2)** on the bottom strip. Open **Apps → Climate**, select fan level 4 and enable front MAX. Release MAX. | All twelve apps are visible together. Climate restores the earlier fan and outlet selections. Home remains one touch from Apps. |
+| Read the cluster | Choose **Driver (F1)**. Inject an oil signal from **Sim → Test signals** on infotainment before switching, or stage it with a teammate. Restore the signal afterwards. | A critical warning takes priority while gear, speed and telltales keep their places. The restored flag grid follows engine speed through the 7,500 rpm redline. |
+| Park | Select **Both (F3)**. Hold **S** to stop, then press **P**. From Park select **R**, try the parking view and return to Park. | The audience sees both screens during the manoeuvre. A camera outage keeps available proximity sensors visible. Park restores the previous task. |
 
-## Sequence of work
+The compact strip provides view selection, ignition, gear selection and mouse pedals. It also carries playback controls during the introduction. **More** opens transmission and replay controls, the **F4** cabin and the **F5** stack. **F6** is an additional shortcut to Both. With automatic sizing on, **F1 / F2 / F3** adjust the frame for the selected glass. A manual resize or maximize keeps the presenter’s dimensions. **More → Fit window** restores automatic sizing, and **F11** toggles full screen. The companion's **Sim** control remains available on touch hardware. [Driver journeys](Driver%20journeys.md)
 
-1. Capture the installed player and compare it with Farhan's original Figma cluster, the OI workshop examples and the actual reference photo of DragonFire.
-2. Fix the opening and monitor controls first. Then refine the two existing surfaces, their state transitions and the common car artwork.
-3. Drive the Windows build through ignition, route, climate, media, weather, track timing, warnings, loss of signal, reverse, parking and recovery. Review screens at their presentation size.
-4. Package the tested player and editable Unity source. The companion evidence report records results and exceptions.
+## What changed in this revision
 
-## Design decisions
+| Surface | Decision | Acceptance in the player |
+| --- | --- | --- |
+| Monitor | Fit the window around the two native 1920 × 720 outputs, with presenter controls underneath. | Both stays horizontal at ordinary and ultrawide sizes. A single-screen selection fits the selected glass. A manually resized window keeps its dimensions on a view change. Switching views preserves the current app and drive. |
+| Driver | Restore the flag-like RPM cells and scale from the team's `8b1bd29` design. Keep the existing speed, gear, telltales, thermal reading and warning priorities. | At idle the lowest cells illuminate. A manual upshift drops the fill. A held run to the limiter crosses the marked redline. Signal loss clears the live RPM indication. |
+| Apps | Put twelve recognizable icons and their names in a fixed grid of two rows. Keep Home and Apps beside each other on the rail. | Each app opens its original module. Trip and Roadside retain their positions and show their Park requirement in Drive. Warnings reflects active notices. |
+| Infotainment footer | Keep volume, the temperature rocker, front defrost and hazards in stable positions. Give a call its own contact and hang-up targets. | Opening Climate from the temperature readout preserves the previous app. The player shows one main transport and a Cabin sound shortcut. |
+| Home | Keep the Overview, Journey and Cabin pages, their artwork and the context-sensitive lead widget. | An active route brings the next turn to Home. The Cabin page retains access to music and lighting. Switching monitor views preserves the selected page. |
 
-The driver gets speed, gear, telltales and the next relevant instruction. The companion owns exploration and setup. The monitor desk holds simulator-only inputs so the audience can see what changes in the real HMI. This follows the workshop's user-story approach and the separation of driver and companion tasks visible in Lamborghini's cockpit. [Google Design for Driving](https://developers.google.com/cars/design) · [Lamborghini Revuelto HMI](https://www.lamborghini.com/de-en/nachrichten/the-new-human-machine-interface-of-lamborghini-revuelto)
+The previous monitor release, `0cef8cf`, used a separate presentation desk and grouped app rows. In the offline review, **Before** means that release. **After** means the paired-view player supplied with the review. The earlier Figma and OI work informed the driver/companion split. [Google Design for Driving](https://developers.google.com/cars/design) · [Lamborghini Revuelto HMI](https://www.lamborghini.com/de-en/nachrichten/the-new-human-machine-interface-of-lamborghini-revuelto)
 
-Track recording needs a known circuit, a real crossing or an explicit manual start, and a result a driver can explain. The data here comes from the project’s local simulated car and course. [Porsche Track Precision](https://newsroom.porsche.com/en/2021/innovation/porsche-track-precision-app-panamera-cayenne-taycan-26649.html)
+## Evidence and sign-off
 
-The freestanding display stays in the original APEX interior. The cluster occupies the driver-side glass above the steering wheel. The companion sits immediately to its right. The installation drawing records the assumptions behind the OI display and Corvette cabin reference. Physical sightlines, reach and glare require a measured vehicle and seated evaluation. [Installation dimensions](Display%20installation.md)
+The share kit's **APEX R1 - Cockpit review.html** contains native captures from both releases, current walkthrough results and the screen-by-screen control ledger. The ledger reports which visible controls could be selected at their centre. Separate driving journeys exercise holds, text entry, audio, countdowns and signal recovery. Each release computes its own screen and control counts.
 
-## Rehearsal results
-
-- [x] Built the versioned Cockpit scene with Unity **6000.6.9f1**. The normal Windows executable opens at the held signature. Opening transport and parked replay passed in the native player.
-- [x] Exercised the desk at **1440 × 810**, **2400 × 1000** and **2880 × 1620**. Keyboard text entry, Escape, mouse selection, focus loss, brake-to-Park, reverse, shutdown and switching views passed. F2 projects the opening at its current time. F4 enlarges both live screens in the same cabin.
-- [x] Captured **78 screens before and after**. The final census measured **1,878 visible button placements**. All **1,848 enabled placements** were pickable at their centre. The 30 disabled placements reflected the state of the fixture. A separate driving walkthrough exercised holds, drags, real audio, progression and recovery.
-- [x] Ran the journey from warm Park through navigation, a fault on the climate screen, arrival, standing-start countdown, recorded acceleration, reverse and shutdown. In a separate cold-start scenario the cluster showed measured oil warm-up.
-- [x] Verified that an independently selected side fault can be read in Park while the primary stop instruction remains visible. Leaving Park closes detailed browsing and retains live warnings.
-- [x] Compared Ember and Glacier in the mounted cockpit. Pixel checks confirmed the dash strip changes while both active screens and the sampled windshield remain free of the lighting effect.
-- [x] Verified a complete save and relaunch in two Windows processes. The last owner drive and demo-phone pairing returned. A fresh connection is required for audio and calls.
-- [ ] At the presentation location, read a direction and an oil warning from the farthest audience seat. Use F1 or F2 if the projector makes the native text difficult to read. A first-time teammate’s unaided rehearsal remains the test of discoverability.
-
-The team ZIP includes the offline **APEX R1 - Monitor review.html** with before/after screenshots, user journeys and the control ledger for each screen. [Driver journeys](Driver%20journeys.md) · [Installed cockpit](Installed%20cockpit.jpg)
+For the live presentation, read one turn and one oil warning from the farthest audience seat. Ask a teammate to drive to Ridge Overlook and clear the windscreen without a walkthrough. The OI unit still needs a physical check of display mapping, reach and telltale visibility. [Installation dimensions](Display%20installation.md)
