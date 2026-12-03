@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 namespace Apex.R1
 {
     // Opt-in native desktop test. It picks the scaled UI on the photographed glass just like a finger.
-    public sealed class CockpitPlayProof : MonoBehaviour
+    public sealed partial class CockpitPlayProof : MonoBehaviour
     {
         string output;
         CockpitPlayer player;
@@ -148,6 +148,10 @@ namespace Apex.R1
         IEnumerator Walk()
         {
             player = FindAnyObjectByType<CockpitPlayer>();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-r1-monitor-proof") >= 0)
+            {
+                foreach (var frame in VerifyWelcomeTransport()) yield return frame;
+            }
             float deadline = Time.realtimeSinceStartup + 15;
             while (player && player.State?.Scene != "home" && Time.realtimeSinceStartup < deadline) yield return null;
             Require(player && player.State?.VerifiedPark == true, "Desktop starts in verified Park");
@@ -157,6 +161,7 @@ namespace Apex.R1
             capture.Create();
             document.panelSettings.targetTexture = capture;
             yield return new WaitForSecondsRealtime(.45f);
+            foreach(var frame in ExerciseDriveDesk())yield return frame;
             foreach (int mode in new[] { 1, 2, 0, 4 })
                 foreach (var frame in SelectPreview(mode)) yield return frame;
             foreach (var frame in HoldOnGlass("Engine control", .12f)) yield return frame;
@@ -169,6 +174,7 @@ namespace Apex.R1
             CheckGlass(player.Instruments, "Driver glass");
             CheckGlass(player.Cabin, "Companion glass");
             Require(player.Instruments.Root.worldBound.xMax < player.Cabin.Root.worldBound.xMin, "Separate driver and companion on the same housing");
+            foreach(var frame in ExerciseDashFraming(photo)) yield return frame;
             var state = player.State;
             foreach (var frame in CheckInteriorLighting(photo)) yield return frame;
             foreach (var frame in HoldOnGlass("Engine control", .12f)) yield return frame;
@@ -211,7 +217,9 @@ namespace Apex.R1
             foreach (var frame in SelectPreview(2)) yield return frame;
             foreach (var frame in Use("Dock · Open media")) yield return frame;
             foreach (var frame in Use("APEX Sessions")) yield return frame;
-            foreach (var frame in Use("Blue Hour")) yield return frame;
+            Require(player.State.LiveDrive && player.Cabin.Root.Q<Button>("Recording options Coastline")==null,
+                "The moving library uses the limited Quick play controls");
+            foreach (var frame in Use("Coastline")) yield return frame;
             foreach (var frame in SelectPreview(0)) yield return frame;
             yield return new WaitForSecondsRealtime(.35f);
             yield return new WaitForEndOfFrame();

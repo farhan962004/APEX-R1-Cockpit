@@ -146,6 +146,7 @@ namespace Apex.R1
         }
         public void Reset()
         {
+            if (!Flag("guest") && !Flag("valet")) OwnerHistoryReset?.Invoke();
             ExitDrive();ResetParking(true);returnPages.Clear();ResetServiceIntent();
             previousTrip = null; trip = default; sampledSinceAdvance = 0; startNewTripOnIgnition = false; taskBeforeReverse = null;
             ignitionRemaining=ignitionCatch=0;
@@ -160,6 +161,8 @@ namespace Apex.R1
             Set("homeStartup","Overview");
             guestDisplayDefaults=CurrentDisplayAndSound();
             Scene = "startup";
+            beforeWelcome = null;
+            PrepareWelcome(false);
             driverViewBeforeHandoff = null;
             guidanceBeforeConfirmation = null;
             odometer = 12480; roadPoseMetres=routeOriginMetres=lastRouteLength=MapMetres=RouteMetres=lapSeconds=0; completedLaps.Clear();ResetTimingLine();
@@ -382,12 +385,14 @@ namespace Apex.R1
         public static string TimeText(double t) => ((int)(t/60)).ToString("00")+":"+((int)t%60).ToString("00")+"."+((int)(t*100)%100).ToString("00");
         public void Refresh()
         {
+            Set("time",DateTime.Now.ToString(Get("clockMode")=="12 hour"?"h:mm tt":"HH:mm",Invariant));
             RefreshMusicAccess();
             if (!CanCheckDisplayFit) fitRequested = false;
             if (!VerifiedPark)
             {
                 Flag("lampTest",false);
                 if (Scene == "stop") Scene = "home";
+                else if (Scene == "lamps") Scene = "alerts";
                 else if (ParkedSetup(Scene)) Scene = "parkOnly";
             }
             SyncLightingProfile();

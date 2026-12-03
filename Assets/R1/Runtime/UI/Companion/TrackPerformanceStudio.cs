@@ -29,28 +29,46 @@ namespace Apex.R1
         void StandingStartBoard(VisualElement card, bool go)
         {
             Kicker(card, 32, 21, 824, "MANUAL STOPWATCH  /  STANDING START");
-            Live(card, 27, 64, 244, 179, () => go ? "GO" : state.TrackCountdownDisplay, 152,
-                go ? Track : Ink, true, TextAnchor.MiddleCenter, true).name = "Track countdown numeral";
+            var number=Live(card, 27, 64, 244, 179, () => go ? "GO" : state.TrackCountdownDisplay, 152,
+                go ? Road : Ink, true, TextAnchor.MiddleCenter, true);
+            number.name = "Track countdown numeral";
             Panel(card, 284, 84, 2, 140, Line);
             Text(card, 315, 83, 550, 70, go ? "Clock running" : "Hold stationary", 49, Ink, true, TextAnchor.MiddleLeft, true);
             Text(card, 318, 157, 550, 63, go ? "Sprint times start at first motion." : "The run clock starts on GO.", 29, Muted);
-            var lights = new VisualElement[3];
-            const float gateWidth = 267;
-            for (int i = 0; i < lights.Length; i++)
+            float displayed=-1, impact=0;
+            string last=state.TrackCountdownDisplay;
+            var gantry=Drawing(card,32,247,839,69,pen=>
             {
-                var rail = Panel(card, 32 + 284 * i, 265, gateWidth, 9, Line);
-                lights[i] = Panel(rail, 0, 0, 0, 9, Track);
-            }
-            float displayed = -1;
+                for(int i=0;i<3;i++)
+                {
+                    float x=7+282*i;
+                    Shape(pen,C("#10191d"),P(x+12,4),P(x+262,4),P(x+250,56),P(x,56));
+                    Stroke(pen,C("#49565a"),1.3f,P(x+12,4),P(x+262,4),P(x+250,56),P(x,56));
+                    float level=go?1:Mathf.Clamp01(displayed-i);
+                    for(int col=0;col<12;col++) for(int row=0;row<2;row++)
+                    {
+                        float x0=x+18+col*19-row*2.8f, y=14+row*14;
+                        Color on=go?Road:Track;
+                        Color baseCell=(col+row)%2==0?C("#354449"):C("#28363a");
+                        float strength=Mathf.Clamp01(level*12-col);
+                        Color lit=(col+row)%2==0?on:Color.Lerp(on,Base,.36f);
+                        Shape(pen,Color.Lerp(baseCell,lit,strength),P(x0+3,y),P(x0+17,y),P(x0+14,y+10),P(x0,y+10));
+                    }
+                }
+            });
             void PaintGates(float dt)
             {
-                float target = state.TrackCountdownProgress * lights.Length;
-                float next = Reduced ? Mathf.Min(lights.Length, Mathf.Floor(target + .0001f) + 1) :
+                float target = state.TrackCountdownProgress * 3;
+                float next = Reduced ? Mathf.Min(3, Mathf.Floor(target + .0001f) + 1) :
                     displayed < 0 ? target : Mathf.MoveTowards(displayed, target, 1.7f * dt);
-                if (Mathf.Abs(next - displayed) < .002f) return;
-                displayed = next;
-                for (int i = 0; i < lights.Length; i++)
-                    lights[i].style.width = gateWidth * Mathf.Clamp01(displayed - i);
+                if(Mathf.Abs(next-displayed)>.002f){displayed=next;gantry.MarkDirtyRepaint();}
+                string digit=state.TrackCountdownDisplay;
+                if(last!=digit){last=digit;impact=Reduced?0:1;}
+                if(impact>0){
+                    impact=Mathf.MoveTowards(impact,0,dt*4.1f);
+                    float scale=1+.075f*impact*impact;
+                    number.style.scale=new Scale(new Vector3(scale,scale,1));
+                }
             }
             PaintGates(0);
             animation.Add(PaintGates);

@@ -32,17 +32,20 @@ namespace Apex.R1
             }
         }
         static bool In(string id,params string[] group)=>Array.IndexOf(group,id)>=0;
+        internal void NavigateBack()
+        {
+            if(state.Scene=="alerts" && detail.StartsWith("warning/",StringComparison.Ordinal)){SelectWarningDetail(null);return;}
+            if(TryMediaMapBack())return;
+            if(state.Scene=="climate" && climateAirflow){SetClimateTab(false);return;}
+            dispatch("Cockpit back");
+        }
         void Shell(VisualElement p,string id)
         {
             Panel(p,0,0,146,720,C("#111719"));Panel(p,145,0,1,720,Line);
             bool reversing=id=="reverse" && V("gear")=="R";
             if(id=="home" || reversing) Original(p,16,31,114,21,"a001");
             else {
-                var back=Touch(p,11,11,123,58,"Cockpit back",()=>{
-                    if(TryMediaMapBack())return;
-                    if(id=="climate" && climateAirflow){SetClimateTab(false);return;}
-                    dispatch("Cockpit back");
-                },Control.Soft);
+                var back=Touch(p,11,11,123,58,"Cockpit back",NavigateBack,Control.Soft);
                 Glyph(back,13,18,24,"back",Ink);Text(back,47,0,71,56,"Back",21,Ink,true);
             }
             bool map=In(id,"nav","navActive","follow","gps","arrived","endRoute"),audio=CockpitState.IsMusicPage(id);
@@ -107,21 +110,33 @@ namespace Apex.R1
             }
             else
             {
-                var now=Touch(p,159,621,216,87,"Audio source",()=>dispatch("Dock · Open media"),Control.Ghost,!reversing);
-                Live(now,10,2,198,32,AudioSummary,18,Muted);
-                Live(now,9,32,200,43,()=>V("song"),25,Ink,true);
-                AudioPlaybackProgress(now,11,78,189);
-                Round(p,389,631,64,"Dock · Play or pause",V("source")=="FM radio" ? "power" : F("playing") ? "pause" : "play")
-                    .tooltip = V("source")=="FM radio" ? (F("playing") ? "Radio off" : "Radio on") : V("playText");
-                bool dockCanSkip = state.CanSkipRecording, dockPlaying = F("playing");
-                Round(p,475,631,64,"Dock · ›","next",null,dockCanSkip)
-                    .tooltip = V("source")=="FM radio" ? "Next preset" : dockCanSkip ? "Next track" : "End of queue";
-                readings.Add(() => { if (dockCanSkip != state.CanSkipRecording || dockPlaying != F("playing")) RequestLayout(); });
-                var mute=Touch(p,555,623,80,82,"Dock · Mute media",ToggleMediaMute,Control.Ghost);
+                if(id=="media")
+                {
+                    var sound=Touch(p,159,621,224,84,"Audio sound settings",()=>dispatch("Audio sound settings"),Control.Ghost,state.VerifiedPark);
+                    Glyph(sound,13,24,31,"audio",Aqua);
+                    Text(sound,59,4,160,36,"Cabin sound",23,Ink,true);
+                    Live(sound,59,42,154,31,()=>state.SoundPreset,18,Muted);
+                    sound.tooltip=state.VerifiedPark?"Open equalizer and stereo focus":"Park to adjust sound";
+                }
+                else
+                {
+                    var now=Touch(p,159,621,216,87,"Audio source",()=>dispatch("Dock · Open media"),Control.Ghost,!reversing);
+                    Live(now,10,2,198,32,AudioSummary,18,Muted);
+                    Live(now,9,32,200,43,()=>V("song"),25,Ink,true);
+                    AudioPlaybackProgress(now,11,78,189);
+                    Round(p,389,631,64,"Dock · Play or pause",V("source")=="FM radio" ? "power" : F("playing") ? "pause" : "play")
+                        .tooltip = V("source")=="FM radio" ? (F("playing") ? "Radio off" : "Radio on") : V("playText");
+                    bool dockCanSkip = state.CanSkipRecording, dockPlaying = F("playing");
+                    Round(p,475,631,64,"Dock · ›","next",null,dockCanSkip)
+                        .tooltip = V("source")=="FM radio" ? "Next preset" : dockCanSkip ? "Next track" : "End of queue";
+                    readings.Add(() => { if (dockCanSkip != state.CanSkipRecording || dockPlaying != F("playing")) RequestLayout(); });
+                }
+                var mute=Touch(p,id=="media"?395:555,623,80,82,"Dock · Mute media",ToggleMediaMute,Control.Ghost);
                 Glyph(mute,22,12,32,"volume",Ink);
                 Live(mute,0,47,78,29,()=>Reading(V("volume"))>0?"Mute":"Unmute",18,Aqua,true,TextAnchor.MiddleCenter);
                 mute.tooltip="Mute or restore media volume";
-                MusicVolume(p,644,627,209,true);
+                float volumeX=id=="media"?489:644;
+                MusicVolume(p,volumeX,627,853-volumeX,true);
             }
             Panel(p,871,631,1,66,Line);
             {

@@ -34,6 +34,7 @@ namespace Apex.R1
         }
         internal bool OilWarming => Flag("core") && !Flag("oilUnknown") && !Flag("redFault") &&
             !Flag("caution") && ReportedOil < MinimumPerformanceOil;
+        internal double WarmupFraction => Math.Clamp(ReportedOil / MinimumPerformanceOil, 0, 1);
         internal bool PerformanceThermallyReady => Flag("core") && !Flag("oilUnknown") &&
             !Flag("redFault") && !Flag("caution") &&
             ReportedOil >= MinimumPerformanceOil && ReportedOil < MaximumPerformanceOil;

@@ -47,9 +47,9 @@ namespace Apex.R1
             yield return new WaitForEndOfFrame(); Shot(1,"Sound 02 Live cabin mix");
             PathThrough("Dock · Play or pause");
             Check(!model.MusicSyncActive && model.MusicZoneGain(2)==1,"Pause restores steady lighting");
-            PathThrough("Dock · Play or pause","Dock · Open media","Mute output");
+            PathThrough("Dock · Play or pause","Dock · Open media","Dock · Mute media");
             Check(!model.MusicSyncActive && model.MusicSyncStatus=="Media is muted","Mute holds the trim steady");
-            Tap("Mute output"); Check(model.MusicSyncActive,"Unmute restores the selected sync");
+            Tap("Dock · Mute media"); Check(model.MusicSyncActive,"Unmute restores the selected sync");
             PathThrough("Settings","Display & units","Motion Reduced");
             Check(!model.MusicSyncActive && model.MusicZoneGain(0)==1,"Reduced motion preserves the fixed lighting");
             PathThrough("Motion Standard","Home","Engine control");

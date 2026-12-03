@@ -14,7 +14,7 @@ namespace Apex.R1
             ServiceChoice(p,1522,89,328,61,"Drive preset","Drive mode","vehicle",Control.Soft);
             var wheels=SurfaceCard(p,ServiceX,ServiceTop,743,287,true);
             Kicker(wheels,28,17,680,"TYRE PRESSURE");
-            Original(wheels,244,49,255,215,"a006");
+            Drawing(wheels,244,49,255,215,pen=>DrawVehiclePlan(pen,(x,z)=>P(127.5f+44*x,107.5f-44*z),44));
             void Wheel(float x,float y,float width,string name,string kPa,TextAnchor align)
             {
                 Text(wheels,x,y,width,34,name,20,Muted,false,align);
@@ -92,15 +92,23 @@ namespace Apex.R1
             Text(primary,105,24,728,53,level,27,color,true);
             Text(primary,30,91,811,76,hasWarning?state.WarningName(first):"No active warnings",51,Ink,true,TextAnchor.MiddleLeft,true).name="Primary warning";
             var advice=Live(primary,32,172,802,82,()=>hasWarning?state.WarningAdvice(first):"The instrument feed is available.",27,Muted);
+            advice.name="Primary warning advice";
             advice.style.whiteSpace=WhiteSpace.Normal;
             advice.style.unityTextAlign=TextAnchor.UpperLeft;
             if(first.Key=="caution")
                 ServiceChoice(primary,30,274,380,63,"Acknowledge caution",F("cautionSeen")?"Acknowledged":"Acknowledge caution","check",Control.Soft,!F("cautionSeen"));
             else ServiceChoice(primary,30,274,380,63,"Open vehicle","Vehicle status","vehicle");
-            ServiceChoice(primary,432,274,403,63,"Warning lamp guide","Indicator guide","list");
+            ServiceChoice(primary,432,274,403,63,"Warning lamp guide",state.VerifiedPark?"Indicator guide":"Park for indicator guide","list",Control.Soft,state.VerifiedPark);
 
             var side=SurfaceCard(p,1106,ServiceTop,747,ServiceHeight);
             int additional=Math.Max(0,active.Count-1);
+            if(detail.StartsWith("warning/",StringComparison.Ordinal))
+            {
+                int index=state.VerifiedPark?active.FindIndex(w=>detail=="warning/"+w.Key):-1;
+                if(index>0){SecondaryWarning(side,active[index]);return;}
+                // A cleared warning or one promoted to primary leaves no stale secondary detail.
+                detail="";
+            }
             Kicker(side,27,19,530,"ALSO ACTIVE");
             Text(side,584,17,132,41,additional.ToString(),27,additional>0?Ink:Muted,true,TextAnchor.MiddleRight);
             if(additional==0)
@@ -120,7 +128,13 @@ namespace Apex.R1
                 if(warning.Symbol!=null)Original(side,29,y+8,39,36,warning.Symbol);
                 else Glyph(side,31,y+9,33,"signal",Amber);
                 Text(side,83,y,475,50,state.WarningName(warning),28,Ink,true).name="Warning row "+warning.Key;
-                Live(side,544,y,172,50,()=>state.WarningReading(warning),24,Muted,true,TextAnchor.MiddleRight,true);
+                Live(side,530,y,state.VerifiedPark?147:186,50,()=>state.WarningReading(warning),24,Muted,true,TextAnchor.MiddleRight,true);
+                if(state.VerifiedPark)
+                {
+                    Glyph(side,695,y+16,16,"chevron",Muted);
+                    var hit=Touch(side,23,y-1,696,53,"Inspect warning "+warning.Key,()=>SelectWarningDetail(warning.Key),Control.Overlay);
+                    hit.tooltip="Read "+state.WarningName(warning);
+                }
             }
             if(pages>1)
             {
@@ -130,6 +144,34 @@ namespace Apex.R1
                 Key(side,508,284,206,61,"Next warnings","Next","chevron",Control.Soft,
                     ()=>{warningListPage++;RequestLayout();},warningListPage<pages-1);
             }
+        }
+
+        void SelectWarningDetail(string key)
+        {
+            if(key!=null&&!state.VerifiedPark)return;
+            string focus=key!=null?"All active warnings":detail.StartsWith("warning/",StringComparison.Ordinal)?"Inspect warning "+detail.Substring(8):null;
+            detail=key==null?"":"warning/"+key;
+            RequestLayout();
+            if(focus!=null)Root.schedule.Execute(()=>Root.Q<Button>(focus)?.Focus());
+        }
+
+        void SecondaryWarning(VisualElement panel,VehicleWarning warning)
+        {
+            Color tone=warning.Level==WarningLevel.Stop?Danger:warning.Level==WarningLevel.Reminder?Ink:Amber;
+            string priority=warning.Level switch {
+                WarningLevel.Stop=>"STOP SAFELY",WarningLevel.Caution=>"CAUTION",
+                WarningLevel.Unavailable=>"SIGNAL UNAVAILABLE",_=>"DRIVER REMINDER"
+            };
+            if(warning.Symbol!=null)Original(panel,28,28,42,40,warning.Symbol);
+            else Glyph(panel,31,31,34,"signal",tone);
+            Text(panel,84,22,367,48,priority,21,tone,true);
+            Key(panel,470,15,248,58,"All active warnings","All warnings","back",Control.Ghost,()=>SelectWarningDetail(null));
+            Panel(panel,28,80,688,1,Line);
+            Text(panel,27,93,689,71,state.WarningName(warning),44,Ink,true,TextAnchor.MiddleLeft,true).name="Secondary warning name";
+            var note=Live(panel,31,181,680,151,()=>state.WarningAdvice(warning),28,Muted);
+            note.name="Secondary warning advice";
+            note.style.whiteSpace=WhiteSpace.Normal;
+            note.style.unityTextAlign=TextAnchor.UpperLeft;
         }
 
         readonly struct LampEntry
@@ -222,7 +264,7 @@ namespace Apex.R1
                 last ? "Completed drive" : current ? "Drive in progress" : "Ready for a drive";
             Text(primary, 30, 180, 572, 58, title, 38, Ink, true, TextAnchor.MiddleLeft, true).name = "Trip destination";
             Live(primary, 32, 241, 570, 34, () => guided ? !state.PositionAvailable ? "Waiting for GPS" : V("dRoute") + " remaining" :
-                arrival != null ? "Destination reached" : last ? "Saved at engine shutdown" : current ?
+                last ? state.ParkedAt(Read().EndedUtc) : arrival != null ? "Destination reached" : current ?
                 "Recording since ignition" : "Start the engine to record a drive.", 23, Muted);
             ServiceChoice(primary, 30, 289, 334, 54, "Open navigation", guided ? "View route" : "Open navigation", "map");
 

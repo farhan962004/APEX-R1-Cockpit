@@ -36,6 +36,14 @@ namespace Apex.R1
         {
             // Open cutlines frame the two authoritative numbers without giving them a second dial.
             Drawing(p,0,0,1920,720,pen=>{
+                // The woven flange is confined to the edge of the binnacle, as on the original Figma fascia.
+                Shape(pen,C("#121e22"),P(0,0),P(458,0),P(198,83),P(0,83));
+                Shape(pen,C("#131e23"),P(1488,0),P(1920,0),P(1920,82),P(1752,82));
+                for(int i=0;i<24;i++){
+                    float x=8+i*14;
+                    Stroke(pen,C("#223136"),1,P(x,3),P(x-13,16));
+                    Stroke(pen,C("#263439"),1,P(1570+x,3),P(1584+x,17));
+                }
                 Shape(pen,C("#11191c"),P(44,98),P(1845,98),P(1884,124),P(1860,246),P(1828,261),P(70,261),P(44,239));
                 Shape(pen,C("#101619"),P(48,103),P(1836,103),P(1876,128),P(1852,241),P(1824,254),P(75,254),P(48,235));
                 Stroke(pen,C("#344044"),1.2f,P(71,260),P(1828,260),P(1858,245));
@@ -113,14 +121,18 @@ namespace Apex.R1
                 Stroke(pen,C("#35464a"),1.5f,P(16,1),P(482,1),P(482,142));
                 // Driver's view: the nose is up. The windshield, headlamps and each sensing sector stay fixed.
                 Vector2 At(float x,float y)=>P(cx+x,cy+y);
-                Shape(pen,C("#586c72"),At(-13,-42),At(13,-42),At(22,-32),At(23,27),At(17,39),At(-17,39),At(-23,27),At(-22,-32));
-                Shape(pen,C("#183038"),At(-16,-20),At(16,-20),At(13,-7),At(-13,-7));
-                Shape(pen,C("#283d42"),At(-13,8),At(13,8),At(16,22),At(-16,22));
-                Stroke(pen,Ink,2.2f,At(-16,-34),At(-7,-37)); Stroke(pen,Ink,2.2f,At(7,-37),At(16,-34));
+                DrawVehiclePlan(pen,(x,z)=>At(19*x,-19*z),19);
                 foreach(var side in ParkingViews)
                 {
                     int level=Level(side);
                     float sign=side is ParkingSide.Front or ParkingSide.Left ? -1 : 1;
+                    if(!state.ParkingSectorAvailable(side))
+                    {
+                        Vector2 center=side is ParkingSide.Front or ParkingSide.Rear ? At(0,sign*52) : At(sign*42,0);
+                        Stroke(pen,Amber,2,center+P(-4,-4),center+P(4,4));
+                        Stroke(pen,Amber,2,center+P(-4,4),center+P(4,-4));
+                        continue;
+                    }
                     Color active=level==3?Danger:level==2?Amber:Aqua;
                     for(int band=0;band<3;band++)
                     {
@@ -138,10 +150,11 @@ namespace Apex.R1
                 }
             });
             Text(card,16,9,138,29,"SURROUND",19,Muted,true);
+            Live(card,16,82,135,48,()=>state.ParkingSensorFaults==ParkingDirections.None?"":"Limited coverage",17,Amber,true);
             Text(card,cx-54,1,108,24,"FRONT",16,Muted,true,TextAnchor.MiddleCenter);
             int previous=-1;
             readings.Add(()=>{
-                int sectors=Level(ParkingSide.Front)|(Level(ParkingSide.Rear)<<2)|(Level(ParkingSide.Left)<<4)|(Level(ParkingSide.Right)<<6);
+                int sectors=Level(ParkingSide.Front)|(Level(ParkingSide.Rear)<<2)|(Level(ParkingSide.Left)<<4)|(Level(ParkingSide.Right)<<6)|((int)state.ParkingSensorFaults<<8);
                 if(sectors!=previous){previous=sectors;diagram.MarkDirtyRepaint();}
             });
             return card;
@@ -188,14 +201,19 @@ namespace Apex.R1
             });
             // Numeric speed always displays the latest authoritative sample. Only the peripheral index eases.
             float currentSpeed=Mathf.Max(0,Reading(V("speed"))),displayFuel=Mathf.Max(0,Reading(V("fuel")));
-            var dial=Drawing(p,662,496,348,17,pen=>{
-                float fill=F("core") ? Mathf.Clamp01(currentSpeed/V8Longitudinal.TopSpeedKph)*8 : 0;
-                for(int i=0;i<8;i++){
-                    float x=2+43*i, f=Mathf.Clamp01(fill-i);
-                    Shape(pen,C("#394749"),P(x+4,3),P(x+39,3),P(x+35,10),P(x,10));
-                    if(f>0)Shape(pen,C("#c7d2cb"),P(x+4,3),P(x+4+35*f,3),P(x+35*f,10),P(x,10));
+            var dial=Drawing(p,665,493,341,28,pen=>{
+                Stroke(pen,C("#435254"),1,P(3,12),P(337,12));
+                if(!F("core")) return;
+                float head=3+334*Mathf.Clamp01(currentSpeed/V8Longitudinal.TopSpeedKph);
+                for(int tick=0;tick<=32;tick++){
+                    float x=3+334*tick/32f;
+                    bool major=tick%4==0;
+                    Stroke(pen,x<=head?Ink:C("#596969"),major?2.2f:1.4f,P(x,12),P(x,major?23:17));
                 }
+                if(currentSpeed>.1f)Stroke(pen,A(Accent,.85f),3,P(3,12),P(head,12));
+                Shape(pen,Ink,P(head-6,2),P(head+6,2),P(head,11));
             });
+            dial.name="Driver graduated speed index";
             Text(p,681,286,304,39,"ROAD SPEED",20,Quiet,true,TextAnchor.MiddleCenter,false,1.2f);
             Live(p,647,306,376,204,()=>F("core")?V("speed"):"—",192,Ink,true,TextAnchor.MiddleCenter,true).name="Cluster road speed";
             Text(p,686,514,296,37,"km/h",29,Muted,true,TextAnchor.MiddleCenter,true);
@@ -337,6 +355,17 @@ namespace Apex.R1
             Live(p,688,610,484,32,()=>state.OilWarming?"OIL WARM-UP":FuelPinned()?"POWERTRAIN":"DRIVER METRIC",21,Quiet,true);
             Live(p,687,643,160,57,()=>state.OilWarming?V("oilTemp"):FuelPinned()?(F("core")?V("oilTemp"):"—"):state.PinnedReading,41,Ink,true,TextAnchor.MiddleLeft,true);
             Live(p,855,650,392,45,()=>state.OilWarming?(F("engine")?"Drive gently":"Cold engine"):FuelPinned()?"Oil temperature":V("pinMetric"),23,Muted);
+            var thermal=Drawing(p,688,697,525,13,pen=>{
+                if(!state.OilWarming)return;
+                float ready=Mathf.Clamp01((float)state.WarmupFraction), end=4+505*ready;
+                Stroke(pen,C("#39494c"),3,P(4,5),P(509,5));
+                if(end>4.1f)Stroke(pen,Aqua,4,P(4,5),P(end,5));
+                Stroke(pen,Road,2,P(509,0),P(509,11));
+                Shape(pen,Ink,P(end-3,4),P(end,0),P(end+3,4),P(end,10));
+            });
+            thermal.name="Measured oil warmup scale";
+            double lastWarm=-1;
+            readings.Add(()=>{double now=state.OilWarming?state.WarmupFraction:-1;if(now!=lastWarm){thermal.MarkDirtyRepaint();lastWarm=now;}});
             Glyph(p,1336,623,36,"fuel",Muted);
             var pinnedFuel=Text(p,1505,605,345,30,"PINNED  /  FUEL LEVEL",18,Quiet,true);
             Show(pinnedFuel,FuelPinned);
@@ -364,45 +393,69 @@ namespace Apex.R1
         }
         void Ribbon(VisualElement p)
         {
-            const float w=1490,step=w/8f;
-            Color baseCell=C("#354447"),redCell=C("#714047");
-            Color darkBaseCell=Color.Lerp(baseCell,Base,.36f),darkRedCell=Color.Lerp(redCell,Base,.36f);
-            Color darkRed=Color.Lerp(Danger,Base,.45f);
-            float rpm=Mathf.Max(0,Reading(V("rpm"))),blend=-1;bool valid=F("core");
-            var strip=Drawing(p,211,142,w+22,86,pen=>{
-                bool hasSignal=F("core");
-                Color litCell=Accent,darkCell=Color.Lerp(litCell,Base,.45f);
-                for(int i=0;i<8;i++)
+            const float width=1490, step=width/8;
+            const int columns=48, rows=3;
+            // A single chequered flag runs through eight machined apertures. The top edge climbs toward redline.
+            Vector2 Warp(float u,float v)
+            {
+                float a=Mathf.Clamp01(u/width), crown=14*(1-a)*(1-a);
+                return P(u+17*(1-v),crown+2+v*(57+10*a));
+            }
+            var faces=new Vector2[columns*rows][];
+            for(int col=0;col<columns;col++)for(int row=0;row<rows;row++)
+            {
+                float u=col*width/columns, next=(col+1)*width/columns;
+                float v=row/(float)rows, bottom=(row+1)/(float)rows;
+                float left=u+(col%6==0?5.5f:1.1f),right=next-(col%6==5?4.5f:1.1f);
+                faces[col*rows+row]=new[]{Warp(left,v+.022f),Warp(right,v+.022f),Warp(right,bottom-.02f),Warp(left,bottom-.02f)};
+            }
+            Color pale=C("#536766"), shadow=C("#293b3e"), redBase=C("#844149"), redShade=C("#4c2e35");
+            float rpm=Mathf.Max(0,Reading(V("rpm"))),blend=-1;
+            bool valid=F("core");
+            var strip=Drawing(p,211,142,width+26,89,pen=>{
+                Color shadowOn=Color.Lerp(Accent,Base,.50f), redOn=Color.Lerp(Danger,Base,.48f);
+                for(int col=0;col<columns;col++)
                 {
-                    float x=i*step;
-                    Shape(pen,C("#10171a"),P(x+16,6),P(x+step,6),P(x+step-18,68),P(x-2,68));
-                    Shape(pen,C("#1c2629"),P(x+15,2),P(x+step-2,2),P(x+step-19,64),P(x-2,64));
-                    Stroke(pen,C("#435055"),1.3f,P(x+16,2),P(x+step-3,2));
-                    for(int j=0;j<6;j++)for(int row=0;row<3;row++)
+                    float start=col*CockpitState.LimiterRpm/columns;
+                    bool red=start+.1f>=CockpitState.RedlineRpm;
+                    float amount=valid?Mathf.Clamp01((rpm-start)/(CockpitState.LimiterRpm/columns)):0;
+                    for(int row=0;row<rows;row++)
                     {
-                        float l=x+24+j*24-row*3,top=12+row*14;
-                        float cellStart=(i+j/6f)*1000;
-                        bool red=cellStart+.1f>=CockpitState.RedlineRpm;
-                        float energy=hasSignal?Mathf.Clamp01((rpm-cellStart)*.006f):0;
-                        bool bright=(j+row)%2==0;
-                        Color unlit=red?(bright?redCell:darkRedCell):(bright?baseCell:darkBaseCell);
-                        Color lit=red?(bright?Danger:darkRed):(bright?litCell:darkCell);
-                        Color c=Color.Lerp(unlit,lit,energy);
-                        Shape(pen,c,P(l+3,top),P(l+21,top),P(l+18,top+10),P(l,top+10));
+                        bool light=(col+row)%2==0;
+                        Color off=red?(light?redBase:redShade):(light?pale:shadow);
+                        Color on=red?(light?Danger:redOn):(light?Accent:shadowOn);
+                        Shape(pen,Color.Lerp(off,on,amount),faces[col*rows+row]);
                     }
                 }
-                float threshold=w*CockpitState.RedlineRpm/CockpitState.LimiterRpm;
-                Stroke(pen,C("#de6b70"),3,P(threshold,65),P(w-14,65));
-                if(hasSignal){float x=Mathf.Clamp01(rpm/CockpitState.LimiterRpm)*w;var edge=rpm>=CockpitState.RedlineRpm?Danger:Ink;
-                    Stroke(pen,A(edge,.55f),2,P(x+6,12),P(x-6,58));Shape(pen,edge,P(x,67),P(x-5,78),P(x+5,78));}
+                for(int bank=0;bank<8;bank++)
+                {
+                    float x=bank*step;
+                    Stroke(pen,C("#80908b"),1.3f,Warp(x+6,0),Warp(x+step-5,0));
+                    Stroke(pen,C("#364548"),1.6f,Warp(x+6,1.035f),Warp(x+step-5,1.035f));
+                }
+                float threshold=width*CockpitState.RedlineRpm/CockpitState.LimiterRpm;
+                Stroke(pen,Danger,2.6f,Warp(threshold,1.08f),Warp(width-4,1.08f));
+                if(valid){
+                    float x=Mathf.Clamp01(rpm/CockpitState.LimiterRpm)*width;
+                    var edge=rpm>=CockpitState.RedlineRpm?Danger:Ink;
+                    Stroke(pen,edge,2.6f,Warp(x,.04f),Warp(x,.94f));
+                    var foot=Warp(x,1.08f);
+                    Shape(pen,edge,foot,foot+P(-4.8f,7),foot+P(4.8f,7));
+                }
             });
+            strip.name="APEX chequered rev ribbon";
             for(int i=0;i<=8;i++)Text(p,195+i*step,227,39,37,i.ToString(),24,i<7?Muted:Ink,false,TextAnchor.MiddleCenter,true);
-            Text(p,211+w*CockpitState.RedlineRpm/CockpitState.LimiterRpm-28,228,56,31,"7.5",19,Danger,true,TextAnchor.MiddleCenter,true);
+            Text(p,211+width*CockpitState.RedlineRpm/CockpitState.LimiterRpm-28,228,56,31,"7.5",19,Danger,true,TextAnchor.MiddleCenter,true);
             readings.Add(()=>{
                 if(valid==F("core"))return;
                 valid=F("core");rpm=valid?Mathf.Max(0,Reading(V("rpm"))):0;strip.MarkDirtyRepaint();
             });
-            animation.Add(dt=>{float before=rpm;float goal=valid?Mathf.Max(0,Reading(V("rpm"))):0;rpm=Reduced?goal:Mathf.Lerp(rpm,goal,1-Mathf.Exp(-dt*18));if(!Mathf.Approximately(rpm,before)||blend!=modeBlend)strip.MarkDirtyRepaint();blend=modeBlend;});
+            animation.Add(dt=>{
+                float before=rpm,goal=valid?Mathf.Max(0,Reading(V("rpm"))):0;
+                rpm=Reduced?goal:Mathf.Lerp(rpm,goal,1-Mathf.Exp(-dt*18));
+                if(!Mathf.Approximately(rpm,before)||blend!=modeBlend)strip.MarkDirtyRepaint();
+                blend=modeBlend;
+            });
         }
     }
 }

@@ -28,10 +28,10 @@ namespace Apex.R1
             ServiceHeading(p,"Display & units");
             var units=SurfaceCard(p,ServiceX,ServiceTop,813,ServiceHeight);
             Kicker(units,29,21,750,"UNITS & CLOCK");
-            Text(units,30,69,289,62,"Cabin temperature",25,Ink,true);
+            Text(units,30,69,289,62,"Temperature units",25,Ink,true);
             PreferenceOptions(units,332,69,443,"Temperature","tempUnit",new[]{"°C","°F"});
             Panel(units,30,149,747,1,Line);
-            Text(units,30,169,296,62,"Route distance",25,Ink,true);
+            Text(units,30,169,296,62,"Distance units",25,Ink,true);
             PreferenceOptions(units,332,169,443,"Route distance","distanceUnit",new[]{"Kilometres","Miles"});
             Panel(units,30,249,747,1,Line);
             Text(units,30,268,294,62,"Clock format",25,Ink,true);

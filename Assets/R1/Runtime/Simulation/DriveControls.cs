@@ -44,7 +44,7 @@ namespace Apex.R1
             routeOriginMetres=RouteMetres=MapMetres;
             Set("trip",Destination.Name);
         }
-        public bool CanPark => Flag("core") && !Flag("park") && Get("speed") == "0" && !Flag("moving");
+        public bool CanPark => Flag("core") && !Flag("park") && (ParkingActive ? ParkingStopped : Get("speed") == "0" && !Flag("moving"));
         internal bool OnMappedRoadNetwork => positionCircuit == null || positionCircuit.RoadDestination != null;
         public bool SelectDestination(GroundsStop stop)
         {

@@ -34,7 +34,7 @@ namespace Apex.R1
         }
 
         // HVAC and motion already have a guest handoff; lighting has separate profiles.
-        static readonly string[] GuestDisplayAndSound = { "distanceUnit","clockMode","bright","volume","balance","stereoPan","bass","lowMid","mid","highMid","treble","homeStartup" };
+        static readonly string[] GuestDisplayAndSound = { "distanceUnit","clockMode","bright","volume","balance","stereoPan","bass","lowMid","mid","highMid","treble","homeStartup","paired","phone","phoneState","wifi" };
         string[] ownerDisplayAndSound, guestDisplayDefaults;
         string[] CurrentDisplayAndSound() => System.Array.ConvertAll(GuestDisplayAndSound,Get);
         void SaveOwnerDisplayAndSound() => ownerDisplayAndSound=CurrentDisplayAndSound();
@@ -43,6 +43,8 @@ namespace Apex.R1
             if(wasGuest==Flag("guest") || ownerDisplayAndSound==null) return;
             var values=wasGuest?ownerDisplayAndSound:guestDisplayDefaults;
             for(int i=0;i<GuestDisplayAndSound.Length;i++)Set(GuestDisplayAndSound[i],values[i]);
+            if(Flag("callActive")) { Flag("callActive",false); Flag("wasPlaying",false); Set("call","Idle"); callClock.Reset(); }
+            if(Get("source")=="Bluetooth") { Flag("playing",false); Set("source","Library"); Set("song","Night Vector"); Set("artist","Astra  /  Vol. 01"); Set("mediaStatus","Paused"); Set("playText","Play"); }
             if(wasGuest) ownerDisplayAndSound=null;
             Refresh();
         }

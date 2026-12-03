@@ -19,6 +19,7 @@ namespace Apex.R1
         internal string AmbientSummary => !Flag("ambientPower") || AmbientLevel == 0 ? "Ambience off" :
             !Flag("ambientDash") && !Flag("ambientDoors") && !Flag("ambientFeet") ? "All zones off" : Get("ambientPreset") + "  ·  " + AmbientLevel + "%";
         internal bool AmbientZoneLit(string zone) => Flag("ambientPower") && AmbientLevel > 0 && Flag(zone);
+        internal int AmbientOutputLevel => AmbientZoneLit("ambientDash") || AmbientZoneLit("ambientDoors") || AmbientZoneLit("ambientFeet") ? AmbientLevel : 0;
         internal bool MusicSyncEnabled => Flag("ambientMusic");
         internal bool CanToggleMusicSync => CanTuneLighting;
         bool MediaVolumeUp
@@ -93,7 +94,6 @@ namespace Apex.R1
             if (Scene != "cabinLighting" || !CanTuneLighting) return;
             level = Math.Clamp(level, 0, 100);
             Set("ambientLevel", level.ToString(Invariant));
-            if (level > 0) Flag("ambientPower", true);
         }
 
         bool CabinLightCommand(string action)
@@ -141,8 +141,6 @@ namespace Apex.R1
                 if (CanTuneLighting && Array.IndexOf(AmbientPresets, preset) >= 0)
                 {
                     Set("ambientPreset", preset);
-                    Flag("ambientPower", true);
-                    if (AmbientLevel == 0) Set("ambientLevel", "35");
                 }
                 return true;
             }

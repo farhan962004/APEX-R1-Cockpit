@@ -287,6 +287,15 @@ namespace Apex.R1
                     ev.StopImmediatePropagation();
                 }, TrickleDown.TrickleDown);
                 pad.RegisterCallback<PointerCaptureOutEvent>(_ => { pointer = -1; pressedPin = null; });
+                pad.RegisterCallback<WheelEvent>(ev => {
+                    if (pointer >= 0 || Mathf.Abs(ev.delta.y) < .01f) return;
+                    float next = Mathf.Clamp(zoom + (ev.delta.y < 0 ? .5f : -.5f), 1, 2.5f);
+                    if (Mathf.Approximately(next, zoom)) return;
+                    Vector2 anchor = pad.WorldToLocal(ev.mousePosition) - new Vector2(w, h) * .5f;
+                    mapPan = anchor + (mapPan - anchor) * (next / zoom);
+                    ChangeMapZoom(next);
+                    ev.StopPropagation();
+                });
                 Round(clip, w - 81, 19, 60, "Zoom in", "plus", () => ChangeMapZoom(Mathf.Min(2.5f, zoom + .5f)), zoom < 2.5f);
                 Round(clip, w - 81, 89, 60, "Zoom out", "minus", () => ChangeMapZoom(Mathf.Max(1, zoom - .5f)), zoom > 1);
                 var centre = Round(clip, w - 81, 159, 60, "Recenter map", "locate", () => { mapPan = Vector2.zero; ChangeMapZoom(1); });
@@ -362,9 +371,23 @@ namespace Apex.R1
             const float mapX = 146, top = 69, mapW = 1135, cardW = 639;
             float height = F("alerts") ? 483 : 539;
             GroundMap(p, mapX, top, mapW, height, preview || F("guide") || arrived, follow, !confirm);
-            var atlas = Panel(p, mapX + 94, top + 16, 293, 49, A(Base, .91f), 8);
-            Glyph(atlas, 12, 14, 22, "layers", Aqua);
-            Text(atlas, 47, 0, 232, 48, "APEX Test Grounds", 20, Ink, true);
+            bool canSearch = state.VerifiedPark && V("session") != "Armed" && V("session") != "Timing";
+            if (preview && detail != "itinerary" && canSearch)
+            {
+                var search = Touch(p, mapX + 96, top + 13, 321, 58, "Search places", () => {
+                    placeQuery = ""; returnToResults = false; OpenDetail("search");
+                }, Control.Soft, true, 10);
+                search.style.backgroundColor = C("#1b292a");
+                Border(search, C("#71847b"));
+                MusicMark(search, 17, 15, 27, "search", Aqua);
+                Text(search, 61, 0, 242, 57, "Find a place", 26, Ink, true);
+            }
+            else
+            {
+                var atlas = Panel(p, mapX + 94, top + 16, 293, 49, A(Base, .91f), 8);
+                Glyph(atlas, 12, 14, 22, "layers", Aqua);
+                Text(atlas, 47, 0, 232, 48, "APEX Test Grounds", 20, Ink, true);
+            }
             var card = Panel(p, mapX + mapW, top, cardW, height, C("#142027"));
             Panel(card, 0, 0, 1, height, C("#637477"));
             float buttonY = height - 91;
@@ -431,7 +454,6 @@ namespace Apex.R1
                 Text(card, 35, 242, 300, 39, "Route distance", 23, Muted);
                 Text(card, 32, 275, 303, 75, state.ForwardRouteIssue.Length==0?state.RouteDistance(state.PlannedMetres):"—", 57, Ink, true, TextAnchor.MiddleLeft, true);
                 Key(card, 356, 264, 251, 64, "Route details", "Itinerary", "list", Control.Ghost, () => OpenDetail("itinerary"), state.VerifiedPark && state.ForwardRouteIssue.Length==0);
-                bool canSearch = state.VerifiedPark && V("session") != "Armed" && V("session") != "Timing";
                 bool canStart = canSearch && state.ForwardRouteIssue.Length==0;
                 if (!canStart)
                 {
@@ -439,13 +461,11 @@ namespace Apex.R1
                         state.ForwardRouteIssue.Length!=0 ? state.ForwardRouteIssue : "End lap timing to start guidance";
                     Text(card, 35, buttonY - 62, 567, 50, reason, 24, Amber);
                 }
-                Key(card, 31, buttonY, 280, 67, "Start route", "Start guidance", "nav", Control.Primary, () => {
+                Key(card, 31, buttonY, returnToResults ? 280 : 574, 67, "Start route", "Start guidance", "nav", Control.Primary, () => {
                     returnToResults = false; dispatch("Start route");
                 }, canStart);
-                string searchId = returnToResults ? "Route back to results" : "Search places";
-                Key(card, 322, buttonY, 283, 67, searchId, returnToResults ? "Results" : "Find a place",
-                    returnToResults ? "back" : "map", Control.Soft, () => {
-                        if (!returnToResults) placeQuery = "";
+                if (returnToResults)
+                    Key(card, 322, buttonY, 283, 67, "Route back to results", "Results", "back", Control.Soft, () => {
                         returnToResults = false; OpenDetail("search");
                     }, canSearch);
                 return;

@@ -15,7 +15,7 @@ namespace Apex.R1
 
         void PaintParkingCamera(Painter2D pen,float width,float height)
         {
-            var baseHeading=state.ParkingHeading;
+            var baseHeading=state.CameraFrameHeading;
             var front=CockpitState.ParkingForward(baseHeading);
             var side=CockpitState.ParkingRight(baseHeading);
             var direction=parkingView switch
@@ -27,7 +27,7 @@ namespace Apex.R1
             };
             Vector2 horizontal=parkingView==ParkingSide.Rear ? side : P(direction.y,-direction.x);
             float mount=parkingView is ParkingSide.Left or ParkingSide.Right ? .78f : 1.96f;
-            Vector2 camera=state.ParkingPosition+direction*mount;
+            Vector2 camera=state.CameraFramePosition+direction*mount;
             const float near=.8f, cameraHeight=.93f;
             float horizon = height * .27f, lens=height*.73f;
             float Depth(Vector2 point)=>Vector2.Dot(point-camera,direction);
@@ -77,16 +77,16 @@ namespace Apex.R1
             {
                 Vector2 Guide(float d,float offset)
                 {
-                    float turn=-guideSteering*d*.24f;
-                    return state.ParkingPosition-CockpitState.ParkingForward(baseHeading+turn*.5f)*d
+                    float turn=-(state.CameraFramesHeld?state.CameraFrameSteering:guideSteering)*d*.24f;
+                    return state.CameraFramePosition-CockpitState.ParkingForward(baseHeading+turn*.5f)*d
                         -CockpitState.ParkingForward(baseHeading+turn)*2.28f+CockpitState.ParkingRight(baseHeading+turn)*offset;
                 }
-                float rearRange=state.ParkingClearance(ParkingSide.Rear);
-                float limit=float.IsPositiveInfinity(rearRange) ? 3.3f : Mathf.Max(.55f,Mathf.Min(3.3f,rearRange+.19f));
+                float rearRange=state.CameraFrameRearRange;
+                float limit=float.IsInfinity(rearRange)||float.IsNaN(rearRange) ? 3.3f : Mathf.Max(.55f,Mathf.Min(3.3f,rearRange+.19f));
                 for(int i=0;i<15;i++)
                 {
                     float nearPath=Mathf.Lerp(.47f,limit,i/15f),farPath=Mathf.Lerp(.47f,limit,(i+1)/15f);
-                    Color tone=rearRange<.42f?Danger:rearRange<1.05f?Amber:Aqua;
+                    Color tone=float.IsNaN(rearRange)?Muted:rearRange<.42f?Danger:rearRange<1.05f?Amber:Aqua;
                     GroundLine(Guide(nearPath,-.92f),Guide(farPath,-.92f),tone,2.6f);
                     GroundLine(Guide(nearPath,.92f),Guide(farPath,.92f),tone,2.6f);
                     if (i==14 || i==7)

@@ -29,8 +29,10 @@ The three Home pages can be selected by name or swiped. The ignition stays on th
 
 Jason’s design workshop and Sean’s paired-display brief put the owner’s journey first. The Ottawa device walkthrough showed persistent access to cabin controls alongside media and settings. Here, that led to a fixed defrost control, contextual space on Home, and a simulator strip that leaves the HMI in view. Volvo’s contextual shortcuts and Porsche’s instrument hierarchy provided two comparisons. [Volvo Car UX](https://www.volvocars.com/us/cars/volvo-car-ux/) · [Porsche 911 GT3 cockpit](https://newsroom.porsche.com/en/press-kits/911-GT3/Cockpit-and-interior.html)
 
-## Five-minute test on the Ottawa unit
+## Five-minute presentation rehearsal
 
-Give the driver and passenger one prompt without showing the table first. **“Take me to Ridge Overlook, play Coastline and clear the windscreen. Tell me what you would do if this oil warning appeared.”** Observe who can find ignition, whether the passenger can return to Airflow after the warning and whether the driver can read the next turn from the seat. Record the first missed tap, the words the person expected and which display they looked at. The automated Windows walkthroughs exercise the interactions. Seating position, glance legibility, touch reach and physical display order need a run on the device.
+Maximize **APEX R1.exe** on the presentation monitor. Leave the opening at its first frame. Give a teammate one prompt before showing the controls. **“Take me to Ridge Overlook, play Coastline and clear the windscreen. Tell me what you would do if this oil warning appeared.”** Watch whether they find ignition, which display they read at the next turn, and whether they can return to Airflow after the warning. From the audience's seats, check the smallest route and warning text. Use **F2** or **F1** to enlarge the companion or cluster, then **F6** to drive.
+
+For the end of the drive, stop completely, select **Park**, switch off and open **Trip**. **Replay intro** can reopen the signature without resetting the parked car. The engineering assumptions for a later physical installation are recorded separately. [Monitor review](Monitor%20presentation%20review.md) · [Installation dimensions](Display%20installation.md)
 
 [Compare the original and revised cockpit](Cockpit%20comparison.jpg) · [See the drive in six frames](Drive%20in%20six%20frames.jpg)

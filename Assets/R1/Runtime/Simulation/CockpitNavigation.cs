@@ -31,6 +31,7 @@ namespace Apex.R1
 
         string CurrentVersionOf(string previous)
         {
+            if(previous=="lamps" && !VerifiedPark)return "alerts";
             if(previous is "nav" or "navActive" or "follow" or "arrived" or "gps")
                 return Flag("gpsLost")?"gps":Flag("guide")?(Flag("mapFollow")?"follow":"navActive"):Flag("arrived")?"arrived":"nav";
             if(previous is "track" or "trackArmed" or "trackLive" or "results")
@@ -55,6 +56,12 @@ namespace Apex.R1
                 name="End call";
             }
             if(name=="Cockpit back"){ReturnToPreviousPage();return;}
+            if(name=="Warning lamp guide" && !VerifiedPark)return;
+            if(ParkedSetup(Scene) && !VerifiedPark && name is not ("Home" or "Settings" or "Navigation" or "Open apps" or "Demo") &&
+                !name.StartsWith("Dock ·",System.StringComparison.Ordinal))
+            {
+                Scene="parkOnly";return;
+            }
             if(Scene=="reverse" && Get("gear")=="R" &&
                 !name.StartsWith("Park ",System.StringComparison.Ordinal) &&
                 name!="Select Park" && name!="Camera signal" && name!="Dock · Hazard flashers" &&
@@ -65,6 +72,7 @@ namespace Apex.R1
             bool wasGuest=Flag("guest");
             if(switchingProfile && !wasGuest && name=="Use guest") SaveOwnerDisplayAndSound();
             ApplyInteraction(name);
+            if(ParkedSetup(Scene) && !VerifiedPark)Scene="parkOnly";
             if(switchingProfile) FinishProfileSwitch(wasGuest);
             if(from==Scene)return;
             if((from=="pairCode" || from=="managePhone") && (Scene=="phone" || Scene=="media") &&

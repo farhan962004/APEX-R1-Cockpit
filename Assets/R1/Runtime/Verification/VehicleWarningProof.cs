@@ -56,12 +56,45 @@ namespace Apex.R1
             model.Set("abs","true"); model.Refresh(); player.Cabin.Refresh();
             Check(Primary()?.text=="Low oil pressure" && Row("abs")?.text=="ABS warning" && Row("lowFuel")!=null,"a new ABS signal refreshes the visible secondary list");
             foreach(var frame in ServiceFrame("36b Concurrent warnings"))yield return frame;
+            Tap("Inspect warning abs");
+            Check(Primary()?.text=="Low oil pressure" && player.Cabin.Root.Q<Label>("Primary warning advice").text.Contains("Stop safely") &&
+                player.Cabin.Root.Q<Label>("Secondary warning advice")?.text.Contains("anti-lock braking")==true,
+                "A parked driver can read ABS guidance with the primary stop instruction still in view");
+            foreach(var frame in ServiceFrame("36c Secondary warning advice"))yield return frame;
+            Tap("Cockpit back");
+            Check(model.Scene=="alerts" && Row("abs")!=null,"Back from a secondary warning restores the live list");
+            PathThrough("Inspect warning lowFuel","All active warnings","Inspect warning abs");
+            model.Set("abs","false");model.Refresh();player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q("Secondary warning advice")==null && Row("lowFuel")!=null && Row("abs")==null,
+                "When the inspected signal recovers, stale instructions disappear and other live faults remain");
+            model.Set("abs","true");model.Refresh();player.Cabin.Refresh();
+            Tap("Inspect warning caution");
             model.Set("oil","false");model.Set("redFault","false");model.Refresh();player.Cabin.Refresh();
-            Check(Primary()?.text=="Oil temperature high" && Row("abs")!=null && Row("lowFuel")!=null,"pressure recovery promotes hot oil and retains the ABS and fuel rows");
+            Check(Primary()?.text=="Oil temperature high" && player.Cabin.Root.Q("Secondary warning advice")==null &&
+                Row("abs")!=null && Row("lowFuel")!=null,"pressure recovery promotes the selected caution to primary and retains the ABS and fuel rows");
             foreach(string signal in new[]{"airbag","tpms","mil","battery"})model.Set(signal,"true");
             model.Refresh();player.Cabin.Refresh();
             Tap("Next warnings");
             Check(Row("lowFuel")!=null && player.Cabin.Root.Q<Button>("Previous warnings").enabledSelf,"overflow pages keep every warning reachable");
+            void SetParkedSample(bool parked)
+            {
+                model.Set("gear",parked?"P":"D");model.Set("gearLabel",parked?"PARK":"DRIVE");
+                model.Set("park",parked?"true":"false");model.Set("moving",parked?"false":"true");model.Set("speed",parked?"0":"32");
+                model.Refresh();player.Cabin.Refresh();
+            }
+            Tap("Inspect warning lowFuel");
+            SetParkedSample(false);
+            Check(model.Scene=="alerts" && Primary()?.text=="Oil temperature high" && player.Cabin.Root.Q("Secondary warning advice")==null &&
+                player.Cabin.Root.Q<Button>("Warning lamp guide")?.enabledSelf==false &&
+                player.Cabin.Root.Q<Button>("Inspect warning lowFuel")==null && Find("Acknowledge caution")!=null,
+                "Drive dismisses secondary browsing, retains the caution action and suppresses the indicator reference");
+            model.Press("Warning lamp guide");
+            Check(model.Scene=="alerts","A direct event cannot enter the reference in Drive");
+            SetParkedSample(true);
+            Tap("Warning lamp guide");
+            Check(model.Scene=="lamps","Selecting Park makes the indicator reference available");
+            SetParkedSample(false);
+            Check(model.Scene=="alerts" && Primary()!=null,"Leaving Park from the indicator reference restores live warnings");
             model.Present(CockpitState.PresentationStep.Reset);
             player.Cabin.Refresh();player.Instruments.Refresh();
         }

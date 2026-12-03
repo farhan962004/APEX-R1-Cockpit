@@ -118,7 +118,7 @@ namespace Apex.R1
             Kicker(secondary,30,26,620,active?"AUDIO ROUTING":"CONNECTION");
             ServiceFact(secondary,31,94,623,active?"Output":"Phone",active?"Cabin speakers":connected?"R1 demo phone":"Disconnected");
             Panel(secondary,31,155,626,1,Line);
-            ServiceFact(secondary,31,178,623,active?"Media":"Source",active?(F("wasPlaying")?"Resumes after call":"Paused"):"Bluetooth");
+            ServiceFact(secondary,31,178,623,active?"Media":"Connection type",active?(F("wasPlaying")?"Resumes after call":"Paused"):"Bluetooth");
             if(!active && connected)
                 ServiceChoice(secondary,31,253,364,65,"Manage devices","Manage devices","settings",Control.Ghost,CanConfigure);
             else Text(secondary,33,266,611,48,"Simulated hands-free connection",22,Quiet);
@@ -137,9 +137,19 @@ namespace Apex.R1
                 ServiceIdentity(identity,"user",V("account"),guest?"Guest settings use the Overview home page when the cockpit starts.":"Your cabin temperature, units and startup home page follow this profile.",Accent);
                 var options=SurfaceCard(p,970,ServiceTop,883,ServiceHeight);
                 Kicker(options,30,16,815,"DRIVERS");
-                ServiceRow(options,49,883,"Return to Robert","Robert",guest?"Switch profile":"Active","user",guest);
+                void DriverRow(float y,string action,string driver,bool active)
+                {
+                    if(!active){ServiceRow(options,y,883,action,driver,"Switch profile","user");return;}
+                    var current=Touch(options,14,y,855,69,action,()=>{},Control.Overlay,false);
+                    current.style.opacity=1;
+                    Glyph(current,13,20,29,"user",Accent);
+                    Text(current,56,0,365,67,driver,25,Ink,true);
+                    Text(current,462,0,310,67,"Active",25,Ink,true,TextAnchor.MiddleRight);
+                    Glyph(current,797,21,25,"check",Accent);
+                }
+                DriverRow(49,"Return to Robert","Robert",!guest);
                 Panel(options,31,119,815,1,Line);
-                ServiceRow(options,122,883,"Use guest","Guest",guest?"Active":"Switch profile","user",!guest);
+                DriverRow(122,"Use guest","Guest",guest);
                 Panel(options,31,198,815,1,Line);
                 Text(options,30,204,544,53,"Startup Home page",26,Ink,true);
                 if(guest)

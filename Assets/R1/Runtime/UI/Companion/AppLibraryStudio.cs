@@ -52,48 +52,60 @@ namespace Apex.R1
 
         void Apps(VisualElement p)
         {
-            Text(p, 184, 80, 675, 73, "Apps", 58, Ink, true, TextAnchor.MiddleLeft, true);
-            var library = Box(p, 177, 158, 1710, 385);
-            library.name = "App launcher";
-            Panel(library, 11, 190, 1679, 1, C("#2b383b"));
+            Text(p,184,78,726,78,"Apps",62,Ink,true,TextAnchor.MiddleLeft,true);
+            var library=Box(p,177,160,1710,F("alerts")?382:419);
+            library.name="App launcher";
+            bool parked=state.VerifiedPark;
+            Color drive=Aqua,cabin=C("#cac2a2"),vehicle=C("#bdcfb3");
+            float groupW=552,rowH=F("alerts")?79:88;
 
-            void App(int column, int row, string action, string title, string glyph, Color color)
+            VisualElement Group(int column,string title,Color tone)
             {
-                const float step = 284, width = 256, height = 174, plate = 96;
-                var target = Touch(library, 12 + column * step, row * 192 + 1, width, height, action,
-                    () => dispatch(action == "Weather app" ? "Outside conditions" : action), Control.Overlay, true, 18);
-                target.tooltip = title;
-                float x = (width - plate) / 2;
-                var socket = Panel(target, x, 13, plate, plate, Color.Lerp(Base, color, .21f), 21);
-                socket.style.overflow = Overflow.Hidden;
-                Border(socket, A(color, .55f));
-                Drawing(socket, 0, 0, plate, plate, pen => {
-                    Shape(pen, A(color, .10f), P(0, 0), P(95, 0), P(95, 23), P(0, 74));
-                    Stroke(pen, A(color, .5f), 1.3f, P(16, 2), P(80, 2));
-                    Stroke(pen, A(Color.black, .37f), 2, P(18, 93), P(78, 93));
-                });
-                if (action == "Cabin lighting") AmbientMark(socket, 21, 21, 54, color);
-                else Glyph(socket, 23, 23, 50, glyph, color);
-                if (action == "Warnings" && F("alerts"))
-                {
-                    var alert = Panel(target, x + 78, 8, 23, 23, F("redFault") ? Danger : Amber, 12);
-                    Border(alert, Base, 3);
-                }
-                Text(target, 2, 119, width - 4, 47, title, 28, Ink, true, TextAnchor.MiddleCenter);
+                float left=column*576;
+                var group=Box(library,left,0,groupW,54+4*rowH);
+                group.name="App group "+title;
+                Panel(group,0,0,groupW,2,C("#46554f"));
+                Panel(group,0,0,65,3,tone);
+                Text(group,0,8,groupW,38,title,24,tone,true);
+                return group;
             }
 
-            App(0, 0, "Navigation", "Navigation", "nav", C("#8fd7ec"));
-            App(1, 0, "Media", "Audio", "audio", C("#c7c0f2"));
-            App(2, 0, "Phone", "Phone", "phone", C("#a4d8b5"));
-            App(3, 0, "Climate", "Climate", "fan", C("#92d7d4"));
-            App(4, 0, "Weather app", "Weather", "light", C("#edcf88"));
-            App(5, 0, "Track", "Track", "flag", Track);
-            App(0, 1, "Vehicle", "Vehicle", "vehicle", C("#d0dbb8"));
-            App(1, 1, "Driver view", "Instruments", "driver", C("#bbcbd6"));
-            App(2, 1, "Trip summary", "Trip", "trip", C("#a5cbce"));
-            App(3, 1, "Warnings", "Warnings", "hazard", C("#e9c78a"));
-            App(4, 1, "Assistance", "Roadside", "help", C("#c5bed4"));
-            App(5, 1, "Cabin lighting", "Lighting", "light", C("#f2b3a4"));
+            void Row(VisualElement group,int index,string action,string name,string glyph,Func<string> detail,Color tone,bool locked=false)
+            {
+                var button=Touch(group,0,51+index*rowH,groupW,rowH-3,action,
+                    ()=>dispatch(action=="Weather app"?"Outside conditions":action),Control.Ghost,!locked,8);
+                // The reason remains legible when an interlock disables the target.
+                if(locked)button.style.opacity=1;
+                var mark=Panel(button,8,(rowH-51)*.5f,51,51,Color.Lerp(C("#192223"),tone,locked?.06f:.13f),12);
+                if(action=="Weather app" && state.WeatherFresh)
+                {
+                    var report=state.WeatherAt(state.WeatherRegion);
+                    WeatherSymbol(mark,9,9,33,report.Sky,WeatherNight(report.ObservedUtc??DateTime.UtcNow),tone);
+                }
+                else if(action=="Cabin lighting")AmbientMark(mark,11,11,29,locked?Muted:tone);
+                else Glyph(mark,11,11,29,glyph,locked?Muted:tone);
+                Text(button,78,5,groupW-133,rowH*.47f,name,29,locked?Muted:Ink,true);
+                Live(button,79,rowH*.49f,groupW-136,rowH*.38f,detail,21,locked?Amber:Muted);
+                Glyph(button,groupW-38,(rowH-23)*.5f,locked?20:15,locked?"lock":"chevron",locked?Amber:Quiet);
+                Panel(group,76,50+(index+1)*rowH,groupW-80,1,C("#34413f"));
+                button.tooltip=locked?name+" · Select Park":name;
+            }
+
+            var road=Group(0,"Driving",drive);
+            Row(road,0,"Navigation","Navigation","nav",()=>F("guide")?V("nextTurn"):F("arrived")?"Destination reached":"Map and saved places",drive);
+            Row(road,1,"Track","Track","flag",()=>V("session")=="Idle"?"Circuits and lap timing":state.SelectedCircuit.Name+"  ·  "+V("session"),drive);
+            Row(road,2,"Weather app","Weather","light",()=>state.WeatherFresh?state.AmbientText+"  ·  "+state.SkyText:state.SkyText,drive);
+            Row(road,3,"Trip summary","Trip","trip",()=>parked?V("tripDistance")+"  ·  Trip computer":"Select Park for the trip report",drive,!parked);
+            var room=Group(1,"Cabin",cabin);
+            Row(room,0,"Media","Audio","audio",()=>F("callActive")?"Call in progress":V("song"),cabin);
+            Row(room,1,"Phone","Phone","phone",()=>F("callActive")?"Call in progress":F("valet")?"Personal devices hidden":F("phone")?"R1 demo phone":parked?"Connect a phone":"Park to pair a phone",cabin);
+            Row(room,2,"Climate","Climate","fan",()=>V("tempDisplay")+"  ·  "+ClimateSummary(),cabin);
+            Row(room,3,"Cabin lighting","Lighting","light",()=>state.AmbientSummary,cabin);
+            var car=Group(2,"Vehicle",vehicle);
+            Row(car,0,"Warnings","Warnings","hazard",()=>F("alerts")?V("alertTitle"):"Vehicle warnings and telltales",F("redFault")?Danger:F("caution")?Amber:vehicle);
+            Row(car,1,"Vehicle","Vehicle status","vehicle",()=>F("core")?"Fuel  "+V("fuel")+"  ·  "+state.ThermalStatus:"Vehicle data unavailable",vehicle);
+            Row(car,2,"Driver view","Instruments","driver",()=>V("driverView")+" view",vehicle);
+            Row(car,3,"Assistance","Roadside","help",()=>parked?"Assistance and vehicle location":"Select Park for assistance",vehicle,!parked);
         }
     }
 }

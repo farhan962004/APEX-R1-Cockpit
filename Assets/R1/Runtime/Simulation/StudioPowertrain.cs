@@ -142,7 +142,12 @@ namespace Apex.R1
             if (!(seconds > 0) || double.IsInfinity(seconds) || Flag("pause")) return;
             if (ParkingActive)
             {
-                if (!Flag("core")) return;
+                if (!Flag("core"))
+                {
+                    cameraClock+=seconds;
+                    cameraSampleValid=false;
+                    return;
+                }
                 while (seconds > .1) { StepParking(.1f); seconds -= .1; }
                 if (seconds > .000001) StepParking((float)seconds);
                 return;

@@ -12,6 +12,8 @@ namespace Apex.R1
             string[] actions = { "Navigation", "Media", "Phone", "Climate", "Weather app", "Track",
                 "Vehicle", "Driver view", "Trip summary", "Warnings", "Assistance", "Cabin lighting" };
             Check(grid != null && grid.Query<Button>().ToList().Count == actions.Length, "The launcher has twelve unique app places");
+            foreach (string section in new[] { "Driving", "Cabin", "Vehicle" })
+                Check(grid.Q("App group " + section)?.Query<Button>().ToList().Count == 4, "Four stable controls in the " + section + " group");
             foreach (string action in actions)
                 Check(grid.Query<Button>(action).ToList().Count == 1, "One launcher button for " + action);
         }
@@ -44,6 +46,8 @@ namespace Apex.R1
                 player.Cabin.Root.Q<Label>("Weather reading").text == "15°C" && model.AmbientText == "18°C" &&
                 model.SelectedCircuit == CircuitDirectory.Apex && model.NearbyCircuit == null,
                 "A saved circuit has its own station. Browsing it changes neither vehicle position nor timing selection");
+            Check(player.Cabin.Root.Q("Weather hourly outlook") != null && player.Cabin.Root.Q("Weather driving outlook") == null,
+                "Park exposes the hourly outlook for the selected station");
             yield return new WaitForEndOfFrame(); Shot(1, "Weather Quarry forecast");
             Tap("Outside conditions");
             Check(player.Cabin.Root.Q<Label>("Weather location name").text == CircuitDirectory.Apex.Name,
@@ -92,6 +96,16 @@ namespace Apex.R1
             Check(model.Scene == "tripReport" && player.Cabin.Root.Q<Label>("Trip destination").text == "Circuit Approach",
                 "The next trip and its route button feature the active destination ahead of the last completed one");
             yield return new WaitForEndOfFrame(); Shot(1, "Trip second route");
+            PathThrough("Open apps", "Weather app", "Weather location quarry", "Simulation strip", "Sim Drive", "Sim Close");
+            Check(!model.VerifiedPark && player.Cabin.Root.Q<Label>("Weather location name")?.text == model.WeatherRegion.Name &&
+                player.Cabin.Root.Q<Label>("Weather reading")?.text == model.AmbientText &&
+                player.Cabin.Root.Q("Weather driving outlook") != null && player.Cabin.Root.Q("Weather hourly outlook") == null &&
+                player.Cabin.Root.Q("Weather location quarry") == null, "Entering Drive dismisses the browsed station and shows only the local road outlook");
+            yield return new WaitForEndOfFrame(); Shot(1, "Weather driving outlook");
+            Tap("Open apps");
+            CheckAppGrid();
+            Check(!player.Cabin.Root.Q<Button>("Trip summary").enabledInHierarchy && !player.Cabin.Root.Q<Button>("Assistance").enabledInHierarchy &&
+                player.Cabin.Root.Q<Button>("Climate").enabledInHierarchy, "The app directory keeps its places and explains the two parked interlocks in Drive");
         }
     }
 }

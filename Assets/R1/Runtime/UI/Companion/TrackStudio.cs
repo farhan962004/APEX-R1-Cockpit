@@ -270,7 +270,13 @@ namespace Apex.R1
                 Color tone = track ? Track : Road;
                 Panel(panel, 2, 2, 6, 359, current ? tone : Line);
                 if (track) CircuitTrace(panel, 431, 50, 365, 165, false);
-                else Picture(panel, 405, 58, 411, 171, "Studio/coupe", Color.white);
+                else
+                {
+                    var garage = Box(panel, 414, 41, 388, 167);
+                    garage.style.overflow = Overflow.Hidden;
+                    // Crop only the empty garage wall. Leave the roof, splitter and rear bumper visible.
+                    Picture(garage, -220, -3, 610, 203, R1CabinArtwork.Exterior, Color.white);
+                }
                 Glyph(panel, 32, 27, 37, track ? "track" : "vehicle", tone);
                 Text(panel, 28, 83, 423, 86, track ? "Track" : "Road", 66, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(panel, 32, 177, 443, 56, track ? "Lap timing and shift cues" : "Navigation and trip distance", 25, Muted);

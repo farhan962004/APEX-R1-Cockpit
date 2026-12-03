@@ -166,7 +166,7 @@ namespace Apex.R1
                     () => dispatch("Play next recording"), Control.Ghost, next != null);
                 Text(preview, 5, 3, 452, 30, F("repeatOne") ? "Skip to" : "Up next", 20, Muted);
                 Text(preview, 5, 30, 452, 43, next?.Title ?? "End of queue", 28, Ink, true);
-                Key(p, x + width - 202, 462, 202, 60, "Open music queue", "Queue", "list", Control.Soft);
+                Key(p, x + width - 202, 462, 202, 60, "Open music queue", "Queue", "list", Control.Soft,null,state.CanExploreMusic);
             }
             else
             {
@@ -178,8 +178,7 @@ namespace Apex.R1
 
             Panel(p, 1308, 98, 1, 438, Line);
             const float sx = 1343, sw = 529;
-            Kicker(p, sx, 89, 270, "SOURCE");
-            Key(p, sx + 321, 79, 208, 53, "Audio sound settings", "Sound", "settings", Control.Ghost);
+            Kicker(p, sx, 89, 482, "AUDIO SOURCE");
             void Source(float y, string action, string title, string subtitle, string glyph, bool selected)
             {
                 var row = Touch(p, sx, y, sw, 67, action, () => dispatch(action), selected ? Control.Selected : Control.Ghost);
@@ -188,21 +187,19 @@ namespace Apex.R1
                 Text(row, 68, 35, 401, 26, subtitle, 18, Muted);
                 Glyph(row, sw - 47, 21, 24, "right", selected ? tint : Muted);
             }
-            Source(139, "APEX Sessions", "APEX Sessions", SessionRecording.Library.Length + " recordings  ·  Playlists", "list", local);
+            Source(139, "APEX Sessions", "APEX Sessions", state.VerifiedPark ? SessionRecording.Library.Length + " recordings  ·  Playlists" : "Quick play", "list", local);
             Source(211, "FM radio", "FM radio", "3 Windsor presets", "signal", fm);
             string phoneStatus = F("valet") ? "Private in Valet" : F("phone") ? "R1 demo phone connected" :
                 !F("core") ? "Vehicle data unavailable" : state.VerifiedPark ? "Pair a phone" : "Park to pair";
             Source(283, "Bluetooth audio", "Bluetooth", phoneStatus, "bluetooth", !local && !fm);
             Panel(p, sx, 362, sw, 1, Line);
-            Kicker(p, sx, 369, 200, "VOLUME");
-            var mute = Touch(p, sx + sw - 135, 362, 135, 49, "Mute output", ToggleMediaMute, Control.Ghost);
-            Live(mute, 0, 0, 132, 47, () => Reading(V("volume"), 0) > 0 ? "Mute" : "Unmute", 21, Aqua, true, TextAnchor.MiddleCenter);
-            MusicVolume(p, sx, 407, sw);
-            var sync = Touch(p, sx, 481, sw, 59, "Toggle music sync", () => dispatch("Toggle music sync"),
-                state.MusicSyncEnabled ? Control.Selected : Control.Ghost, state.CanToggleMusicSync);
-            Glyph(sync, 13, 14, 29, "light", tint);
-            Text(sync, 56, 2, 446, 29, "Music-reactive light", 21, Ink, true);
-            Live(sync, 56, 30, 448, 24, () => !state.CanToggleMusicSync && !state.MusicSyncEnabled ? F("valet") ? "Unavailable in Valet" : "Park to enable" : state.MusicSyncStatus, 17, Muted);
+            Kicker(p, sx, 377, sw, "CABIN LIGHTING");
+            var sync = Touch(p, sx, 419, sw, 91, "Toggle music sync", () => dispatch("Toggle music sync"),
+                state.MusicSyncEnabled ? Control.Selected : Control.Soft, state.CanToggleMusicSync);
+            Glyph(sync, 17, 26, 34, "light", tint);
+            Text(sync, 69, 8, 342, 41, "Music sync", 27, Ink, true);
+            Live(sync, 70, 49, 369, 33, () => !state.CanToggleMusicSync && !state.MusicSyncEnabled ? F("valet") ? "Unavailable in Valet" : "Park to enable" : state.MusicSyncStatus, 20, Muted);
+            SwitchThumb(sync,sw-88,25,"Music sync",state.MusicSyncEnabled);
             sync.tooltip = state.MusicSyncStatus;
         }
 

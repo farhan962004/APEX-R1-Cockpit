@@ -5,7 +5,7 @@ namespace Apex.R1
 {
     internal enum ParkingSide { Rear, Front, Left, Right }
     [Flags]
-    internal enum ParkingDirections { None=0, Rear=1, Front=2, Left=4, Right=8 }
+    internal enum ParkingDirections { None=0, Rear=1, Front=2, Left=4, Right=8, All=Rear|Front|Left|Right }
 
     internal readonly struct ParkingObstacle
     {
@@ -46,8 +46,25 @@ namespace Apex.R1
         internal bool ParkingOffsetCourse { get; private set; }
         internal bool ParkingChimesMuted { get; private set; }
         internal bool ParkingBlocked { get; private set; }
+        internal bool ParkingStopped => ParkingSpeed == 0;
+        internal string ParkingMotionStatus => !Flag("core") ? "Speed unavailable" : ParkingStopped ?
+            (ParkingBlocked ? "Stopped at obstacle" : "Stationary") :
+            ParkingSpeed * 3.6f < 1 ? "Creeping · <1 km/h" : Get("speed")+" km/h · Reverse";
         internal bool ParkingBoundaryReached { get; private set; }
-        internal bool ParkingSensorsAvailable => Flag("core") && Scene == "reverse";
+        internal ParkingDirections ParkingSensorFaults { get; private set; }
+        internal bool ParkingSensorsAvailable => Flag("core") && Scene == "reverse" && ParkingSensorFaults != ParkingDirections.All;
+        internal bool ParkingSectorAvailable(ParkingSide side) => ParkingSensorsAvailable && ((int)ParkingSensorFaults & (1 << (int)side)) == 0;
+        const double CameraStaleSeconds = .5;
+        double cameraClock, lastCameraFrame;
+        bool cameraSampleValid;
+        internal Vector2 CameraFramePosition { get; private set; }
+        internal float CameraFrameHeading { get; private set; }
+        internal int CameraFrameSteering { get; private set; }
+        internal float CameraFrameRearRange { get; private set; }
+        internal bool CameraFramesHeld { get; private set; }
+        internal bool ParkingCameraStale => ParkingActive && Flag("core") && Flag("cameraOK") &&
+            (!cameraSampleValid || cameraClock-lastCameraFrame >= CameraStaleSeconds);
+        internal bool ParkingCameraFresh => ParkingActive && Flag("core") && Flag("cameraOK") && !ParkingCameraStale;
         readonly float[] parkingClearances = new float[4];
         float closestParkingRange = float.PositiveInfinity;
         ParkingDirections closestParkingDirections;
@@ -63,6 +80,9 @@ namespace Apex.R1
             ParkingSteering = 0;
             ParkingBlocked = false;
             ParkingBoundaryReached = false;
+            CameraFramesHeld = false;
+            cameraClock = 0;
+            ParkingSensorFaults = ParkingDirections.None;
             ThrottleHeld = BrakeHeld = false;
             if (fullReset)
             {
@@ -70,9 +90,19 @@ namespace Apex.R1
                 ParkingChimesMuted = false;
             }
             UpdateParkingSensors();
+            CaptureParkingFrame();
         }
 
-        internal float ParkingClearance(ParkingSide side) => ParkingSensorsAvailable ? parkingClearances[(int)side] : float.NaN;
+        void CaptureParkingFrame()
+        {
+            lastCameraFrame=cameraClock;
+            cameraSampleValid=Flag("core") && Flag("cameraOK");
+            CameraFramePosition=ParkingPosition;
+            CameraFrameHeading=ParkingHeading;
+            CameraFrameSteering=ParkingSteering;
+            CameraFrameRearRange=ParkingClearance(ParkingSide.Rear);
+        }
+        internal float ParkingClearance(ParkingSide side) => ParkingSectorAvailable(side) ? parkingClearances[(int)side] : float.NaN;
         internal float ClosestParkingObstacle() => ParkingSensorsAvailable ? closestParkingRange : float.NaN;
 
         void UpdateParkingSensors()
@@ -85,13 +115,13 @@ namespace Apex.R1
             {
                 float clearance = MeasureParkingClearance((ParkingSide)i,right,forward);
                 parkingClearances[i] = clearance;
-                closestParkingRange = Mathf.Min(closestParkingRange,clearance);
+                if (((int)ParkingSensorFaults & (1 << i)) == 0) closestParkingRange = Mathf.Min(closestParkingRange,clearance);
             }
             if (float.IsPositiveInfinity(closestParkingRange)) return;
             // If two sensors have the same displayed decimetre, acknowledge both directions.
             int nearestDecimetre = Mathf.RoundToInt(closestParkingRange * 10);
             for (int i=0; i<parkingClearances.Length; i++)
-                if (!float.IsPositiveInfinity(parkingClearances[i]) && Mathf.RoundToInt(parkingClearances[i]*10)==nearestDecimetre)
+                if (((int)ParkingSensorFaults & (1 << i)) == 0 && !float.IsPositiveInfinity(parkingClearances[i]) && Mathf.RoundToInt(parkingClearances[i]*10)==nearestDecimetre)
                     closestParkingDirections |= (ParkingDirections)(1 << i);
         }
 
@@ -120,8 +150,25 @@ namespace Apex.R1
         bool ParkingAction(string name)
         {
             if (!ParkingActive) return false;
+            const string sensor = "Park sensor ";
+            if (name.StartsWith(sensor,StringComparison.Ordinal) && Enum.TryParse(name.Substring(sensor.Length),out ParkingSide side) && (int)side>=0 && (int)side<4)
+            {
+                ParkingSensorFaults ^= (ParkingDirections)(1 << (int)side);
+                UpdateParkingSensors();
+                return true;
+            }
             switch (name)
             {
+                case "Camera signal":
+                    Flag("cameraOK",!Flag("cameraOK"));
+                    CameraFramesHeld=false;
+                    if (Flag("cameraOK")) CaptureParkingFrame();
+                    return true;
+                case "Park freeze camera":
+                    if (!Flag("cameraOK") || !Flag("core")) return true;
+                    CameraFramesHeld=!CameraFramesHeld;
+                    if (!CameraFramesHeld) CaptureParkingFrame();
+                    return true;
                 case "Park steering left": ParkingSteering = -1; return true;
                 case "Park steering centre": ParkingSteering = 0; return true;
                 case "Park steering right": ParkingSteering = 1; return true;
@@ -147,7 +194,7 @@ namespace Apex.R1
             if (!canMove) ThrottleHeld = false;
             bool pull = canMove && ThrottleHeld && !BrakeHeld;
             if (!pull) { ParkingBlocked = false; ParkingBoundaryReached = false; }
-            ParkingSpeed = Mathf.MoveTowards(ParkingSpeed,pull ? 1.38f : 0,dt * (BrakeHeld || !canMove ? 4.5f : pull ? 1.2f : 2.3f));
+            ParkingSpeed = Mathf.MoveTowards(ParkingSpeed,pull && !ParkingBlocked ? 1.38f : 0,dt * (BrakeHeld || !canMove ? 4.5f : pull ? 1.2f : 2.3f));
             float distance = ParkingSpeed * dt;
             float heading = ParkingHeading - ParkingSteering * distance * .24f;
             Vector2 next = ParkingPosition - ParkingForward((ParkingHeading + heading) * .5f) * distance;
@@ -166,8 +213,10 @@ namespace Apex.R1
                 UpdateParkingSensors();
             }
             SampleTripPhysics(dt, ParkingSpeed * 3.6, ParkingSpeed * 3.6, distance);
-            Flag("moving",ParkingSpeed > 0);
+            Flag("moving",!ParkingStopped);
             Set("speed",Math.Round(ParkingSpeed * 3.6f,MidpointRounding.AwayFromZero).ToString(Invariant));
+            cameraClock+=dt;
+            if (Flag("cameraOK") && !CameraFramesHeld && (!cameraSampleValid || cameraClock-lastCameraFrame>=1d/30)) CaptureParkingFrame();
         }
 
         bool ParkingPoseClear(Vector2 position,float angle,out bool boundary)

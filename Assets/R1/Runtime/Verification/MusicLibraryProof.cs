@@ -36,6 +36,22 @@ namespace Apex.R1
             Check(model.Scene == "media" && model.Flag("redFault") && model.Get("song") == prior &&
                 player.Cabin.Root.Q<Button>("Music key A") == null, "A critical warning dismisses deep browsing and keeps the source");
             PathThrough("Simulation strip", "Sim Signals", "Sim Restore oil signals", "Sim Close", "APEX Sessions", "Search music");
+            var queryField=player.Cabin.Root.Q<TextField>("Music query field");
+            queryField.value="North Channel";
+            Check(model.MusicQuery=="North Channel" && model.MusicResults().Single().Title=="Rain on Glass" &&
+                ReferenceEquals(queryField,player.Cabin.Root.Q<TextField>("Music query field")),
+                "Physical-text and paste edits filter the same catalogue in place and retain the input control");
+            queryField.Focus();
+            using(var confirm=KeyDownEvent.GetPooled(new Event { type=EventType.KeyDown, keyCode=KeyCode.Return }))
+            { confirm.target=queryField; queryField.SendEvent(confirm); }
+            Check(model.Scene=="media" && model.Get("song")=="Rain on Glass","Enter plays the single matching master");
+            // The UITK key event finishes before the player builds the new page in its next update.
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            Check(player.Cabin.Root.Q<TextField>("Music query field")==null && Find("APEX Sessions").enabledInHierarchy,
+                "The next rendered frame replaces the search keyboard with the usable Now Playing source selector");
+            PathThrough("APEX Sessions","Search music");
+            prior=model.Get("song");
             PathThrough("Music key M", "Music key O", "Music key X", "Music backspace");
             Check(model.MusicQuery == "MO" && model.MusicResults().Any(item => item.Title == "Coastline"), "Search matches an artist and delete corrects a typo");
             PathThrough("Clear music search", "Music key B", "Music key L", "Music key U");
@@ -83,7 +99,8 @@ namespace Apex.R1
             Check(!model.Flag("shuffleMusic") && model.QueuedNext.Title == "Blue Hour", "Turning shuffle off restores the remaining programme order");
             PathThrough("APEX Sessions", "Rain on Glass");
             Check(model.RepeatLabel == "Repeat off" && !player.Cabin.Root.Q<Button>("Next").enabledInHierarchy &&
-                !player.Cabin.Root.Q<Button>("Dock · ›").enabledInHierarchy, "Both Next controls agree at the end of the list");
+                player.Cabin.Root.Q<Button>("Dock · ›")==null && player.Cabin.Root.Q<VisualElement>("Dock volume slider")!=null,
+                "Now Playing has one transport and retains the global volume control");
             var output = player.transform.Find("Cabin media").GetComponent<AudioSource>();
             float deadline = Time.realtimeSinceStartup + 4;
             while ((!output.isPlaying || output.timeSamples == 0) && Time.realtimeSinceStartup < deadline) yield return null;
@@ -98,10 +115,11 @@ namespace Apex.R1
                 ", queue finished=" + model.QueueFinished + ", transport=" + model.Flag("playing") +
                 ", song=" + model.Get("song") + ", timeline=" + model.PlaybackSeconds + "/" + model.ClipSeconds);
             yield return new WaitForEndOfFrame(); Shot(1, "Music 06 Queue finished");
-            PathThrough("Repeat recording", "Repeat recording");
-            Check(model.RepeatLabel == "Repeat list" && !model.Flag("playing") && Find("Next").enabledInHierarchy && Find("Dock · ›").enabledInHierarchy,
+            Tap("Home"); Check(!player.Cabin.Root.Q<Button>("Dock · ›").enabledInHierarchy,"Dock Next is disabled at the end, too");
+            PathThrough("Dock · Open media","Repeat recording", "Repeat recording");
+            Check(model.RepeatLabel == "Repeat list" && !model.Flag("playing") && Find("Next").enabledInHierarchy,
                 "Explicit list repeat supplies the next pass without starting playback");
-            Tap("Dock · ›");
+            PathThrough("Home","Dock · ›","Dock · Open media");
             Check(model.Get("song") == "Night Vector" && !model.Flag("playing"), "An explicit dock skip preserves paused transport");
             Tap("Repeat recording");
             PathThrough("APEX Sessions", "Blue Hour");
@@ -122,6 +140,8 @@ namespace Apex.R1
             Tap("APEX Sessions");
             Check(!player.Cabin.Root.Q<Button>("Search music").enabledInHierarchy && player.Cabin.Root.Q<Button>("Recording options Blue Hour") == null,
                 "Driving keeps tap-to-play and closes the search keyboard and editor");
+            model.Press("Open playlists"); model.Press("Open music queue");
+            Check(model.Scene=="collection","Driving quick play cannot open deep browsing through a command alias");
         }
     }
 
@@ -162,6 +182,23 @@ namespace Apex.R1
             Require(model.Get("song") == "Night Vector" && !model.Flag("playing"), "explicit next keeps paused audio paused");
             model.AdvanceSession();
             Require(model.Get("song") == "Night Vector", "an idle transport ignores clip-end notifications");
+            Press("APEX Sessions","Search music");
+            model.SetMusicQuery("private rehearsal");
+            Press("Open driver profile","Use guest");
+            Require(model.Flag("guest") && !model.PersonalMusic && model.MusicQuery=="" && model.QueueName==CockpitState.Catalogue,
+                "Guest clears the previous driver's query, play history and custom queue");
+            Press("Home","Dock · Open media","APEX Sessions","Open playlists","Playlist My mix");
+            Require(model.Scene=="musicPlaylists","Guest cannot open the owner's personal mix");
+            var driver=new CockpitState(document);
+            driver.Ready();
+            var defaults=driver.DrivingRecordings();
+            Require(defaults.Select(item=>item.Recording.Title).SequenceEqual(new[]{"Night Vector","Coastline","Blue Hour"}),
+                "Default quick play exposes the current master, next in queue and the curated Night drive set");
+            foreach (var action in new[]{"Dock · Open media","APEX Sessions","Open playlists","Playlist Night drive","Play playlist"}) driver.Press(action);
+            driver.Operate("Start"); driver.Advance(1); driver.Operate("Drive");
+            driver.Press("Dock · Open media"); driver.Press("APEX Sessions"); driver.Press("Blue Hour");
+            Require(driver.Scene=="media" && driver.Get("song")=="Blue Hour" && driver.QueueName==CockpitState.NightDrive,
+                "Selecting the next driving suggestion advances the active playlist without replacing its remaining queue");
         }
     }
 }

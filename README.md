@@ -5,18 +5,28 @@ An editable Unity project for the Ottawa Infotainment challenge. One vehicle sta
 ## Open the project
 
 1. Clone the team repository or extract the project archive. In Unity Hub choose **Projects → Add → Add project from disk**. Select the folder that directly contains **Assets**, **Packages** and **ProjectSettings**.
-2. Use **Unity 6000.6.8f1**. Hub can install that Editor if needed. Let Unity finish its first import and package restore.
-3. Select **APEX R1 → Open cockpit scene**, then **Play ▶** and click the **Game** tab. The scene is `Assets/R1/Scenes/Cockpit.unity`. The bottom preview controls switch between both displays, instruments, companion and the in-car installation. Stop Play before editing.
+2. Use **Unity 6000.6.9f1**. Hub can install that Editor if needed. Let Unity finish its first import and package restore.
+3. Select **APEX R1 → Open cockpit scene**, press **Play ▶** and click the **Game** tab to give it keyboard focus. The scene is `Assets/R1/Scenes/Cockpit.unity`. It opens the same Drive desk as the Windows player. Stop Play before editing.
 
 Unity Hub may show a deprecation notice for the built-in render pipeline used by this UI Toolkit project. The pinned Editor version is in `ProjectSettings/ProjectVersion.txt`.
 
-For a Windows demonstration, extract the whole ZIP and keep the files together. On a laptop, double-click **Open laptop preview.cmd** to see the instruments above the touch display. Drag any window edge or double-click the title bar to maximize. **Open side-by-side preview.cmd** shows the Ottawa layout with the instruments on the left. **Open in-car preview.cmd** shows the cockpit interior. With two monitors in Windows **Extend** mode, open **APEX R1.exe** directly for one display per monitor. The player runs locally without signing in.
+For the Windows demonstration, extract the whole ZIP, keep the player files together, and double-click **APEX R1.exe** or **Open drive desk.cmd**. A resizable window opens even when several monitors are connected. Drag an edge to resize it or double-click the title bar to maximize. For separate full-screen instrument and companion outputs, set Windows to **Extend** and run **Open dual displays.cmd**.
 
 ## A first drive
 
-[Driver and passenger journey map](Docs/Driver%20journeys.md) · [The mounted cockpit in Unity](Docs/Installed%20cockpit.jpg) · [One drive in six frames](Docs/Drive%20in%20six%20frames.jpg)
+[Monitor review and checked rehearsal plan](Docs/Monitor%20presentation%20review.md) · [Driver and passenger journey map](Docs/Driver%20journeys.md) · [The mounted cockpit in Unity](Docs/Installed%20cockpit.jpg) · [One drive in six frames](Docs/Drive%20in%20six%20frames.jpg)
 
-In the single-window player or Unity **Game** tab, use **F5** to stack the two displays, **F1** for instruments, **F2** for the touch companion, **F3** for the side-by-side Ottawa layout, or **F4** for the installation. The toolbar offers the same views. Switching views keeps the current drive and window size. Each 1920 × 720 display scales proportionally. [The OI layout running in Unity](Docs/OI%20paired%20displays.jpg)
+The opening waits for the presenter. Press **Space** to play or pause, **← / →** to move a second, **Home** to restart, or **Enter** to enter the cockpit. **F2** enlarges the opening on the companion for a projector. **F6** returns to the desk at the same moment. The desk offers mouse controls for playback and seeking. Use **Replay intro** while safely parked to show it again.
+
+**F6 · Drive desk** stacks the two native screens beside mouse controls on a regular monitor. On an ultrawide, it puts the driver on the left and companion on the right above those controls. **F1** enlarges the instruments, **F2** enlarges the companion, **F3** pairs them in the Ottawa arrangement, **F4** places both live outputs in the photographed cabin, and **F5** stacks them without the presenter controls. In F4 choose **Inspect dash** for a closer view of both active screens and the top of the steering wheel. **Full cabin** restores the original framing. You can operate the companion in either view. Every preview uses the current vehicle state and preserves each screen's 1920 × 720 proportions. [OI paired displays](Docs/OI%20paired%20displays.jpg)
+
+| Desktop task | Keyboard or mouse |
+| --- | --- |
+| Start or shut down | **I** starts the engine in Park. **I** while running asks for shutdown. Press **Y** to confirm or **Esc** to keep running. |
+| Drive, reverse, park | **D** selects Drive or takes control of a staged speed sample. **R** selects Reverse from Park. Brake to a complete stop before **P**. |
+| Accelerate and brake | Hold **W / ↑** to accelerate or creep in Reverse. Hold **S / ↓** to brake. The desk also has two holdable mouse pedals. |
+| Shift | **M** switches between automatic and manual in Drive. **Q / E** shift down or up when the gear is available. |
+| Open a companion app | **H** Home, **N** Map, **A** Audio, **G** Apps, **Esc** Back. Search fields receive typed letters. Switching away from the Windows player releases held pedals. |
 
 | Driver's intention | What to touch | What to look for |
 | --- | --- | --- |
@@ -33,7 +43,7 @@ Road shifts earlier under a light pedal. Track holds a lower gear and changes ra
 
 The default demonstration starts with warm oil at 92°C and coolant at 88°C. To rehearse a cold start, stage the cold engine in Park with ignition off. Oil and coolant begin at the simulated outside temperature. The cluster shows **Oil warm-up** while the car can drive. Oil heats more slowly than coolant, responds to time and engine load, and retains heat after shutdown. For this fictional R1, starting a performance run requires a valid oil reading from 70°C up to 125°C exclusive and clear oil warnings. At an 18°C start, idling takes about five simulated minutes to reach 70°C. The explicit warm-restart fixture provides a shorter track rehearsal.
 
-On a keyboard, click the Game view, start the engine and select **Sim → Drive** first. Hold **W / S** for accelerator and brake. In manual, **E / Q** shift up and down. The desktop preview offers **F1** for instruments, **F2** for the companion, **F3** for both and **F4** for the live displays inside the APEX cabin. You can switch views mid-drive and touch the displays in any view. On a two-monitor desktop, start with `-r1-window -r1-interior` to open the in-car preview in one window. With a started engine and active route in Park, **Shift+1** selects Drive and accelerates towards 60 km/h, **Shift+2** stages a final approach, and **Shift+3** parks after the car stops.
+With a running engine and active route in Park, **Shift+1** rehearses the drive towards 60 km/h, **Shift+2** stages the final approach, and **Shift+3** parks once the car stops. For direct launch into a specific preview, pass `-r1-instruments`, `-r1-companion`, `-r1-side-by-side`, `-r1-interior` or `-r1-stacked` to the executable. `-r1-dual` selects separate full-screen outputs on two monitors.
 
 ## Try parking assist
 
@@ -66,6 +76,7 @@ Run the Windows player with `-r1-gallery "C:\Temp\R1-full"` for the native walkt
 | Work on | Location |
 | --- | --- |
 | Scene and display startup | `Assets/R1/Scenes/Cockpit.unity` and `Assets/R1/Runtime/CockpitPlayer.cs` |
+| Desktop views, controls and key bindings | `Assets/R1/Runtime/UI/MonitorLayout.cs`, `DesktopDriveDesk.cs` and `MonitorInput.cs` |
 | Speed, shifting, ignition, warning and route state | `Assets/R1/Runtime/Simulation/` |
 | Speedometer, RPM flag and telltales | `Assets/R1/Runtime/UI/Cluster/InstrumentStudio.cs` |
 | Home, widgets, climate, maps, audio and weather | `Assets/R1/Runtime/UI/Companion/` |
@@ -95,4 +106,4 @@ Before merging, run **APEX R1 → Verify simulation**, then play through the mat
 
 The team can compare display size and the vehicle reference under **APEX R1 → Installation dimensions**. The physical assumptions and on-device checks are in the [installation notes](Docs/Display%20installation.md).
 
-The Windows player uses separate driver and companion outputs when Unity detects two displays. One display offers the combined desktop preview. GPS, weather, Bluetooth, FM presets and vehicle signals are local scenarios. The recorded music actually plays. The engine and eight-speed calibration describe the fictional R1. The Ottawa target still needs a device run to check deployment, frame rate, physical touch targets, display order and telltale visibility. See `Licences/Asset credits.txt` for the symbol and artwork references.
+The Windows player opens Drive desk by default and supports separate full-screen driver and companion outputs through the dual-display launcher. GPS, weather, Bluetooth, FM presets and vehicle signals are local scenarios. The recorded music actually plays. The engine and eight-speed calibration describe the fictional R1. The Ottawa target still needs a device run to check deployment, frame rate, physical touch targets, display order and telltale visibility. See `Licences/Asset credits.txt` for the symbol and artwork references.

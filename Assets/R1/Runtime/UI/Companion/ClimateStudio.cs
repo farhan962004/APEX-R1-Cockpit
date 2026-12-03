@@ -186,32 +186,33 @@ namespace Apex.R1
             bool manualAllowed=!F("defrost");
             int fan=(int)Reading(V("fan"),0);
             var air=SurfaceCard(p,194,168,873,368,true);
-            Kicker(air,28,18,649,"FAN SPEED");
-            Text(air,706,11,129,48,fan==0?"Off":fan+" / 5",26,Ink,true,TextAnchor.MiddleRight);
-            Round(air,29,78,66,"Fan −","minus",null,manualAllowed&&fan>0);
+            Kicker(air,28,18,480,"FAN SPEED");
+            Text(air,430,11,406,45,!manualAllowed?"MAX · fan 5":V("automatic")=="Auto"?"Automatic":
+                fan==0?"Ventilation off":"Manual",22,manualAllowed?Muted:Amber,true,TextAnchor.MiddleRight);
             for(int i=0;i<6;i++){
                 int speed=i;
-                Key(air,113+i*109,81,96,61,"Fan level "+speed,speed==0?"Off":speed.ToString(),null,fan==speed?Control.Selected:Control.Soft,null,manualAllowed);
+                var detent = Touch(air,29+i*135,67,128,81,"Fan level "+speed,()=>dispatch("Fan level "+speed),
+                    fan==speed?Control.Selected:Control.Soft,manualAllowed);
+                Text(detent,6,5,116,42,speed==0?"Off":speed.ToString(),29,Ink,true,TextAnchor.MiddleCenter);
+                for(int mark=0;mark<5;mark++)
+                    Panel(detent,35+12*mark,58-mark*2,8,4+mark*2,mark<speed?(fan==speed?Accent:Muted):Line,2);
+                detent.tooltip = manualAllowed ? "Set fan to "+(speed==0?"off":speed.ToString()) : "Front MAX defrost controls the fan";
+                detent.RegisterCallback<KeyDownEvent>(e=>{
+                    if(!manualAllowed || e.keyCode!=KeyCode.LeftArrow && e.keyCode!=KeyCode.RightArrow)return;
+                    int next=Mathf.Clamp((int)Reading(V("fan"),0)+(e.keyCode==KeyCode.RightArrow?1:-1),0,5);
+                    dispatch("Fan level "+next);
+                    e.StopPropagation();
+                });
             }
-            Round(air,767,78,66,"Fan +","plus",null,manualAllowed&&fan<5);
-            for (int i=0;i<5;i++)
-            {
-                int segment = i;
-                var bar = Panel(air,28+i*27,152,20,8,Line,3);
-                animation.Add(_=>bar.style.backgroundColor = Color.Lerp(Line,Aqua,Mathf.Clamp01(airflowStrength * 5 - segment)));
-            }
-            Text(air,174,144,658,30,!manualAllowed ? "Fan locked at 5 by MAX defrost" :
-                V("automatic") == "Auto" ? "Choose a level to switch to Manual" :
-                fan == 0 ? "Ventilation off" : "Manual fan control",20,Muted);
-            Panel(air,29,188,804,1,Line);
-            Kicker(air,28,202,728,"AIR OUTLETS");
+            Panel(air,29,170,804,1,Line);
+            Kicker(air,28,181,728,"AIR OUTLETS");
             string[] outlets={"Face","Feet","Glass"};
             string[] symbols={"a050","a052","a034"};
             for(int i=0;i<outlets.Length;i++){
                 string id=outlets[i];bool chosen=V("vent")==(id=="Glass"?"Windshield":id);
-                var b=Touch(air,29+i*271,236,253,74,id,()=>dispatch(id),chosen?Control.Selected:Control.Soft,manualAllowed);
+                var b=Touch(air,29+i*271,220,253,66,id,()=>dispatch(id),chosen?Control.Selected:Control.Soft,manualAllowed);
                 b.tooltip = manualAllowed ? (id=="Glass" ? "Direct air to windshield" : "Direct air to " + id.ToLowerInvariant()) : "MAX defrost controls air outlets";
-                Original(b,18,19,35,35,symbols[i]);Text(b,69,0,169,74,id=="Glass"?"Windshield":id,24,Ink,true);
+                Original(b,18,15,35,35,symbols[i]);Text(b,69,0,169,66,id=="Glass"?"Windshield":id,24,Ink,true);
             }
 
             var conditions = SurfaceCard(p,1087,168,774,368);
@@ -229,11 +230,12 @@ namespace Apex.R1
             Panel(conditions,387,264,1,75,Line);
             ClimateSwitch(conditions,403,254,343,"Intake","Air intake",V("recirc")=="Recirculate",
                 !manualAllowed ? "Fresh air · MAX" : V("recirc")=="Recirculate" ? "Cabin air" : "Fresh air","loop",manualAllowed);
-            Key(air,29,315,335,48,manualAllowed ? "Start max defrost" : "Release max defrost",
-                manualAllowed ? "Front MAX defrost" : "Turn off MAX","air",
-                manualAllowed ? Control.Soft : Control.Selected,()=>dispatch("Dock · Toggle front max defrost"));
+            var max=Touch(air,29,302,335,56,manualAllowed ? "Start max defrost" : "Release max defrost",
+                ()=>dispatch("Dock · Toggle front max defrost"),manualAllowed ? Control.Soft : Control.Selected);
+            Original(max,18,12,34,33,"a034");
+            Text(max,63,0,260,55,manualAllowed?"Front MAX defrost":"Turn off MAX",24,Ink,true);
             if (!manualAllowed)
-                Text(air,379,321,454,38,"Previous settings return when MAX is off.",20,Muted);
+                Text(air,381,306,453,49,"Turn off MAX to restore your airflow.",20,Muted);
         }
         void CabinDiagram(VisualElement p,float x,float y,float w,float h,bool showIntake=false)
         {

@@ -97,12 +97,13 @@ namespace Apex.R1
                 "Reverse brings up the camera and cluster parking sectors");
             yield return new WaitForSecondsRealtime(.28f);yield return new WaitForEndOfFrame();
             Shot(0,"Presentation 03 Reverse cluster");Shot(1,"Presentation 03 Reverse camera");
+            Tap("Open parking controls");
             Pedal(true,"Parking creep");
             DriveUntil(()=>model.ParkingSpeed>.1,100,"The car creeps into the bay");
             Pedal(false,"Parking creep");Pedal(true,"Parking brake");
             DriveUntil(()=>model.CanPark,240,"Reverse braking restores the Park interlock");
             Pedal(false,"Parking brake");
-            PathThrough("Select Park","Home","Engine control","Stop engine");
+            PathThrough("Sim Close","Select Park","Home","Engine control","Stop engine");
             Check(model.Scene=="home" && model.VerifiedPark && !model.Flag("engine") && !model.ParkingActive &&
                 Driver("Cluster selected gear")=="P" && Driver("Driver engine status").Contains("ENGINE OFF") &&
                 model.PreviousTrip.HasValue && model.TrackZeroHundredSeconds.HasValue,

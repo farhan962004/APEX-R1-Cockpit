@@ -10,46 +10,94 @@ namespace Apex.R1
         void MusicSearch(VisualElement p)
         {
             MusicPageHeader(p, "APEX SESSIONS", "Search recordings");
-            var results = state.MusicResults().ToList();
-            Text(p, 191, 174, 712, 33, results.Count + (results.Count == 1 ? " result" : " results"), 21, Muted);
-            Panel(p, 935, 183, 1, 359, Line);
-            for (int i = 0; i < results.Count; i++)
-                MusicTrackRow(p, 181, 207 + i * 55, 725, 54, results[i], true);
-            if (results.Count == 0)
+            var count = Text(p,191,174,712,33,"",21,Muted);
+            Panel(p,935,183,1,359,Line);
+            var recordings = SessionRecording.Library;
+            var rows = new VisualElement[recordings.Length];
+            for(int i=0;i<recordings.Length;i++)
             {
-                Text(p, 190, 258, 704, 63, "No matches", 45, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(p, 193, 326, 704, 47, "Try a title, artist or album.", 25, Muted);
+                rows[i]=Box(p,181,207,725,54);
+                MusicTrackRow(rows[i],0,0,725,54,recordings[i],true);
             }
-            var field = Touch(p, 975, 183, 892, 61, "Music query field", () => {}, Control.Soft);
-            field.RegisterCallback<PointerDownEvent>(_ => field.Focus());
-            field.RegisterCallback<KeyDownEvent>(ev => {
-                if (ev.keyCode == KeyCode.Backspace) dispatch("Music backspace");
-                else if (ev.character == ' ') dispatch("Music key Space");
-                else if (char.IsLetterOrDigit(ev.character)) dispatch("Music key " + char.ToUpperInvariant(ev.character));
-                else return;
-                ev.StopPropagation();
-            });
-            MusicMark(field, 16, 16, 27, "search", Aqua);
-            Text(field, 62, 0, 805, 59, state.MusicQuery.Length == 0 ? "Title, artist or album" : state.MusicQuery,
-                26, state.MusicQuery.Length == 0 ? Muted : Ink, state.MusicQuery.Length != 0);
-            string[] rows = musicNumberKeys ? new[] { "1234567890" } : new[] { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
-            for (int row = 0; row < rows.Length; row++)
+            var empty=Box(p,182,243,720,153);
+            Text(empty,8,7,704,66,"No matches",45,Ink,true,TextAnchor.MiddleLeft,true);
+            Text(empty,11,83,704,47,"Try a title, artist or album.",25,Muted);
+
+            var field=new TextField { name="Music query field", maxLength=32, multiline=false,
+                isDelayed=false, tooltip="Type a title, artist or album" };
+            field.textSelection.selectAllOnFocus=false;
+            field.textSelection.selectAllOnMouseUp=false;
+            Place(field,975,183,892,61);
+            field.style.marginLeft=field.style.marginRight=field.style.marginTop=field.style.marginBottom=0;
+            var input=field.Q<VisualElement>(className:TextField.inputUssClassName);
+            if(input!=null)
             {
-                string keys = rows[row];
-                float left = 974 + (10 - keys.Length) * 45;
-                for (int col = 0; col < keys.Length; col++)
+                input.style.backgroundColor=Surface;
+                input.style.color=Ink; input.style.fontSize=27;
+                input.style.unityFontDefinition=FontDefinition.FromFont(ui);
+                input.style.paddingLeft=58; input.style.paddingRight=16;
+                Border(input,Line); Corners(input,7);
+                field.RegisterCallback<FocusInEvent>(_=>Border(input,Aqua));
+                field.RegisterCallback<FocusOutEvent>(_=>Border(input,Line));
+            }
+            p.Add(field);
+            field.SetValueWithoutNotify(state.MusicQuery);
+            MusicMark(p,992,200,26,"search",Aqua);
+            var placeholder=Text(p,1035,184,805,59,"Title, artist or album",25,Muted);
+            placeholder.pickingMode=PickingMode.Ignore;
+            Button clear=null, backspace=null;
+            void Filter()
+            {
+                var matches=state.MusicResults().ToList();
+                for(int i=0;i<rows.Length;i++)
                 {
-                    string key = keys[col].ToString();
-                    var k = Touch(p, left + col * 90, 255 + row * 68, 80, 60, "Music key " + key, () => dispatch("Music key " + key), Control.Soft);
-                    Text(k, 0, 0, 79, 59, key, 26, Ink, true, TextAnchor.MiddleCenter);
+                    int index=matches.IndexOf(recordings[i]);
+                    rows[i].style.display=index<0?DisplayStyle.None:DisplayStyle.Flex;
+                    if(index>=0) rows[i].style.top=207+index*55;
+                }
+                count.text=matches.Count+(matches.Count==1?" result":" results");
+                empty.style.display=matches.Count==0?DisplayStyle.Flex:DisplayStyle.None;
+                bool typed=state.MusicQuery.Length>0;
+                placeholder.style.display=typed?DisplayStyle.None:DisplayStyle.Flex;
+                if(clear!=null) Available(clear,typed);
+                if(backspace!=null) Available(backspace,typed);
+            }
+            field.RegisterValueChangedCallback(e=>{state.SetMusicQuery(e.newValue);Filter();});
+            field.RegisterCallback<KeyDownEvent>(e=>{
+                if(e.keyCode==KeyCode.Escape){field.Blur();e.StopPropagation();}
+                else if(e.keyCode==KeyCode.Return || e.keyCode==KeyCode.KeypadEnter)
+                {
+                    var matches=state.MusicResults().Take(2).ToArray();
+                    if(matches.Length==1){dispatch(matches[0].Title);e.StopPropagation();}
+                }
+            });
+            void Edit(string action)
+            {
+                state.Press(action);
+                field.SetValueWithoutNotify(state.MusicQuery);
+                field.cursorIndex=field.selectIndex=state.MusicQuery.Length;
+                Filter();
+            }
+            string[] keys = musicNumberKeys ? new[] {"1234567890"} : new[]{"QWERTYUIOP","ASDFGHJKL","ZXCVBNM"};
+            for(int row=0;row<keys.Length;row++)
+            {
+                string rowKeys=keys[row];
+                float left=974+(10-rowKeys.Length)*45;
+                for(int col=0;col<rowKeys.Length;col++)
+                {
+                    string key=rowKeys[col].ToString(), command="Music key "+key;
+                    Key(p,left+col*90,255+row*68,80,60,command,key,null,Control.Soft,()=>Edit(command));
                 }
             }
-            float lastY = musicNumberKeys ? 331 : 464;
-            Key(p, 974, lastY, 151, 62, "Music keyboard layout", musicNumberKeys ? "ABC" : "123", null, Control.Soft,
-                () => { musicNumberKeys = !musicNumberKeys; RequestLayout(); });
-            Key(p, 1138, lastY, 278, 62, "Music key Space", "Space", null, Control.Soft);
-            Key(p, 1429, lastY, 224, 62, "Music backspace", "Delete", "back", Control.Soft, null, state.MusicQuery.Length > 0);
-            Key(p, 1666, lastY, 202, 62, "Clear music search", "Clear", "close", Control.Ghost, null, state.MusicQuery.Length > 0);
+            float lastY=musicNumberKeys?331:464;
+            Key(p,974,lastY,151,62,"Music keyboard layout",musicNumberKeys?"ABC":"123",null,Control.Soft,()=>{
+                musicNumberKeys=!musicNumberKeys; RequestLayout();
+            });
+            Key(p,1138,lastY,278,62,"Music key Space","Space",null,Control.Soft,()=>Edit("Music key Space"));
+            backspace=Key(p,1429,lastY,224,62,"Music backspace","Delete","back",Control.Soft,()=>Edit("Music backspace"));
+            clear=Key(p,1666,lastY,202,62,"Clear music search","Clear",null,Control.Ghost,()=>Edit("Clear music search"));
+            Filter();
+            field.schedule.Execute(()=>{if(field.panel!=null && state.Scene=="musicSearch")field.Focus();});
         }
 
         void MusicLyrics(VisualElement p)

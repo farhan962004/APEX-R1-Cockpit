@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -45,16 +44,27 @@ namespace Apex.R1
                 if (icon == "search") MusicMark(row, 19, 19, 27, icon, Ink);
                 else Glyph(row, 18, 18, 29, icon, Ink);
                 Text(row, 66, 0, 229, 63, title, 25, Ink, true);
-                if (!enabled) row.tooltip = id == "Search music" ? (F("redFault") ? "Paused for a critical warning" : "Search when parked") : "Select a local recording to start a queue";
+                if (!enabled) row.tooltip = !state.CanExploreMusic ? (F("redFault") ? "Paused for a critical warning" : "Available in Park") : "Select a local recording to start a queue";
             }
             Link(200, "APEX Sessions", "Recordings", "audio");
-            Link(272, "Open playlists", "Playlists", "layers");
+            Link(272, "Open playlists", "Playlists", "layers", state.CanExploreMusic);
             Link(344, "Search music", state.VerifiedPark ? "Search" : "Search in Park", "search", state.CanExploreMusic);
-            Link(416, "Open music queue", "Queue", "list", V("source") == "Library");
+            Link(416, "Open music queue", "Queue", "list", V("source") == "Library" && state.CanExploreMusic);
         }
 
         void CataloguePage(VisualElement p)
         {
+            if (!state.VerifiedPark)
+            {
+                MusicPageHeader(p,"APEX SESSIONS","Quick play");
+                Kicker(p,189,206,328,"WHILE DRIVING");
+                Key(p,181,257,322,71,"FM radio","FM presets","signal",Control.Soft);
+                Key(p,181,346,322,71,"Search music","Search in Park","search",Control.Ghost,null,false);
+                var available=state.DrivingRecordings();
+                Panel(p,524,195,1,331,Line);
+                for(int row=0;row<available.Count;row++) MusicTrackRow(p,549,207+row*98,1308,84,available[row].Recording,false,context:available[row].Reason);
+                return;
+            }
             MusicPageHeader(p, "LOCAL AUDIO", "APEX Sessions");
             MusicShelf(p, "APEX Sessions");
             Text(p, 546, 141, 695, 38, SessionRecording.Library.Length + " recordings", 22, Muted);
@@ -62,7 +72,7 @@ namespace Apex.R1
             foreach (var item in SessionRecording.Library) MusicTrackRow(p, 535, 182 + i++ * 61, 1335, 60, item, true);
         }
 
-        void MusicTrackRow(VisualElement p, float x, float y, float w, float h, SessionRecording item, bool options, string action = null)
+        void MusicTrackRow(VisualElement p, float x, float y, float w, float h, SessionRecording item, bool options, string action = null, string context = null)
         {
             bool playingItem = V("source") == "Library" && V("song") == item.Title;
             float controls = options && state.CanExploreMusic ? 77 : 0;
@@ -81,7 +91,7 @@ namespace Apex.R1
             {
                 Text(row, left, 0, w * .32f, h - 2, item.Title, 28, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(row, w * .38f, 0, w * .19f, h - 2, credit, 22, Muted);
-                Text(row, w * .59f, 0, w * .21f, h - 2, item.Album, 21, Muted);
+                Text(row, w * .59f, 0, w * .21f, h - 2, context??item.Album, 21, Muted);
             }
             string runtime = item.Clip ? AudioTime(item.Clip.length) : "—";
             Text(row, w - controls - 120, 1, 64, h - 2, runtime, 20, Muted, false, TextAnchor.MiddleRight);

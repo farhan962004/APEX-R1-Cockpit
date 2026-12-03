@@ -67,6 +67,12 @@ namespace Apex.R1
                 Near(saved.OdometerKm, 12480.85),
                 "confirmed shutdown freezes the completed record");
             model.Advance(100);
+            var reopened=new CockpitState(layout);
+            Check(!reopened.ImportOwnerDrive("{\"version\":0}") && reopened.ImportOwnerDrive(model.ExportOwnerDrive()) &&
+                Near(reopened.PreviousTrip.Value.Distance,saved.Distance) && Near(reopened.CurrentTrip.OdometerKm,saved.OdometerKm) &&
+                reopened.PreviousTrip.Value.EndedUtc>0, "an owner shutdown record round-trips including odometer and park time");
+            reopened.Set("valet","true");
+            Check(!reopened.PreviousTrip.HasValue,"parked handover conceals a restored owner record");
             model.Set("distanceUnit", "Miles");
             Check(model.TripSpeed(saved.PeakKph) == "37 mph" && model.TripDistanceText(saved.Distance) == "0.5 mi" &&
                 CockpitState.TripDuration(3661) == "1:01:01", "the same record can be reviewed in imperial units");

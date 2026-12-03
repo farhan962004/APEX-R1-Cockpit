@@ -163,9 +163,9 @@ namespace Apex.R1
             PathThrough("APEX Sessions","Coastline");
             yield return new WaitForEndOfFrame();
             Check(model.Scene=="media"&&model.Get("song")=="Coastline"&&model.Flag("playing"),"Playing selected local recording");
-            var slider=player.Cabin.Root.Q<VisualElement>("Audio volume slider");
-            var low=slider.LocalToWorld(new Vector2(50,36));
-            var high=slider.LocalToWorld(new Vector2(50+(slider.contentRect.width-142)*.75f,36));
+            var slider=player.Cabin.Root.Q<VisualElement>("Dock volume slider");
+            var low=slider.LocalToWorld(new Vector2(12,36));
+            var high=slider.LocalToWorld(new Vector2(12+(slider.contentRect.width-80)*.75f,36));
             Pointer(slider,EventType.MouseDown,low);Pointer(slider,EventType.MouseDrag,high);Pointer(slider,EventType.MouseUp,high);
             Check(model.Get("volume")=="75%","Continuous finger volume, got "+model.Get("volume"));
             yield return new WaitForEndOfFrame();Shot(1,"18 APEX Sessions");
@@ -173,8 +173,8 @@ namespace Apex.R1
             Tap("Cockpit back");Check(model.Scene=="media","Entering FM from the player returns to the player");
             PathThrough("FM radio","Back to Now Playing");
             Check(model.Get("volume")=="75%" && model.Get("song")=="Coastline","Source browsing is reversible");
-            Tap("Mute output");Check(model.Get("volume")=="0%","Mute zeroes output");
-            Tap("Mute output");Check(model.Get("volume")=="75%","Unmute restores the chosen volume");
+            Tap("Dock · Mute media");Check(model.Get("volume")=="0%","Mute zeroes output");
+            Tap("Dock · Mute media");Check(model.Get("volume")=="75%","Unmute restores the chosen volume");
             yield return new WaitForEndOfFrame();
             var scrub=player.Cabin.Root.Q<VisualElement>("Audio scrubber");
             var at=scrub.LocalToWorld(new Vector2(6+(scrub.contentRect.width-12)*.57f,22));
@@ -184,10 +184,10 @@ namespace Apex.R1
             PathThrough("FM radio","93.9 FM","Next");
             Check(model.Get("song")=="98.7 FM","Next tunes the next preset");
             Tap("Previous");Check(model.Get("song")=="93.9 FM","Previous tunes the preceding preset");
-            PathThrough("FM radio","104.3 FM","Dock · ›");
-            Check(model.Get("song")=="93.9 FM","Dock next wraps through FM presets");
+            PathThrough("FM radio","104.3 FM","Home","Dock · ›","Dock · Open media");
+            Check(model.Get("song")=="93.9 FM","The Home dock wraps through FM presets");
             Tap("Play or pause");Check(!model.Flag("playing"),"Radio power turns audio off");
-            Tap("Dock · Play or pause");Check(model.Flag("playing"),"Dock power enables the current station");
+            Tap("Play or pause");Check(model.Flag("playing"),"Player power enables the current station");
             PathThrough("FM radio","98.7 FM");yield return new WaitForEndOfFrame();Shot(1,"19 FM tuner");
             PathThrough("APEX Sessions","Afterglow","Home","Engine control");
             while(model.Starting)yield return null;
@@ -221,7 +221,7 @@ namespace Apex.R1
             Check(model.Scene=="climate"&&model.Flag("redFault")&&model.Flag("caution"),"Critical and advisory retained on Climate");
             yield return new WaitForEndOfFrame();Shot(0,"22 Oil warning instruments");Shot(1,"23 Driving controls over Climate");
             PathThrough("Air settings","Read warning details");Check(model.Scene=="alerts","Warning inspection from a live cabin task");
-            Tap("Cockpit back");Check(model.Scene=="climate" && player.Cabin.Root.Q<Button>("Fan +")!=null,"Back restores the airflow subpage");
+            Tap("Cockpit back");Check(model.Scene=="climate" && player.Cabin.Root.Q<Button>("Fan level 4")!=null,"Back restores the airflow subpage");
             PathThrough("Sim Signals","Sim Restore oil signals","Sim Signals","Sim Rain · 12°C","Sim Close","Outside conditions");
             yield return new WaitForEndOfFrame();
             Check(model.Scene=="weather"&&model.Get("weather").Contains("Rain"),"Rain fixture reaches weather");Shot(1,"24 Wet test grounds");
@@ -286,7 +286,7 @@ namespace Apex.R1
             Shot(0, "Driver now playing");
             Tap("Play or pause");
             Check(Visible("Driver outside weather") && !Visible("Driver now playing"), "Pausing restores weather");
-            PathThrough("Dock · Play or pause", "Dock · Open climate");
+            PathThrough("Dock · Open climate", "Dock · Play or pause");
             Check(Visible("Driver now playing"), "Music remains on the cluster in Climate");
             PathThrough("Simulation strip", "Sim Signals", "Sim Oil pressure low");
             Check(Visible("Driver warning") && !Visible("Driver now playing"), "Warning has priority over audio");
@@ -348,6 +348,17 @@ namespace Apex.R1
             if(save)PathThrough("Dock · Open media","APEX Sessions","Recording options Blue Hour","Save to favourites","Save to my mix","Home");
             Check(player.State.Get("musicFavourites")=="Blue Hour" && player.State.Get("musicMix")=="Blue Hour",
                 "Both personal music lists persist with the owner across player launches");
+            if(save)
+            {
+                PathThrough("Home","Settings","Wireless devices","Pair new device","R1 demo phone","Codes match","Home","Engine control");
+                yield return new WaitForSecondsRealtime(.9f);
+                PathThrough("Settings","System information","Demo controls","Road scenario","Drive · 60 km/h");
+                player.State.Advance(3);
+                PathThrough("Settings","System information","Demo controls","Road scenario","Park vehicle","Home","Engine control","Stop engine");
+            }
+            Check(player.State.Flag("paired") && (save || !player.State.Flag("phone")) && player.State.PreviousTrip.HasValue &&
+                player.State.PreviousTrip.Value.Distance>0 && player.State.PreviousTrip.Value.EndedUtc>0,
+                "The owner's paired phone and last drive persist; a relaunch requires a fresh device connection");
             if(!save)PathThrough("Open driver profile","Home start Overview");
         }
         IEnumerator Run()
@@ -362,6 +373,7 @@ namespace Apex.R1
             if(flow!=null){
                 player.FilmClock=true;
                 IEnumerator selected=flow.Substring(9) switch {
+                    "presentation-review"=>PresentationReview(),
                     "audio"=>AudioJourney(),"calls"=>CallPlaybackJourney(),"conditions"=>ConditionsJourney(),"navigation"=>MapJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),
                     "interaction"=>InteractionJourney(),
                     "music-library"=>MusicLibraryJourney(),
@@ -380,8 +392,8 @@ namespace Apex.R1
             CheckAppGrid();Shot(1,"03 App library");
             PathThrough("Climate","Warmer","Auto");Check(player.State.Get("cabin")=="22"&&player.State.Get("automatic")=="Auto","Climate temperature and Auto");
             yield return new WaitForSecondsRealtime(.24f);yield return new WaitForEndOfFrame();Shot(1,"04 Climate");
-            PathThrough("Air settings","Fan +","Feet");Check(player.State.Get("vent")=="Feet","Air direction");
-            Tap("Dock · Toggle front max defrost");Check(player.State.Flag("defrost")&&!player.Cabin.Root.Q<Button>("Fan +").enabledInHierarchy,"MAX defrost holds fan controls");
+            PathThrough("Air settings","Fan level 3","Feet");Check(player.State.Get("vent")=="Feet","Air direction");
+            Tap("Dock · Toggle front max defrost");Check(player.State.Flag("defrost")&&!player.Cabin.Root.Q<Button>("Fan level 3").enabledInHierarchy,"MAX defrost holds fan controls");
             Tap("Dock · Toggle front max defrost");Check(player.State.Get("fan")=="3"&&player.State.Get("vent")=="Feet","Restored air setup");
             yield return new WaitForEndOfFrame();Shot(1,"05 Air settings");
             PathThrough("Navigation","Start route");Check(player.State.Flag("driverNav"),"Route sent to driver");

@@ -30,11 +30,36 @@ namespace Apex.R1
             Check(model.Destination == GroundsStop.Places[1] && !model.Flag("guide") &&
                 player.Cabin.Root.Q<Label>("Roadbook instruction").text == "Ridge Overlook",
                 "A parked pin previews the surveyed destination and waits for explicit guidance");
+            pad = player.Cabin.Root.Q("Map surface");
+            string surveyScale = player.Cabin.Root.Q<Label>("Map distance scale").text;
+            using (var wheel = WheelEvent.GetPooled(new Event { type = EventType.ScrollWheel, mousePosition = pad.worldBound.center, delta = Vector2.down }))
+            { wheel.target = pad; pad.SendEvent(wheel); }
+            player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q<Label>("Map distance scale").text != surveyScale && Find("Recenter map") != null,
+                "Mouse-wheel zoom changes the map scale without selecting a place");
+            Tap("Recenter map");
             yield return new WaitForSecondsRealtime(.32f);
             yield return new WaitForEndOfFrame(); Shot(1, "Map surveyed places");
             Tap("Search places");
             Check(player.Cabin.Root.Q<Button>("Find R") == null && player.Cabin.Root.Q<Button>("Place Ridge Overlook") != null,
                 "Saved destinations are ready before the touch keyboard opens");
+            yield return null;
+            var field = player.Cabin.Root.Q<TextField>("Destination text input");
+            Check(field != null, "Destination search has an editable desktop field");
+            field.value = "quarry";
+            Check(player.Cabin.Root.Q<Button>("Clear no matches") != null, "Unknown places give the driver a recovery action");
+            field.value = "ridge";
+            Check(field == player.Cabin.Root.Q<TextField>("Destination text input") &&
+                player.Cabin.Root.Q<Button>("Place Ridge Overlook") != null && player.Cabin.Root.Q<Button>("Place APEX Test Circuit") == null,
+                "Physical typing or pasting filters results without replacing the native input or caret");
+            using (var enter = KeyDownEvent.GetPooled(new Event { type = EventType.KeyDown, keyCode = KeyCode.Return }))
+            { enter.target = field; field.SendEvent(enter); }
+            player.Cabin.Refresh();
+            Check(player.Cabin.Root.Q<Button>("Start route") != null && !model.Flag("guide") && model.Destination == GroundsStop.Places[1],
+                "Enter previews the first match and leaves starting guidance to the driver");
+            Tap("Route back to results");
+            Check(player.Cabin.Root.Q<TextField>("Destination text input")?.value == "ridge", "Returning to results preserves the driver's typed query");
+            PathThrough("Close search", "Search places");
             PathThrough("Destination query", "Find R", "Find I", "Hide keyboard");
             Check(player.Cabin.Root.Q<Button>("Find R") == null && player.Cabin.Root.Q<Button>("Place Ridge Overlook") != null &&
                 player.Cabin.Root.Q<Button>("Place APEX Test Circuit") == null, "Closing the keyboard retains the place filter");

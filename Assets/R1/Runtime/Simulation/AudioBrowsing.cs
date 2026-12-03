@@ -12,7 +12,7 @@ namespace Apex.R1
             action == "Save to my mix" || action.StartsWith("Mix item ", StringComparison.Ordinal);
         internal static bool IsMusicPage(string scene) => scene is "media" or "collection" or "radio" or "musicSearch" or
             "musicPlaylists" or "musicPlaylist" or "musicMixEdit" or "musicOptions" or "musicQueue" or "musicLyrics";
-        static bool ParkedMusicPage(string scene) => scene is "musicSearch" or "musicMixEdit" or "musicOptions" or "musicLyrics";
+        static bool ParkedMusicPage(string scene) => scene is "musicSearch" or "musicMixEdit" or "musicOptions" or "musicLyrics" or "musicPlaylists" or "musicPlaylist" or "musicQueue";
         internal bool PersonalMusic => !Flag("guest") && !Flag("valet");
         internal bool CanExploreMusic => VerifiedPark && !Flag("redFault") && !Flag("callActive");
         internal bool CanEditMusic => CanExploreMusic && PersonalMusic;
@@ -33,6 +33,8 @@ namespace Apex.R1
         readonly List<SessionRecording> played = new List<SessionRecording>();
         readonly Random shuffleRandom = new Random();
         bool manuallyEditedQueue, repeatPassPending;
+        string listener;
+        string CurrentListener => Flag("valet") ? "Valet" : Flag("guest") ? "Guest" : "Owner";
 
         internal List<SessionRecording> PlaylistItems(string name)
         {
@@ -55,9 +57,17 @@ namespace Apex.R1
                 item.Album.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
+        internal void SetMusicQuery(string value)
+        {
+            if (Scene != "musicSearch" || !CanExploreMusic) return;
+            value = value ?? "";
+            MusicQuery = value.Length > 32 ? value.Substring(0,32) : value;
+        }
+
         internal void ResetMusicLibrary()
         {
             MusicQuery = ""; OptionRecording = null; BrowsedPlaylist = Catalogue;
+            listener = CurrentListener;
             Flag("shuffleMusic", false); Flag("repeatOne", false); Flag("repeatList", false);
             foreach (var key in MusicPreferences) Set(key, "");
             var initial = SessionRecording.For(Get("song")) ?? SessionRecording.Library[0];
@@ -206,6 +216,14 @@ namespace Apex.R1
 
         internal void RefreshMusicAccess()
         {
+            if (listener != CurrentListener)
+            {
+                listener=CurrentListener;
+                MusicQuery=""; OptionRecording=null; BrowsedPlaylist=Catalogue;
+                Flag("shuffleMusic",false); Flag("repeatOne",false); Flag("repeatList",false);
+                BeginQueue(Catalogue,SessionRecording.For(Get("song"))??SessionRecording.Library[0]);
+                if (Scene.StartsWith("music",StringComparison.Ordinal)) Scene="media";
+            }
             if ((ParkedMusicPage(Scene) && !CanExploreMusic) || (Scene == "musicLyrics" &&
                 (Get("source") != "Library" || SessionRecording.For(Get("song"))?.HasLyrics != true)))
                 Scene = Flag("callActive") ? "call" : "media";
@@ -213,6 +231,23 @@ namespace Apex.R1
                 Scene = "musicPlaylists";
             if (!PersonalMusic && QueueName is MyMix or Favourites)
                 BeginQueue(Catalogue, SessionRecording.For(Get("song")) ?? SessionRecording.Library[0]);
+        }
+
+        internal List<(SessionRecording Recording,string Reason)> DrivingRecordings()
+        {
+            var picks=new List<(SessionRecording Recording,string Reason)>(3);
+            void Offer(SessionRecording item,string reason)
+            {
+                if (item!=null && picks.Count<3 && !picks.Exists(pick=>pick.Recording==item)) picks.Add((item,reason));
+            }
+            if (Get("source")=="Library")
+            {
+                Offer(SessionRecording.For(Get("song")),"Current recording");
+                Offer(QueuedNext,"Up next");
+            }
+            foreach (var item in PlaylistItems(Favourites)) Offer(item,"From favourites");
+            foreach (var item in PlaylistItems(NightDrive)) Offer(item,"From Night drive");
+            return picks;
         }
 
         bool TryBrowseAudio(string action)
@@ -246,8 +281,8 @@ namespace Apex.R1
             if (action == "Audio phone devices") { Scene = !VerifiedPark ? "parkOnly" : Flag("valet") ? "valetBlock" : Flag("paired") ? "managePhone" : "devices"; return true; }
             if (action == "Bluetooth audio" && Get("source") == "Bluetooth" && Flag("phone") && !Flag("valet")) return true;
             if (action == "Search music") { if (CanExploreMusic) { MusicQuery = ""; Scene = "musicSearch"; } return true; }
-            if (action == "Open playlists") { Scene = "musicPlaylists"; return true; }
-            if (action == "Open music queue") { if (local) Scene = "musicQueue"; return true; }
+            if (action == "Open playlists") { if (CanExploreMusic) Scene = "musicPlaylists"; return true; }
+            if (action == "Open music queue") { if (local && CanExploreMusic) Scene = "musicQueue"; return true; }
             if (action == "Show lyrics")
             {
                 if (CanExploreMusic && local && SessionRecording.For(Get("song"))?.HasLyrics == true) Scene = "musicLyrics";
@@ -309,7 +344,20 @@ namespace Apex.R1
                 }
                 var recording = SessionRecording.For(action);
                 if (recording != null)
-                { PlayFrom(Scene == "musicPlaylist" ? BrowsedPlaylist : Catalogue, recording); return true; }
+                {
+                    if (Scene=="collection" && !VerifiedPark)
+                    {
+                        if (!DrivingRecordings().Exists(item=>item.Recording==recording)) return true;
+                        if (local && recording==SessionRecording.For(Get("song")))
+                        {
+                            if (QueueFinished) Cue(recording,true); else SetPlaying(true);
+                            Scene="media"; return true;
+                        }
+                        if (local && recording==QueuedNext) { StepRecording(false,true); Scene="media"; return true; }
+                    }
+                    PlayFrom(Scene == "musicPlaylist" ? BrowsedPlaylist : Catalogue, recording);
+                    return true;
+                }
             }
             if (Scene == "musicOptions" && CanExploreMusic && OptionRecording != null)
             {

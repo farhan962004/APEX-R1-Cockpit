@@ -109,13 +109,42 @@ namespace Apex.R1
                 Key(card,1024,258,442,72,"Demo controls","Open simulator","demo");
                 return;
             }
+            (string title,string note) Guidance()
+            {
+                if(id=="reset")return ("Reset this demonstration?","Clears the drive, route, timing results, saved phone, last trip and local cockpit preferences. The car returns to Park with its engine off.");
+                if(id=="parkOnly")return !F("core")?("Vehicle state unavailable","Restore the instrument feed before changing parked settings."):
+                    ("Available in Park","Stop and select Park to use this control. Your current route and cabin settings are retained.");
+                if(id=="selectorGate" || id=="speedGate")
+                {
+                    if(!F("core"))return ("Vehicle signal unavailable","Restore a valid speed and selector sample in Sim before changing the drive.");
+                    if(F("pause"))return ("Simulation paused","Resume the simulation before using the selector or pedals.");
+                    if(!F("engine"))return ("Start the engine in Park","Use the ignition control, wait for idle, then select Drive or Reverse.");
+                    if(!state.CanPark && (F("moving") || state.ParkingActive || state.LiveDrive))
+                        return ("Brake to a stop","Hold the service brake until the speed reaches zero, then select the new gear.");
+                    if(state.CanTakeOverDrivingSample)return ("Fixed speed sample","Select Drive on the desk to take over the current speed with the live pedals.");
+                    return ("Select a driving gear","Select Drive for the accelerator or Reverse for low-speed parking.");
+                }
+                if(id=="trackGate")
+                {
+                    if(!state.VerifiedPark)return ("Park to prepare timing","Bring the car to a stop and select Park before arming a session.");
+                    if(!F("engine"))return ("Start the engine","Timing requires a running engine. Return to the cockpit and start the car in Park.");
+                    if(!F("trackMode"))return ("Select Track mode","Open Drive mode and select Track, then return to timing.");
+                    if(!state.PositionAvailable)return ("Waiting for position","Restore GPS to locate the timing line for the selected circuit.");
+                    if(!state.AtSelectedCircuit)return ("Outside the selected circuit","Choose a circuit at the current position or follow a route to its paddock.");
+                    if(!state.PerformanceThermallyReady)return (state.ThermalStatus,"Check the oil reading before starting a performance session.");
+                }
+                if(id=="warningRules")return ("Warning remains active","Acknowledging the message keeps the underlying warning visible until the vehicle signal recovers.");
+                return (headline?.value??"Vehicle status",explanation?.value??"");
+            }
             Glyph(card,34,35,46,id=="reset"?"reset":id=="demistInfo"?"air":id=="warningRules"?"driver":"lock",Aqua);
-            Text(card,103,18,1350,82,headline?.value??"Vehicle status",53,Ink,true);
-            var copy=Text(card,37,117,1420,102,explanation?.value??"",28,Muted);
+            var title=Live(card,103,18,1350,82,()=>Guidance().title,53,Ink,true);
+            var copy=Live(card,37,117,1420,102,()=>Guidance().note,28,Muted);
             copy.style.whiteSpace=WhiteSpace.Normal;
-            for(int i=0;i<Math.Min(actions.Length,3);i++){
+            bool contextual=id is "parkOnly" or "selectorGate" or "speedGate" or "routeBlocked" or "arrivalGate" or "trackGate";
+            if(contextual)Key(card,37,258,380,72,"Return to task","Back to my task","back",Control.Primary,()=>dispatch("Cockpit back"));
+            for(int i=0;i<Math.Min(actions.Length,contextual?2:3);i++){
                 string cmd=actions[i].id;
-                Key(card,37+i*450,258,426,72,cmd,cmd,null,i==0?Control.Primary:Control.Soft);
+                Key(card,(contextual?445:37)+i*450,258,426,72,cmd,cmd,null,i==0&&!contextual?Control.Primary:Control.Soft);
             }
         }
     }

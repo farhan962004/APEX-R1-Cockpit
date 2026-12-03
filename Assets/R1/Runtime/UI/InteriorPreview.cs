@@ -8,6 +8,8 @@ namespace Apex.R1
     internal sealed class InteriorPreview
     {
         internal const int Width = 1672, Height = 941;
+        // Coordinates in the same photograph as both calibrated glass openings. The framing includes the upper steering wheel.
+        internal static readonly Rect DashInspection = new Rect(340,140,970,520);
         static readonly Rect ClusterGlass = new Rect(457, 234, 363, 114);
         static readonly Rect CompanionGlass = new Rect(864, 234, 360, 114);
 
@@ -44,12 +46,12 @@ namespace Apex.R1
         {
             if (show && lights == null)
             {
-                photograph.image = Resources.Load<Texture2D>("R1/Studio/r1-interior");
+                photograph.image = Resources.Load<Texture2D>(R1CabinArtwork.Interior);
                 var overlay = StudioSurface.Box(backdrop, 0, 0, Width, Height);
                 overlay.name = "R1 interior lighting";
                 overlay.PlaceInFront(photograph);
                 lights = new CabinLightProjection(state);
-                lights.Bind(overlay, "interior-light-", false);
+                lights.Bind(overlay, R1CabinArtwork.LightPrefix, false);
             }
             visible = show;
             backdrop.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;

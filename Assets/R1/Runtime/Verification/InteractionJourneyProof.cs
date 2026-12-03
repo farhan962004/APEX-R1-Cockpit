@@ -32,6 +32,8 @@ namespace Apex.R1
                 "The cluster remains readable during the companion welcome");
             Shot(1,"Welcome Robert");Shot(0,"Welcome live instruments");
             Tap("Skip");
+            Check(player.State.Scene=="screen","Parked replay returns to Display & units");
+            Tap("Home");
             PathThrough("Simulation strip","Sim Signals","Sim Stage cold start","Sim Close");
             yield return new WaitForSecondsRealtime(.28f);
             var ignition=Find("Engine control");

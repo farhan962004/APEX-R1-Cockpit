@@ -34,7 +34,7 @@ namespace Apex.R1
             return true;
         }
 
-        bool CanConfigure => F("park") && F("core");
+        bool CanConfigure => state.VerifiedPark;
         void ServiceHeading(VisualElement p, string title)
         {
             Text(p,ServiceX,80,1270,78,title,57,Ink,true);
