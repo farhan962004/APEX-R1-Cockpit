@@ -15,7 +15,7 @@ namespace Apex.R1
         public bool BrakeHeld { get; private set; }
         public double RunMetres { get; private set; }
         public double FuelPercent { get; private set; } = 65;
-        internal bool CanTakeOverDrivingSample => !LiveDrive && !ParkingActive && Flag("core") && Flag("engine") &&
+        internal bool CanTakeOverDrivingSample => !LiveDrive && !ParkingActive && InstrumentFeedAvailable && Flag("engine") &&
             !Flag("park") && !Flag("pause") && Get("gearLabel")=="DRIVE" && int.TryParse(Get("speed"),out int speed) && speed>0;
 
         bool TakeOverDrivingSample()
@@ -37,7 +37,7 @@ namespace Apex.R1
         internal double EngineLoad => drivetrain.EngineLoad;
         internal bool DriveSoundEnabled { get; private set; } = true;
 
-        bool ManualDrive => LiveDrive && Flag("core") && Flag("engine") && !Flag("pause") && Get("transmission") == "Manual";
+        bool ManualDrive => LiveDrive && InstrumentFeedAvailable && Flag("engine") && !Flag("pause") && Get("transmission") == "Manual";
         internal bool CanShiftUp => ManualDrive && drivetrain.CanShiftUp;
         internal bool CanShiftDown => ManualDrive && drivetrain.CanShiftDown;
         internal string UpshiftHint => !ManualDrive ? "Manual Drive required" : drivetrain.Gear == 8 ? "Highest gear" :
@@ -92,7 +92,7 @@ namespace Apex.R1
         {
             if (action == "Start driving simulator")
             {
-                if (VerifiedPark && !Starting && !Flag("redFault")) BeginDrive(true);
+                if (VerifiedPark && !Starting && !HasStopWarning) BeginDrive(true);
                 return true;
             }
             if (action == "Simulated engine sound")
@@ -142,7 +142,7 @@ namespace Apex.R1
             if (!(seconds > 0) || double.IsInfinity(seconds) || Flag("pause")) return;
             if (ParkingActive)
             {
-                if (!Flag("core"))
+                if (!InstrumentFeedAvailable)
                 {
                     cameraClock+=seconds;
                     cameraSampleValid=false;
@@ -153,10 +153,10 @@ namespace Apex.R1
                 return;
             }
             if (!LiveDrive) return;
-            if (!Flag("core") || !Flag("engine") || Get("gearLabel") != "DRIVE") { ExitDrive(); return; }
+            if (!InstrumentFeedAvailable || !Flag("engine") || Get("gearLabel") != "DRIVE") { ExitDrive(); return; }
 
             bool track = Flag("trackMode"), automatic = Get("transmission") == "Automatic";
-            bool healthy = !Flag("redFault");
+            bool healthy = !HasStopWarning;
             if (!healthy || (approaching && (!PositionAvailable || !Flag("guide"))))
             {
                 SpeedTarget = null;

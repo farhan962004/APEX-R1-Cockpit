@@ -29,7 +29,8 @@ namespace Apex.R1
             Check(!Find("Show lyrics").Q<Label>().isElided,"The parked Lyrics label fits beneath the sleeve");
             yield return new WaitForEndOfFrame(); Shot(1,"Listening 01 Now playing");
             PathThrough("Audio sound settings","Cockpit back","Toggle music sync","Listening lights");
-            Check(model.Scene=="cabinLighting" && model.MusicSyncEnabled && player.Cabin.Root.Query<Label>().ToList().Any(l=>l.text=="AMPLITUDE BY ZONE"),
+            Check(model.Scene=="cabinLighting" && model.MusicSyncEnabled &&
+                new[]{"Dashboard","Doors","Footwells"}.All(zone=>player.Cabin.Root.Q("Music response "+zone)!=null),
                 "The player opens the active music-light mixer");
             PathThrough("Cabin reading tab","Cabin reading marker Driver");
             Check(model.Flag("driverReading") && !model.Flag("passengerReading"),"The photographed driver lamp switches independently");
@@ -61,10 +62,12 @@ namespace Apex.R1
             player.Dispatch("Media"); player.Cabin.Refresh();
             float hold=output.time;
             yield return new WaitForSecondsRealtime(.3f);
-            Check(model.Flag("callActive") && !output.isPlaying && Math.Abs(output.time-hold)<.1f,"Ringing holds the actual AudioSource playhead");
-            PathThrough("Answer incoming call","End call","Dock · Open media");
+            Check(model.Flag("callActive") && !output.isPlaying && Math.Abs(output.time-hold)<.1f &&
+                player.Cabin.Root.Q<Button>("Audio view call")!=null,"Ringing holds the actual AudioSource and offers the call from the player");
+            PathThrough("Audio view call","Answer incoming call","End call");
             yield return new WaitForSecondsRealtime(.34f);
-            Check(output.isPlaying && output.time>hold && model.Get("song")=="Blue Hour","Hanging up resumes the same audible recording");
+            Check(model.Scene=="media" && output.isPlaying && output.time>hold && model.Get("song")=="Blue Hour",
+                "Hanging up restores the original Audio page and resumes the same audible recording");
             Tap("Play next recording");
             Check(model.Get("song")=="Rain on Glass","Playing the advertised next recording consumes the displayed queue item");
 
@@ -114,7 +117,7 @@ namespace Apex.R1
             Check(Find("Blue Hour").Query<Label>().ToList().Exists(label => label.text.Contains("Lyrics")),
                 "The vocal master identifies its timed lyrics in the catalogue");
             string prior = model.Get("song");
-            PathThrough("Search music", "Simulation strip", "Sim Signals", "Sim Oil temp 132°C", "Sim Close");
+            PathThrough("Search music","Music touch keys","Simulation strip","Sim Signals","Sim Oil temp 132°C","Sim Close");
             Check(model.Flag("caution") && model.Scene == "musicSearch", "An advisory leaves the parked search and warning action available");
             yield return new WaitForSecondsRealtime(.27f);
             yield return new WaitForEndOfFrame();
@@ -142,7 +145,9 @@ namespace Apex.R1
                 "The next rendered frame replaces the search keyboard with the usable Now Playing source selector");
             PathThrough("APEX Sessions","Search music");
             prior=model.Get("song");
-            PathThrough("Music key M", "Music key O", "Music key X", "Music backspace");
+            Check(player.Cabin.Root.Q<Button>("Music key M")==null && player.Cabin.Root.Q<TextField>("Music query field")!=null,
+                "The desktop search opens ready for physical text input with optional on-screen keys");
+            PathThrough("Music touch keys","Music key M", "Music key O", "Music key X", "Music backspace");
             Check(model.MusicQuery == "MO" && model.MusicResults().Any(item => item.Title == "Coastline"), "Search matches an artist and delete corrects a typo");
             PathThrough("Clear music search", "Music key B", "Music key L", "Music key U");
             Check(model.MusicResults().Single().Title == "Blue Hour" && model.Get("song") == prior, "Typing filters without changing playback");

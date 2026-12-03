@@ -77,7 +77,7 @@ namespace Apex.R1
 
         void Climate(VisualElement p)
         {
-            Text(p,197,81,690,76,"Climate",58,Ink,true);
+            Text(p,194,80,690,76,"Climate",62,Ink,true,TextAnchor.MiddleLeft,true);
             var tabs=SurfaceCard(p,1240,84,621,65);
             Key(tabs,4,4,300,55,"Climate overview","Comfort","climate",!climateAirflow?Control.Selected:Control.Ghost,()=>SetClimateTab(false));
             Key(tabs,309,4,305,55,"Air settings","Airflow","fan",climateAirflow?Control.Selected:Control.Ghost,()=>SetClimateTab(true));

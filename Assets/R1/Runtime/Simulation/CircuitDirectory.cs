@@ -40,6 +40,8 @@ namespace Apex.R1
         internal CircuitDefinition SelectedCircuit { get; private set; } = CircuitDirectory.Apex;
         internal CircuitDefinition NearbyCircuit => PositionAvailable ? positionCircuit : null;
         internal bool AtSelectedCircuit => NearbyCircuit == SelectedCircuit;
+        internal bool CanPlanCircuitApproach => VerifiedPark && PositionAvailable && !Flag("guide") &&
+            ForwardRouteIssueFor(SelectedCircuit.RoadDestination).Length==0;
         internal bool CanStageCircuitPosition => VerifiedPark && PositionAvailable && !Starting &&
             Get("session") != "Armed" && Get("session") != "Timing";
 
@@ -104,7 +106,7 @@ namespace Apex.R1
             }
             if (action == "Route to circuit")
             {
-                if (SelectedCircuit.RoadDestination != null && !Flag("guide") && SelectDestination(SelectedCircuit.RoadDestination))
+                if (CanPlanCircuitApproach && SelectDestination(SelectedCircuit.RoadDestination))
                     Scene = CurrentVersionOf("nav");
                 return true;
             }

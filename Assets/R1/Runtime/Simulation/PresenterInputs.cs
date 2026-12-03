@@ -15,11 +15,11 @@ namespace Apex.R1
             if (command == "Align displays") return CanUseAlignment ? "" : "Select Park and clear active warnings.";
             if (command == "Incoming call") return CanSimulateIncomingCall ? "" : "Connect a phone and finish any current call.";
             if (command is "Pause / resume" or "Simulated engine sound") return "";
-            if (!Flag("core")) return "Restore the instrument feed first.";
+            if (!InstrumentFeedAvailable) return "Restore the instrument feed first.";
             bool paused = Flag("pause");
             if (command is "Slower" or "Faster" or "Hold" or "Approach")
             {
-                if (!LiveDrive || paused || Flag("redFault")) return "Select live Drive, resume and clear stop warnings.";
+                if (!LiveDrive || paused || HasStopWarning) return "Select live Drive, resume and clear stop warnings.";
                 if (command == "Approach" && (!Flag("guide") || !PositionAvailable)) return "Start a route and restore GPS.";
             }
             if (command == "Neutral" && (paused || Starting || ParkingActive || (!VerifiedPark && !CanPark) || StoppedInNeutral))
@@ -31,11 +31,11 @@ namespace Apex.R1
             if (command is "Command test" or "Release lamps")
                 return !VerifiedPark || (command == "Command test") == Flag("lampTest") ? "Use the lamp check in Park." : "";
             if (command == "Toggle driver door" && !VerifiedPark && !Flag("door")) return "Select Park to open the door.";
-            if (command == "Drive · 60 km/h" && (paused || !VerifiedPark || !Flag("engine") || Flag("redFault") ||
+            if (command == "Drive · 60 km/h" && (paused || !VerifiedPark || !Flag("engine") || HasStopWarning ||
                 !PositionAvailable || !OnMappedRoadNetwork || (!Flag("guide") && ForwardRouteIssue.Length != 0)))
                 return "Start the engine in Park on the mapped road with valid GPS.";
             if (command is "Position on public road" or "Position at APEX" or "Position at Quarry" or "Load track setup")
-                return CanStageCircuitPosition && !paused && !Flag("redFault") ? "" : "Select Park with GPS and finish any active timing.";
+                return CanStageCircuitPosition && !paused && !HasStopWarning ? "" : "Select Park with GPS and finish any active timing.";
             if (command == "Timing pulse" && !TimingPulseAvailable) return "Arm timing at the selected circuit first.";
             if (command == "GPS unavailable" && !PositionAvailable) return "GPS is already unavailable.";
             if (command == "Restore GPS" && PositionAvailable) return "GPS already has a fix.";
@@ -58,7 +58,9 @@ namespace Apex.R1
             {
                 string lamp = command.Substring(5);
                 if (lamp is not ("abs" or "airbag" or "mil" or "battery" or "brake" or "tpms" or "esc" or "hot" or "passenger")) return false;
-                Flag(lamp, !Flag(lamp)); Refresh(); return true;
+                Flag(lamp, !Flag(lamp));
+                if(lamp=="hot")SetCoolantTelltaleOnly(Flag("hot"));
+                Refresh(); return true;
             }
             if (command.StartsWith("Park ", StringComparison.Ordinal) || command == "Camera signal")
                 return ParkingAction(command);

@@ -41,9 +41,9 @@ namespace Apex.R1
             CheckGlass(player.Instruments,"Driver glass");CheckGlass(player.Cabin,"Companion glass");
             Registered("Driver glass",new Vector2(457,234));Registered("Companion glass",new Vector2(864,234));
         }
-        void DeskKey(KeyCode code,bool down,VisualElement target=null,char character='\0')
+        void DeskKey(KeyCode code,bool down,VisualElement target=null,char character='\0',EventModifiers modifiers=EventModifiers.None)
         {
-            var input=new Event{type=down?EventType.KeyDown:EventType.KeyUp,keyCode=code,character=character};
+            var input=new Event{type=down?EventType.KeyDown:EventType.KeyUp,keyCode=code,character=character,modifiers=modifiers};
             var recipient=target??document.rootVisualElement;
             if(down){using var ev=KeyDownEvent.GetPooled(input);ev.target=recipient;recipient.SendEvent(ev);}
             else {using var ev=KeyUpEvent.GetPooled(input);ev.target=recipient;recipient.SendEvent(ev);}
@@ -256,6 +256,8 @@ namespace Apex.R1
             PressDeskKey(KeyCode.P);yield return new WaitForSecondsRealtime(.1f);
             PressDeskKey(KeyCode.I);yield return new WaitForSecondsRealtime(.1f);
             Require(player.DeskShutdownPending && state.Scene=="home" && state.Flag("engine"),"I requests shutdown below the HMI in Park");
+            DeskKey(KeyCode.Alpha1,true,modifiers:EventModifiers.Shift);DeskKey(KeyCode.Alpha1,false);
+            Require(player.DeskShutdownPending && state.VerifiedPark && !state.LiveDrive,"A staged-drive shortcut cannot bypass a pending shutdown decision");
             PressDeskKey(KeyCode.D);PressDeskKey(KeyCode.H);yield return null;
             Require(player.DeskShutdownPending && state.Scene=="home" && state.VerifiedPark && state.Flag("engine"),"The external shutdown prompt owns driving keys while preserving the customer screen");
             PressDeskKey(KeyCode.Y);yield return new WaitForSecondsRealtime(.18f);

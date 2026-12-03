@@ -277,7 +277,10 @@ namespace Apex.R1
             Check(Visible("Driver now playing") && !Visible("Driver outside weather") &&
                 player.Instruments.Root.Q<VisualElement>("Driver now playing").Query<Label>().ToList().Exists(label => label.text == "98.7 FM"),
                 "Drive with FM displays the selected frequency");
-            PathThrough("Dock · Open media", "APEX Sessions", "Coastline");
+            var interrupted=model.LibraryBookmark;
+            Check(interrupted!=null,"The FM switch kept the last local master");
+            PathThrough("Dock · Open media","APEX Sessions",interrupted.Title);
+            Check(model.Get("song")==interrupted.Title && model.Flag("playing"),"Quick play resumes the recording actually shown while driving");
             timeout = Time.realtimeSinceStartup + 5;
             while (!model.Flag("moving") && Time.realtimeSinceStartup < timeout) yield return null;
             Check(model.Flag("moving"), "Road simulation is moving during playback");
@@ -308,13 +311,16 @@ namespace Apex.R1
             Check(model.Flag("wasPlaying")&&!model.Flag("playing")&&pausedAt>0,"Call holds the interrupted recording's playhead");
 
             PathThrough("Open apps","Media");
-            Check(model.Scene=="call","Audio in Apps returns to the active call");
+            Check(model.Scene=="media" && player.Cabin.Root.Q<Button>("Audio view call")!=null &&
+                player.Cabin.Root.Q<Button>("Next")==null,"Audio explains its interruption without exposing music transport");
             Tap("Cockpit back");
-            Check(model.Scene=="apps","Back returns to Apps after opening the call from its Audio tile");
+            Check(model.Scene=="apps","Back returns to Apps after opening its paused Audio tile");
             Tap("Cockpit back");
             Check(model.Scene!="collection" && model.Scene!="media","History keeps interrupted audio behind the call");
             PathThrough("Home","Dock · Open media");
-            Check(model.Scene=="call" && player.Cabin.Root.Q<Button>("Dock · ›")==null,"The audio rail opens the active call without skip transport");
+            Check(model.Scene=="media" && player.Cabin.Root.Q<Button>("Dock · ›")==null,"The audio rail shows its held source without skip transport");
+            PathThrough("Navigation");
+            Check(model.Scene=="nav" && model.Flag("callActive"),"Map remains available from Audio during a call");
             PathThrough("Settings","Wireless devices","Manage phone");
             Check(!player.Cabin.Root.Q<Button>("Use for audio").enabledInHierarchy,"An active hands-free call owns the Bluetooth audio route");
             Tap("Dock · Play or pause");
@@ -379,6 +385,8 @@ namespace Apex.R1
                 IEnumerator selected=flow.Substring(9) switch {
                     "phone-road"=>PhoneNavigationJourney(),
                     "presentation-review"=>PresentationReview(),
+                    "booth-special"=>BoothVehicleJourney(),
+                    "booth-consistency"=>BoothConsistency(),
                     "cluster-material"=>ClusterMaterialJourney(),
                     "cockpit-film"=>PairedCockpitFilm(),
                     "audio"=>AudioJourney(),"calls"=>CallPlaybackJourney(),"conditions"=>ConditionsJourney(),"navigation"=>MapJourney(),"home"=>TouchJourney(),"services"=>ServiceJourney(),"track"=>TrackJourney(),"parking"=>ParkingJourney(),

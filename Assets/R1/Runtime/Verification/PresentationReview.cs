@@ -14,7 +14,8 @@ namespace Apex.R1
         internal void AuditPage(string page) { Scene = page; }
         internal string AuditValues() => string.Join("|", fields.OrderBy(k => k.Key).Select(p => p.Key + "=" + p.Value))+
             "|"+MusicQuery+"|"+string.Join(",",MusicQueue.Select(item=>item.Title))+"|"+PhoneSection+"|"+CallPhase+"|"+CallMicMuted+
-            "|"+ParkingChimesMuted+"|"+InstrumentRetryRequested+"|"+Destination?.Name;
+            "|"+ParkingChimesMuted+"|"+InstrumentRetryRequested+"|"+Destination?.Name+"|"+ParkingSteering+"|"+ParkingSensorFaults+"|"+CameraFramesHeld+
+            "|"+DriveSoundEnabled+"|"+SpeedTarget+"|"+NearbyCircuit?.Name+"|"+WeatherFresh+"|"+WeatherOnline+"|"+SurfaceReportFresh;
         internal void AuditMusic(string page)
         {
             if (page == "musicMixEdit" || page == "musicPlaylist") BrowsedPlaylist = MyMix;
@@ -25,7 +26,7 @@ namespace Apex.R1
     {
         internal void AuditCloseStrip() { if (simOpen) SetSimOpen(false); }
         internal string AuditLocal() => detail+"|"+simOpen+"|"+faultDrawer+"|"+climateAirflow+"|"+homePageIndex+"|"+zoom+"|"+pendingMapZoom+
-            "|"+placeScope+"|"+placeQuery+"|"+musicNumberKeys+"|"+parkingView+"|"+rearGuides;
+            "|"+placeScope+"|"+placeQuery+"|"+musicNumberKeys+"|"+musicTouchKeys+"|"+parkingView+"|"+rearGuides;
     }
     public sealed partial class CockpitPlayer
     {
@@ -65,13 +66,14 @@ namespace Apex.R1
             m.Reset(); m.Ready(); m.Set("motion","Reduced");
             player.Cabin.AuditCloseStrip(); player.Cabin.ResetPresentationView();
             m.AuditPage("home"); player.Cabin.Refresh();
+            if(Array.IndexOf(ExtraBoothStates,id)>=0){ExtraFixture(id);return;}
             if(DrivingVariants.Contains(id) || id is "stop" or "navActive" or "follow" or "gps" or "arrived" or "reverse" or "reverseFrozen" or "reverseLost" or "endRoute" or "tripReport" or "selectorGate" or "speedGate" or "driver" or "parkOnly" or "alertHot" or "alertCritical" or "driveWithSim"){
                 m.Operate("Start"); m.Advance(.61); m.Advance(1.2);
             }
             if(id is "navActive" or "follow" or "gps" or "arrived" or "endRoute" or "tripReport"){
                 m.Press("Plan route");m.Press("Start route");
                 if(id=="gps")m.Operate("GPS unavailable");
-                if(id=="arrived" || id=="tripReport"){m.AuditPage("roadBench");m.Press("Reach destination");}
+                if(id=="arrived" || id=="tripReport")AuditArrival();
                 if(id=="follow")m.Set("mapFollow","true");
             }
             if(id is "reverse" or "reverseFrozen" or "reverseLost")m.Operate("Reverse");
@@ -214,7 +216,10 @@ namespace Apex.R1
                     scroll.scrollOffset=new Vector2(0,scroll.verticalScroller.highValue);yield return null;yield return new WaitForEndOfFrame();
                     Inventory(page,bar,viewport);scroll.scrollOffset=Vector2.zero;
                 }
-                foreach(var c in page.controls)c.result=c.enabled?"Centre inspected in presenter drawer":"Disabled in fixture";
+                foreach(var c in page.controls){
+                    c.result=c.enabled?"Centre inspected in presenter drawer; monitor journey checks the desktop shell":"Disabled in fixture";
+                    SubmitPresenterFixture(c,bar,category);
+                }
                 index.pages.Add(page);
             }
             SubmitOnce(bar.Q<Button>("Monitor more"));
@@ -228,19 +233,22 @@ namespace Apex.R1
             bool workshop=player.State.TouchWorkshop;
             var ids=definition.scenes.Select(s=>s.id).Where(id=>workshop || !WorkshopPages.Contains(id))
                 .Concat(new[]{"cabinLighting","musicSearch","musicPlaylists","musicPlaylist","musicMixEdit","musicOptions","musicQueue","musicLyrics"})
-                .Concat(workshop?Array.Empty<string>():CustomerVariants).Distinct().ToList();
+                .Concat(workshop?Array.Empty<string>():CustomerVariants).Concat(workshop?Array.Empty<string>():ExtraBoothStates).Distinct().ToList();
             var index=new ReviewIndex();
             foreach(string id in ids){
                 Fixture(id);
+                player.Instruments.Illumination.Advance(player.State,ClusterIllumination.ModeSeconds);
+                if(id=="driver-indicators")while(Time.unscaledTime%1f>.3f)yield return null;
+                player.Cabin.Animate(0);player.Instruments.Animate(0);
                 yield return null;yield return new WaitForEndOfFrame();
-                var glass=(id=="driver" || id=="boot")?player.Instruments.Root:player.Cabin.Root;
-                var page=new PageReview{key=id,source=CustomerVariants.Contains(id)?"Customer task or condition in the native Windows player":"Declared state in the native Windows player"};
+                var glass=DriverAudit(id)?player.Instruments.Root:player.Cabin.Root;
+                var page=new PageReview{key=id,source=CustomerVariants.Contains(id)||ExtraBoothStates.Contains(id)?"Customer task or condition in the native Windows player":"Declared state in the native Windows player"};
                 index.pages.Add(page);
                 Inventory(page,glass,new Rect(0,0,1920,720));
                 if(!workshop) foreach(var control in page.controls)
                     Check(control.key is not ("Simulation strip" or "Demo controls" or "Vehicle inputs" or "Road scenario") &&
                         !(control.key??"").StartsWith("Sim/",StringComparison.Ordinal),"External presenter control leaked onto "+id+": "+control.key);
-                AuditShot(displayTargets[id=="driver"||id=="boot"?0:1],"page-"+id);
+                AuditShot(displayTargets[DriverAudit(id)?0:1],"page-"+id);
                 foreach(var control in page.controls){
                     if(!control.enabled){control.result="Disabled in fixture";continue;}
                     if(!control.picked){control.result="Centre covered or outside viewport";continue;}

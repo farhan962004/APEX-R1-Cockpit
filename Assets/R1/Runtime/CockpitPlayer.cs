@@ -21,7 +21,8 @@ namespace Apex.R1
         bool playbackRequested, recordingStarted;
         float elapsed;
         bool proofRun,monitorProof,galleryRun;
-        string preferencePrefix;
+        string ownerPreferencePrefix;
+        string preferencePrefix => state?.TransientVisitor==true ? null : ownerPreferencePrefix;
         internal bool FilmClock;
         internal enum PreviewMode { SideBySide, Instruments, Companion, InCar, Stacked }
         PreviewMode currentPreview;
@@ -43,7 +44,7 @@ namespace Apex.R1
             monitorProof=Argument("-r1-monitor-proof");
             // Cross-launch verification uses disposable keys so a demo run preserves the owner's settings.
             bool profileProof=proofRun && (Argument("-r1-flow=profile-save") || Argument("-r1-flow=profile-load"));
-            preferencePrefix=profileProof ? "R1.JourneyProof." : proofRun ? null : "R1.";
+            ownerPreferencePrefix=profileProof ? "R1.JourneyProof." : proofRun ? null : "R1.";
             state=new CockpitState(JsonUtility.FromJson<CockpitDocument>(Resources.Load<TextAsset>("R1/layout").text));
             state.TouchWorkshop=Argument("-r1-touch-workshop");
             if(preferencePrefix!=null)
@@ -132,7 +133,11 @@ namespace Apex.R1
             if(!wasStarting&&state.Starting)PlayIgnitionCue();
 
             if (state.Scene != before)
-                Cabin?.SetPageDirection(action is "Cockpit back" or "Keep route" or "Keep engine running" or "Cancel" ? -1 : 1);
+            {
+                bool returning = action is "Cockpit back" or "Keep route" or "Keep engine running" or "Keep timing" or "Keep results" or "Keep phone" or "Keep valet on" or "Cancel";
+                bool sectionShortcut = action is "Home" or "Open apps" or "Navigation" or "Dock · Open media" or "Open phone" or "Settings";
+                Cabin?.SetPageDirection(returning ? -1 : sectionShortcut ? 0 : 1);
+            }
             SyncOutput(action,before);
         }
         void SyncOutput(string action,string before,bool rebuildCabin=true)

@@ -49,7 +49,9 @@ namespace Apex.R1
             while(model.Starting)yield return null;
             PathThrough("Navigation","Search places","Road places Recents");
             Check(Offers("Show all road places"),"Destination history starts empty");
-            Tap("Show all road places");
+            PathThrough("Home","Home page Journey","Home journey details");
+            Check(Offers("Place Ridge Overlook") && Offers("Place Circuit Approach"),
+                "Home starts a fresh destination search even after the driver left an empty Recents filter");
             var entry=player.Cabin.Root.Q<TextField>("Destination text input");entry.value="East bank";
             Check(Offers("Place Circuit Approach") && !Offers("Place Ridge Overlook"),"A physical query accepts area names");
             Tap("Place Circuit Approach");
@@ -64,11 +66,16 @@ namespace Apex.R1
             foreach(var frame in ServiceFrame("Navigation 01 - selected itinerary"))yield return frame;
             PathThrough("Close route details","Start route");
             Check(model.Flag("guide") && model.Get("driverView")=="Navigate","Starting guidance hands off the next manoeuvre to the cluster");
+            PathThrough("Route details");
+            Check(player.Cabin.Root.Q<Label>("Itinerary distance 0")!=null && model.Flag("guide"),
+                "The parked driver can review the active itinerary directly on Map");
+            Tap("Close route details");
             Check(model.Operate("Drive"),"Presenter can move the vehicle along this chosen route");
             Move(3,true);
             Check(model.RouteMetres>0 && player.Cabin.Root.Q<Label>("Roadbook instruction")?.text==model.Get("nextTurn") &&
                 player.Instruments.Root.Q<Label>("Driver context value")?.text==model.Get("nextTurn") &&
                 player.Cabin.Root.Q<Label>("Roadbook step")?.text=="Step 1 of 2","Both screens agree on the next turn as route progress advances");
+            Check(!Offers("Route details"),"The driving Map keeps its immediate manoeuvre without an itinerary browser");
             Check(model.SimulateIncomingCall() && !model.CanSimulateIncomingCall,"The handset rings once while the map is on screen");
             player.Cabin.Refresh();
             Check(Offers("Dock · Answer call") && model.Flag("guide") && model.Scene!="call","Incoming call leaves the live route visible");
@@ -77,6 +84,9 @@ namespace Apex.R1
             Check(model.CallPhase==CabinCallPhase.Connected && model.Get("call")=="Paddock office","Driver can answer the simulated incoming call");
             model.Advance(3);
             PathThrough("End call");
+            Check(model.Flag("guide") && (model.Scene is "navActive" or "follow") && player.Cabin.Root.Q<Label>("Roadbook instruction")?.text==model.Get("nextTurn"),
+                "Finishing the full incoming call returns to the live guidance that was interrupted");
+            Tap("Open phone");
             Check(!Offers("Phone contacts") && !Offers("Phone recents") && Offers("Call contact ridge"),"Moving offers saved quick calls and locks browsing");
             model.Press("Call contact paddock");
             Check(!model.Flag("callActive"),"The state model rejects a non-favourite outgoing call while moving");
@@ -105,6 +115,12 @@ namespace Apex.R1
                 model.Flag("playing") && player.Cabin.Root.Q<Label>("Phone row 1 detail")?.text=="Missed",
                 "A missed call resumes the previous recording and immediately becomes the newest visible history row");
             foreach(var frame in ServiceFrame("Phone 03 - recent calls"))yield return frame;
+            PathThrough("Open apps","Warnings");
+            Check(model.SimulateIncomingCall(),"The paired handset can ring while reviewing Warnings");
+            player.Cabin.Refresh();
+            PathThrough("Open phone","Answer incoming call","End call");
+            Check(model.Scene=="alerts" && player.Cabin.Root.Q<Label>("Primary warning")!=null,
+                "The full call returns to the warning review that was interrupted");
             Debug.Log("APEX PHONE AND NAVIGATION JOURNEY VERIFIED");
         }
 

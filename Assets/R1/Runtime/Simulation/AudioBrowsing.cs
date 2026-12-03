@@ -14,7 +14,8 @@ namespace Apex.R1
             "musicPlaylists" or "musicPlaylist" or "musicMixEdit" or "musicOptions" or "musicQueue" or "musicLyrics";
         static bool ParkedMusicPage(string scene) => scene is "musicSearch" or "musicMixEdit" or "musicOptions" or "musicLyrics" or "musicPlaylists" or "musicPlaylist" or "musicQueue";
         internal bool PersonalMusic => !Flag("guest") && !Flag("valet");
-        internal bool CanExploreMusic => VerifiedPark && !Flag("redFault") && !Flag("callActive");
+        internal bool MusicPriorityWarning => HasStopWarning || !WarningFeedAvailable;
+        internal bool CanExploreMusic => VerifiedPark && !MusicPriorityWarning && !Flag("callActive");
         internal bool CanEditMusic => CanExploreMusic && PersonalMusic;
         internal string MusicQuery { get; private set; }
         internal string BrowsedPlaylist { get; private set; }
@@ -269,7 +270,7 @@ namespace Apex.R1
             }
             if ((ParkedMusicPage(Scene) && !CanExploreMusic) || (Scene == "musicLyrics" &&
                 (Get("source") != "Library" || SessionRecording.For(Get("song"))?.HasLyrics != true)))
-                Scene = Flag("callActive") ? "call" : "media";
+                Scene = "media";
             if (!PersonalMusic && (Scene == "musicMixEdit" || Scene == "musicPlaylist" && BrowsedPlaylist is MyMix or Favourites))
                 Scene = "musicPlaylists";
             if (!PersonalMusic && QueueName is MyMix or Favourites)
@@ -298,12 +299,15 @@ namespace Apex.R1
         {
             if (Flag("callActive"))
             {
-                if (action is "Media" or "Phone" or "Home phone" or "Call circuit desk" or "Home music library" or
-                    "Home FM presets" or "Dock · Open media" or "Dock · Play or pause" or "Play or pause" or
-                    "APEX Sessions" or "FM radio" or "Bluetooth audio" or "Use for audio")
+                if (action is "Phone" or "Home phone" or "Call circuit desk")
                 { Scene = "call"; return true; }
-                if (IsMusicPage(Scene)) { Scene = "call"; return true; }
-                if (action is "Previous" or "Next" or "Dock · ›" or "Repeat recording" or "Play next recording") return true;
+                if (action is "Media" or "Dock · Open media" or "Home music library" or "Home FM presets")
+                {Scene="media";return true;}
+                // Hold the transport. The cockpit rail, climate and warning controls must remain usable.
+                return action is "Dock · Play or pause" or "Play or pause" or "APEX Sessions" or "FM radio" or
+                    "Bluetooth audio" or "Use for audio" or "Previous" or "Next" or "Dock · ›" or
+                    "Repeat recording" or "Shuffle recordings" or "Play next recording" or "Resume local session" ||
+                    IsMusicPage(Scene) && (SessionRecording.For(action)!=null || action.EndsWith(" FM",StringComparison.Ordinal));
             }
 
             bool local = Get("source") == "Library";
@@ -396,7 +400,7 @@ namespace Apex.R1
                 if (recording != null)
                 {
                     if (!local && Scene=="collection" && recording==LibraryBookmark) { ResumeListening(); return true; }
-                    if (Scene=="collection" && !VerifiedPark)
+                    if (Scene=="collection" && !CanExploreMusic)
                     {
                         if (!DrivingRecordings().Exists(item=>item.Recording==recording)) return true;
                         if (local && recording==SessionRecording.For(Get("song")))

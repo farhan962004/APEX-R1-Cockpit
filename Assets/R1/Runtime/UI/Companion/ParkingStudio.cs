@@ -76,7 +76,7 @@ namespace Apex.R1
                 selectedParkingView = true;
             }
 
-            Text(page,190,74,480,52,"Parking assist",43,Ink,true);
+            Text(page,190,74,480,52,"Parking assist",43,Ink,true,TextAnchor.MiddleLeft,true);
             var parkingStatus=Live(page,190,123,550,31,()=>state.ParkingSensorsAvailable && !state.ParkingBlocked &&
                 state.ParkingSensorFaults==ParkingDirections.None && state.NearestParkingDirections==ParkingDirections.None ?
                 "Nothing detected within 2.5 m" : ParkingHeadline()+"  ·  "+ParkingDetail(),21,Muted,true);
@@ -111,7 +111,8 @@ namespace Apex.R1
             image.style.overflow = Overflow.Hidden;
             DrawParkingCamera(image,cameraWidth-8,cameraHeight-8);
             var footer = Panel(image,16,cameraHeight-60,283,39,C("#132025"),6);
-            Live(footer,12,0,252,39,()=>parkingView==ParkingSide.Rear ? "Rear · projected path" : parkingView + " camera",20,Ink,true);
+            Live(footer,12,0,252,39,()=>parkingView==ParkingSide.Rear && rearGuides ?
+                "Rear · projected path" : parkingView + " camera",20,Ink,true).name="Parking camera caption";
             Show(image,CameraReady);
             var disconnected = Box(camera,0,0,cameraWidth,cameraHeight);
             Drawing(disconnected,499,77,68,54,pen=>{
@@ -181,9 +182,15 @@ namespace Apex.R1
             if(!state.TouchWorkshop)
             {
                 var guides=Touch(card,202,371,369,63,"Rear guidance lines",()=>{rearGuides=!rearGuides;RequestLayout();},
-                    rearGuides?Control.Selected:Control.Soft,state.ParkingCameraFresh&&parkingView==ParkingSide.Rear);
-                Text(guides,7,0,350,61,rearGuides?"Guidance lines on":"Guidance lines off",22,Ink,true,TextAnchor.MiddleCenter);
-                readings.Add(()=>{Available(chimes,state.ParkingSensorsAvailable);chimeLabel.text=state.ParkingChimesMuted?"Chimes off":"Chimes on";});
+                    rearGuides?Control.Selected:Control.Soft);
+                var caption=Text(guides,7,0,350,61,"",22,Ink,true,TextAnchor.MiddleCenter);
+                readings.Add(()=>{
+                    Available(chimes,state.ParkingSensorsAvailable);
+                    chimeLabel.text=state.ParkingChimesMuted?"Chimes off":"Chimes on";
+                    Available(guides,state.ParkingCameraFresh && parkingView==ParkingSide.Rear);
+                    caption.text=!state.ParkingCameraFresh?"Guidance unavailable":parkingView!=ParkingSide.Rear?"Rear view for guides":
+                        rearGuides?"Guidance lines on":"Guidance lines off";
+                });
                 return;
             }
             var controls=Touch(card,194,371,181,63,"Open parking controls",()=>SetSimOpen(!simOpen),Control.Soft);

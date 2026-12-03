@@ -184,14 +184,14 @@ namespace Apex.R1
                 parkingFeed.text=F("cameraOK")?"Cut camera feed":"Restore camera feed";
                 parkingFreeze.text=state.CameraFramesHeld?"Resume frames":"Freeze frames";
                 parkingCourse.text=state.ParkingOffsetCourse?"Load lined bay":"Load offset cones";
-                Available(parkingFeed,F("core"));
-                Available(parkingFreeze,F("core")&&F("cameraOK"));
+                Available(parkingFeed,state.InstrumentFeedAvailable);
+                Available(parkingFreeze,state.InstrumentFeedAvailable&&F("cameraOK"));
                 for(int i=0;i<parkingSensorKeys.Length;i++)
                 {
                     var side=ParkingViews[i];
                     bool failed=((int)state.ParkingSensorFaults & (1<<i))!=0;
                     parkingSensorKeys[i].text=(failed?"Restore ":"Disable ")+side.ToString().ToLowerInvariant()+" sensor";
-                    Available(parkingSensorKeys[i],F("core"));
+                    Available(parkingSensorKeys[i],state.InstrumentFeedAvailable);
                 }
                 Available(parkingReset,state.CanPark); Available(parkingCourse,state.CanPark);
             }
@@ -204,7 +204,7 @@ namespace Apex.R1
             {
                 var steering=parkingSteeringKeys[i];
                 steering.style.display=reversing?DisplayStyle.Flex:DisplayStyle.None;
-                if(reversing){Available(steering,F("core"));steering.style.borderBottomColor=state.ParkingSteering==i-1?Aqua:Line;}
+                if(reversing){Available(steering,state.InstrumentFeedAvailable);steering.style.borderBottomColor=state.ParkingSteering==i-1?Aqua:Line;}
             }
             simDrive.style.display=reversing?DisplayStyle.None:DisplayStyle.Flex;
             simLess.style.display=simMore.style.display=simHold.style.display=simGearbox.style.display=drivingControls;
@@ -212,15 +212,15 @@ namespace Apex.R1
             simBrake.name=reversing?"Parking brake":"Sim Brake";
             simThrottle.style.display=simBrake.style.display=reversing?DisplayStyle.Flex:drivingControls;
             driveInstructions.style.display=!reversing&&!operating?DisplayStyle.Flex:DisplayStyle.None;
-            driveInstructions.text=paused?"Simulation paused":state.CanTakeOverDrivingSample?"Speed sample  ·  Take control to use the pedals":!F("core")?"Vehicle data unavailable":state.Starting?"Starter engaged":!F("engine")?"Engine off  ·  Start in Park":F("redFault")?"Critical warning  ·  Check the instruments":"Park  ·  Select Drive to use the pedals";
+            driveInstructions.text=paused?"Simulation paused":state.CanTakeOverDrivingSample?"Speed sample  ·  Take control to use the pedals":!state.InstrumentFeedAvailable?"Vehicle data unavailable":state.Starting?"Starter engaged":!F("engine")?"Engine off  ·  Start in Park":state.HasStopWarning?"Critical warning  ·  Check the instruments":"Park  ·  Select Drive to use the pedals";
             simDrive.text=paused?"Resume":state.CanTakeOverDrivingSample?"Take control":state.Starting?"Starting…":!F("engine")?"Start engine":F("park")?"Drive":"Park";
-            Available(simDrive,paused||state.CanTakeOverDrivingSample||(F("core")&&!state.Starting&&(F("park")?!F("redFault"):state.CanPark)));
-            Available(simThrottle,reversing?state.CanCreepInReverse:operating&&!F("redFault")&&F("core"));
-            Available(simBrake,reversing?F("core"):operating);
+            Available(simDrive,paused||state.CanTakeOverDrivingSample||(state.InstrumentFeedAvailable&&!state.Starting&&(F("park")?!state.HasStopWarning:state.CanPark)));
+            Available(simThrottle,reversing?state.CanCreepInReverse:operating&&!state.HasStopWarning&&state.InstrumentFeedAvailable);
+            Available(simBrake,reversing?state.InstrumentFeedAvailable:operating);
             simThrottle.text=state.ParkingActive?"Hold to reverse":"Accelerate";
             stripThrottleMeter.style.width=(float)state.AppliedThrottle*142;
             stripBrakeMeter.style.width=(float)state.AppliedBrake*104;
-            Available(simLess,operating&&!F("redFault"));Available(simMore,operating&&!F("redFault"));Available(simHold,operating&&!F("redFault"));
+            Available(simLess,operating&&!state.HasStopWarning);Available(simMore,operating&&!state.HasStopWarning);Available(simHold,operating&&!state.HasStopWarning);
             simHold.text=state.SpeedTarget.HasValue?Math.Round(state.SpeedTarget.Value)+" km/h · Release":"Hold speed";
             Available(simGearbox,operating);simGearbox.text=live?V("transmission"):"Gearbox";
             bool paddles=operating&&manual;
@@ -229,22 +229,22 @@ namespace Apex.R1
             Available(simDown,state.CanShiftDown);Available(simUp,state.CanShiftUp);
             simDown.tooltip=state.DownshiftHint;
             simUp.tooltip=state.UpshiftHint;
-            bool parkingShortcut=F("park")&&F("engine")&&F("core")&&!F("redFault")&&!paused&&!state.Starting;
+            bool parkingShortcut=F("park")&&F("engine")&&state.InstrumentFeedAvailable&&!state.HasStopWarning&&!paused&&!state.Starting;
             simParking.style.display=parkingShortcut?DisplayStyle.Flex:DisplayStyle.None;
             autoReadout.style.display=reversing||paddles||parkingShortcut?DisplayStyle.None:DisplayStyle.Flex;
-            if(!paddles && !parkingShortcut)autoReadout.text=F("core")?(F("park")?"P  ·  Park":V("gear")+"   ·   "+V("speed")+" km/h"):"Vehicle data lost";
+            if(!paddles && !parkingShortcut)autoReadout.text=state.InstrumentFeedAvailable?(F("park")?"P  ·  Park":V("gear")+"   ·   "+V("speed")+" km/h"):"Vehicle data lost";
             if(faultDrawer&&!reversing){
                 Available(simDrawer.Q<Button>("Sim Stage cold start"),state.CanStageColdStart);
                 Available(simDrawer.Q<Button>("Sim Stage warm restart"),state.CanStageColdStart);
-                Available(simDrawer.Q<Button>("Sim Reverse"),F("park")&&F("core")&&F("engine")&&!F("redFault")&&!state.Starting);
+                Available(simDrawer.Q<Button>("Sim Reverse"),F("park")&&state.InstrumentFeedAvailable&&F("engine")&&!state.HasStopWarning&&!state.Starting);
                 Available(simDrawer.Q<Button>("Sim Full simulator"),state.Scene!="reverse");
-                Available(simDrawer.Q<Button>("Sim Command test"),F("park")&&F("core")&&!F("lampTest"));
+                Available(simDrawer.Q<Button>("Sim Command test"),F("park")&&state.InstrumentFeedAvailable&&!F("lampTest"));
                 Available(simDrawer.Q<Button>("Sim Release lamps"),F("lampTest"));
                 Available(simDrawer.Q<Button>("Sim Timing pulse"),state.TimingPulseAvailable);
                 var doorSignal=simDrawer.Q<Button>("Sim Toggle driver door");
                 doorSignal.text=F("door")?"Close driver door":"Open driver door";
                 Available(doorSignal,state.VerifiedPark||F("door"));
-                Available(simDrawer.Q<Button>("Sim Approach"),live&&F("guide")&&F("nav")&&!F("redFault")&&!F("pause"));
+                Available(simDrawer.Q<Button>("Sim Approach"),live&&F("guide")&&F("nav")&&!state.HasStopWarning&&!F("pause"));
                 Available(simDrawer.Q<Button>("Sim GPS unavailable"),F("nav")&&!F("gpsLost"));
                 Available(simDrawer.Q<Button>("Sim Restore GPS"),!F("nav")||F("gpsLost"));
             }

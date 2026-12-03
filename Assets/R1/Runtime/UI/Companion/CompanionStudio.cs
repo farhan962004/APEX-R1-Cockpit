@@ -53,6 +53,7 @@ namespace Apex.R1
             var count=Text(places,35,183,paneWidth-70,37,"",23,Muted,true);
             var results=Box(places,23,232,paneWidth-46,height-237);
             GroundsStop firstMatch=null;
+            int matchCount=0;
             Button clear=null,space=null,backspace=null;
             void Preview(GroundsStop stop)
             {
@@ -62,7 +63,7 @@ namespace Apex.R1
             void Filter(string query)
             {
                 if(!state.VerifiedPark)return;
-                placeQuery=query??"";results.Clear();firstMatch=null;
+                placeQuery=query??"";results.Clear();firstMatch=null;matchCount=0;
                 hint.style.display=placeQuery.Length==0?DisplayStyle.Flex:DisplayStyle.None;
                 bool searching=!string.IsNullOrWhiteSpace(placeQuery);
                 tabs.style.display=searching?DisplayStyle.None:DisplayStyle.Flex;
@@ -73,6 +74,7 @@ namespace Apex.R1
                 {
                     if(!stop.Matches(placeQuery))continue;
                     firstMatch??=stop;
+                    matchCount++;
                     var choice=stop;float rowY=index++*75;
                     var row=Touch(results,0,rowY,paneWidth-46,73,"Place "+choice.Name,()=>Preview(choice),Control.Overlay);
                     Glyph(row,11,22,28,choice==GroundsStop.Places[0]?"flag":"pin",Aqua);
@@ -105,7 +107,12 @@ namespace Apex.R1
             }
             field.RegisterValueChangedCallback(e=>Filter(e.newValue));
             field.RegisterCallback<KeyDownEvent>(e=>{
-                if(e.keyCode is KeyCode.Return or KeyCode.KeypadEnter){Preview(firstMatch);e.StopImmediatePropagation();}
+                if(e.keyCode is KeyCode.Return or KeyCode.KeypadEnter)
+                {
+                    if(matchCount==1)Preview(firstMatch);
+                    else if(firstMatch!=null)results.Q<Button>("Place "+firstMatch.Name)?.Focus();
+                    e.StopImmediatePropagation();
+                }
                 else if(e.keyCode==KeyCode.Escape){OpenDetail(touchKeys?"search":"");e.StopImmediatePropagation();}
                 else if(e.keyCode==KeyCode.DownArrow && firstMatch!=null)
                 {results.Q<Button>("Place "+firstMatch.Name)?.Focus();e.StopImmediatePropagation();}

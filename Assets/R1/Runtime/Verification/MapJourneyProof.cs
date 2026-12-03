@@ -48,6 +48,13 @@ namespace Apex.R1
             Check(field != null, "Destination search has an editable desktop field");
             field.value = "quarry";
             Check(player.Cabin.Root.Q<Button>("Clear no matches") != null, "Unknown places give the driver a recovery action");
+            field.value = "circuit";
+            using (var enter = KeyDownEvent.GetPooled(new Event { type = EventType.KeyDown, keyCode = KeyCode.Return }))
+            { enter.target = field; field.SendEvent(enter); }
+            Check(field==player.Cabin.Root.Q<TextField>("Destination text input") &&
+                player.Cabin.Root.Q<Button>("Place Circuit Approach")!=null && player.Cabin.Root.Q<Button>("Place APEX Test Circuit")!=null &&
+                !model.Flag("guide") && model.Destination==GroundsStop.Places[1],
+                "An ambiguous match leaves the two distinct circuits visible for explicit selection");
             field.value = "ridge";
             Check(field == player.Cabin.Root.Q<TextField>("Destination text input") &&
                 player.Cabin.Root.Q<Button>("Place Ridge Overlook") != null && player.Cabin.Root.Q<Button>("Place APEX Test Circuit") == null,
@@ -56,7 +63,7 @@ namespace Apex.R1
             { enter.target = field; field.SendEvent(enter); }
             player.Cabin.Refresh();
             Check(player.Cabin.Root.Q<Button>("Start route") != null && !model.Flag("guide") && model.Destination == GroundsStop.Places[1],
-                "Enter previews the first match and leaves starting guidance to the driver");
+                "Enter previews a unique match and leaves starting guidance to the driver");
             Tap("Route back to results");
             Check(player.Cabin.Root.Q<TextField>("Destination text input")?.value == "ridge", "Returning to results preserves the driver's typed query");
             PathThrough("Close search", "Search places");

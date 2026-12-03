@@ -45,6 +45,7 @@ namespace Apex.R1
         internal CabinCallPhase CallPhase {get;private set;}
         internal bool CallMicMuted {get;private set;}
         bool inbound;
+        string interruptedTask;
         double callElapsed;
         internal CabinContact CurrentContact {get;private set;}
         internal string PhoneSection {get;private set;}="Favourites";
@@ -63,7 +64,7 @@ namespace Apex.R1
             Set("phoneStars","desk|paddock");Set("phoneRecents","");ResetPhoneSession();
         }
         void ResetPhoneSession()
-        {CallPhase=CabinCallPhase.Idle;CurrentContact=null;callElapsed=0;CallMicMuted=false;inbound=false;PhoneSection="Favourites";}
+        {CallPhase=CabinCallPhase.Idle;CurrentContact=null;callElapsed=0;CallMicMuted=false;inbound=false;interruptedTask=null;PhoneSection="Favourites";}
         void SaveDirectory()
         {
             DirectoryRevision++;
@@ -122,7 +123,7 @@ namespace Apex.R1
         }
         void StartPhoneSession(CabinContact contact,bool incoming)
         {
-            CurrentContact=contact;inbound=incoming;callElapsed=0;CallMicMuted=false;
+            CurrentContact=contact;inbound=incoming;interruptedTask=incoming?Scene:null;callElapsed=0;CallMicMuted=false;
             CallPhase=incoming?CabinCallPhase.Ringing:CabinCallPhase.Dialling;
             Flag("wasPlaying",Flag("playing"));Flag("playing",false);Set("mediaStatus","Call audio");Set("playText","Play");
             Set("call",contact.Name);Flag("callActive",true);
@@ -141,10 +142,21 @@ namespace Apex.R1
                 Set("phoneRecents",string.Join("|",history.Take(3)));SaveDirectory();
             }
             bool resume=resumeMedia && Flag("wasPlaying");
+            string previousTask=interruptedTask;
+            bool restore=Scene=="call" || Scene=="media" && IsMusicPage(previousTask);
             ResetPhoneSession();PhoneSection=VerifiedPark?"Recents":"Favourites";
             Flag("callActive",false);Set("call","Idle");Flag("wasPlaying",false);Flag("playing",resume);
             Set("playText",resume?"Pause":"Play");Set("mediaStatus",resume?"Playing":"Paused");
-            if(Scene=="call")Scene="phone";
+            if(restore)Scene=resumeMedia?TaskAfterCall(previousTask):"phone";
+        }
+        string TaskAfterCall(string previous)
+        {
+            if(previous is "nav" or "navActive" or "follow" or "gps" or "arrived")
+                return !PositionAvailable?"gps":Flag("arrived")?"arrived":Flag("guide")?Flag("mapFollow")?"follow":"navActive":"nav";
+            if(IsMusicPage(previous) || previous is "home" or "apps" or "settings" or "climate" or "cabinLighting" or "weather" or
+                "vehicle" or "alerts" or "lamps" or "view" or "track" or "trackArmed" or "trackLive" or "results" or "tripReport")
+                return CurrentVersionOf(previous);
+            return "phone";
         }
         void AdvancePhoneSession(double seconds)
         {

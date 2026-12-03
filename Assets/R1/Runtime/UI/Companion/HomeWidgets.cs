@@ -149,22 +149,22 @@ namespace Apex.R1
             TileTarget(tile, w, h, "Home track session", "Open track session", () => dispatch("Track"));
         }
 
-        void HomeAttentionCard(VisualElement parent, float x, float y, float w, float h)
+        void HomeAttentionCard(VisualElement parent, float x, float y, float w, float h, VehicleWarning warning)
         {
-            bool critical = F("redFault");
+            bool critical = warning.Level==WarningLevel.Stop;
             Color colour = critical ? Danger : Amber;
             var tile = HomeTile(parent, x, y, w, h, true);
             Panel(tile, 0, 0, 6, h, colour);
-            Original(tile, 36, 32, 55, 51, critical ? "a024" : "a029");
-            Text(tile, 105, 32, w - 143, 51, critical ? "Powertrain warning" : "Vehicle signal", 26, colour, true);
-            Text(tile, 33, 111, w - 72, 84, critical ? "Low oil pressure" : "Instrument data unavailable",
-                critical ? 70 : 57, Ink, true, TextAnchor.MiddleLeft, true);
-            Text(tile, 38, 202, w - 79, 60, critical ? "Stop safely. Switch off the engine once parked." :
-                "Waiting for a valid vehicle signal.", 28, Muted);
+            if(warning.Symbol!=null)Original(tile,36,28,55,51,warning.Symbol);
+            else Glyph(tile,38,30,49,"signal",colour);
+            Text(tile,105,28,w-143,51,critical?"STOP SAFELY":"VEHICLE SIGNAL",26,colour,true);
+            string name=state.WarningName(warning);
+            Text(tile,33,96,w-72,83,name,name.Length>21?55:66,Ink,true,TextAnchor.MiddleLeft,true).name="Home priority warning";
+            var advice=Text(tile,38,180,w-79,h-259,state.WarningAdvice(warning),27,Muted);
+            advice.style.whiteSpace=WhiteSpace.Normal;advice.style.unityTextAlign=TextAnchor.UpperLeft;
             Panel(tile, 35, h - 71, w - 70, 1, Line);
-            TileLink(tile, w - 36, h - 57, critical ? "Warning details" : "Vehicle status");
-            TileTarget(tile, w, h, "Home vehicle alert", critical ? "Open warning details" : "Open vehicle status",
-                () => dispatch(critical ? "Read warning details" : "Vehicle"));
+            TileLink(tile,w-36,h-57,"Warning details");
+            TileTarget(tile,w,h,"Home vehicle alert","Open warning details",()=>dispatch("Read warning details"));
         }
 
         void HomeMapCard(VisualElement parent,float x,float y,float w,float h,bool compact,bool journey=false)
@@ -207,7 +207,7 @@ namespace Apex.R1
                 {
                     Live(tile,27,h-44,w-235,35,()=>lost?state.LastValidFixUtc.HasValue?"Last fix  "+state.LastFixTime:"Waiting for GPS":
                         active?V("dRoute")+" remaining":state.PlaceDistance(state.Destination)+"  ·  "+state.Destination.Area,21,Muted);
-                    TileLink(tile,w-28,h-49,arrived&&state.VerifiedPark?V("homeAction"):active||lost?"View route":state.VerifiedPark?"Plan route":"Open map");
+                    TileLink(tile,w-28,h-49,arrived&&state.VerifiedPark?V("homeAction"):active||lost?"Open map":state.VerifiedPark?"Preview route":"Open map");
                 }
             }
             TileTarget(tile,w,h,"Plan route",journey?"Open map":"Open navigation",()=>dispatch(!journey&&arrived&&state.VerifiedPark?"Plan route":"Navigation"));
@@ -228,7 +228,8 @@ namespace Apex.R1
             });
             Text(board,bodyLeft,originY-6,w-bodyLeft-28,31,lost?"GPS signal":"Vehicle position",22,Muted);
             Live(board,bodyLeft,originY+22,w-bodyLeft-28,37,()=>lost?state.LastValidFixUtc.HasValue?"Last fix  "+state.LastFixTime:"Waiting for GPS":
-                state.NearbyCircuit?.Locality??(active?V("leg"):"APEX Test Grounds"),29,Ink,true);
+                state.NearbyCircuit?.Locality??(state.MapMetres<3?"APEX Test Grounds":state.MapMetres<GroundsStop.Places[1].Metres?"Harbor Road":
+                state.MapMetres<GroundsStop.Places[2].Metres?"Ridge Road":"Circuit Approach"),29,Ink,true).name="Home roadbook origin";
             Text(board,bodyLeft,destinationY-6,w-bodyLeft-28,29,arrived?"Last destination":active?"Destination":"Suggested destination",21,Muted);
             Text(board,bodyLeft,destinationY+20,w-bodyLeft-27,60,state.Destination.Name,43,Ink,true,TextAnchor.MiddleLeft,true);
             float actionY=h-68, noteY=h-125;
@@ -263,9 +264,7 @@ namespace Apex.R1
             Refresh();
             if (search && state.Scene == "nav")
             {
-                placeQuery = "";
-                returnToResults = false;
-                OpenDetail("search");
+                StartPlaceSearch();
             }
             else if (!search && F("guide") && state.PositionAvailable && (state.Scene == "nav" || state.Scene == "navActive" || state.Scene == "follow"))
                 OpenDetail("itinerary");
@@ -343,7 +342,7 @@ namespace Apex.R1
             TileTarget(frame,w,h-67,"Widget Now playing","Open audio player",()=>dispatch("Dock · Open media"));
             float footer=h-63,half=(w-49)*.5f;
             Panel(frame,19,footer-5,w-38,1,Line);
-            Key(frame,17,footer,half,53,"Home music library","Browse music","list",Control.Ghost);
+            Key(frame,17,footer,half,53,"Home music library",state.VerifiedPark?"Library":"Quick play","list",Control.Ghost);
             Key(frame,29+half,footer,half,53,"Home FM presets","FM presets","signal",Control.Ghost);
         }
 

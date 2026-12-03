@@ -10,6 +10,34 @@ namespace Apex.R1
         static bool Dialog(string page) => page is "endRoute" or "stop" or "finish" or "newSession" or "reset" or "forget" or "valetEnd";
         static bool Notice(string page) => page is "parkOnly" or "routeBlocked" or "demistInfo" or "trackGate" or "warningRules" or "arrivalGate" or "selectorGate" or "speedGate" or "valetBlock";
 
+        // A shared settings task keeps the section the occupant entered from, even two screens into pairing.
+        internal string RailSection(string page)
+        {
+            static bool SharedDevicePage(string id) => id is "devices" or "discover" or "noDevices" or "pairCode" or "pairFail" or "managePhone" or "forget";
+            bool contextual=SharedDevicePage(page) || page=="audio" || Notice(page);
+            if (contextual)
+            {
+                for (int i=returnPages.Count-1;i>=0;i--)
+                {
+                    string origin=returnPages[i];
+                    if (SharedDevicePage(origin) || Dialog(origin) || Notice(origin) || origin=="audio") continue;
+                    if (Notice(page) || origin=="settings" || origin=="phone" || origin=="call" || IsMusicPage(origin))
+                        page=origin;
+                    break;
+                }
+            }
+            if (IsMusicPage(page)) return "Audio";
+            return page switch {
+                "home" or "stop" => "Home",
+                "nav" or "navActive" or "follow" or "gps" or "arrived" or "endRoute" => "Map",
+                "phone" or "call" => "Phone",
+                "settings" or "screen" or "audio" or "devices" or "discover" or "noDevices" or "pairCode" or "pairFail" or
+                "managePhone" or "forget" or "profile" or "valet" or "valetEnd" or "valetBlock" or "system" => "Settings",
+                "reverse" or "startup" or "startupFailed" => "",
+                _ => "Apps"
+            };
+        }
+
         void RememberReverseTask(string page)
         {
             // Only resume driver-facing tasks. Pairing, confirmations and operator menus expire.

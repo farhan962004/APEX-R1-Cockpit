@@ -111,6 +111,7 @@ namespace Apex.R1
 
         void Media(VisualElement p)
         {
+            if(F("callActive")){InterruptedMedia(p);return;}
             string source = V("source"), song = V("song");
             bool local = source == "Library", fm = source == "FM radio", playing = F("playing");
             bool parked = state.CanExploreMusic;
@@ -154,7 +155,7 @@ namespace Apex.R1
                     lyrics.tooltip=parked?"Synced lyrics":"Lyrics available in Park";
                 }
             }
-            else if(fm) Text(p,190,481,301,53,"Windsor demo tuner",21,Muted);
+            else if(fm) Text(p,190,481,301,53,"Windsor FM",21,Muted);
             else if(parked)Key(p,184,484,315,56,"Current phone device","Manage device","bluetooth",Control.Ghost,()=>dispatch("Audio phone devices"));
 
             const float x=529, width=714;
@@ -172,7 +173,7 @@ namespace Apex.R1
             {
                 Panel(p,x,370,width,1,Line);
                 Glyph(p,x+3,388,27,fm?"signal":"bluetooth",tint);
-                Text(p,x+51,377,width-56,48,fm?"Preset "+StationNumber(song)+" of 3   ·   Windsor FM":"Connected phone   ·   Demo audio",22,Muted);
+                Text(p,x+51,377,width-56,48,fm?"Preset "+StationNumber(song)+" of 3   ·   Windsor FM":"R1 demo phone   ·   Bluetooth audio",22,Muted);
             }
             const float ty=457;
             Round(p,x,ty,66,"Previous","previous").tooltip=fm?"Previous preset":"Previous recording";
@@ -211,7 +212,8 @@ namespace Apex.R1
                 else
                 {
                     Text(p,sx+3,228,sw-8,53,"End of queue",33,Ink,true);
-                    Text(p,sx+4,278,sw-8,36,F("repeatOne")?"Current recording repeats":"Choose another recording in Library",21,Muted);
+                    Text(p,sx+4,278,sw-8,36,F("repeatOne")?"Current recording repeats":
+                        parked?"Choose another recording in Library":"Open Quick play for another recording",21,Muted);
                 }
                 int count=state.MusicQueue.Count;
                 Text(p,sx+3,320,sw-8,36,state.QueueName+(count==0?"":"   ·   "+count+(count==1?" track queued":" tracks queued")),20,Muted);
@@ -242,6 +244,25 @@ namespace Apex.R1
                 dispatch("Listening lights");
                 openListeningLighting=state.Scene=="cabinLighting" && state.CanTuneLighting;
             });
+        }
+
+        void InterruptedMedia(VisualElement p)
+        {
+            bool fm=V("source")=="FM radio",bluetooth=V("source")=="Bluetooth";
+            Color tint=bluetooth?Aqua:fm?C("#95d1bd"):ReleaseColour(V("song"));
+            AudioBackdrop(p,F("alerts")?552:608,tint);
+            Text(p,185,82,790,67,"Audio",55,Ink,true,TextAnchor.MiddleLeft,true);
+            AlbumCover(p,190,186,266,V("song"),fm,bluetooth);
+            Kicker(p,507,185,700,"AUDIO PAUSED FOR CALL");
+            var broadcast=fm?SessionRecording.Broadcast(V("song")):null;
+            Text(p,503,229,756,93,broadcast?.Title??V("song"),66,Ink,true,TextAnchor.MiddleLeft,true);
+            Text(p,508,337,729,62,F("wasPlaying")?"Playback resumes when the call ends.":"Playback will stay paused.",27,Muted);
+            Panel(p,1260,188,1,259,Line);
+            Glyph(p,1304,194,32,"phone",Aqua);
+            Live(p,1353,180,464,55,()=>state.CallPhase==CabinCallPhase.Ringing?"Incoming call":
+                 state.CallPhase==CabinCallPhase.Dialling?"Dialling":"Call in progress",28,Aqua,true);
+            Text(p,1300,244,550,61,state.CurrentContact?.Name??V("call"),38,Ink,true,TextAnchor.MiddleLeft,true);
+            Key(p,1304,346,352,70,"Audio view call","View call","phone",Control.Soft,()=>dispatch("Open phone"));
         }
 
         static int StationNumber(string station) => station == "104.3 FM" ? 3 : station == "98.7 FM" ? 2 : 1;

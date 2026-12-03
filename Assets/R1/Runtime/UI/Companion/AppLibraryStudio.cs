@@ -8,7 +8,7 @@ namespace Apex.R1
     {
         void DriverViews(VisualElement p)
         {
-            Text(p,199,83,1190,73,"Driver display",57,Ink,true);
+            Text(p,199,83,1190,73,"Driver display",57,Ink,true,TextAnchor.MiddleLeft,true);
             string current=V("driverView");
             void Choice(int i,string action,string glyph,string label,Func<string> sample){
                 bool selected=current==action;
@@ -30,7 +30,7 @@ namespace Apex.R1
 
         void SettingsOverview(VisualElement p)
         {
-            Text(p,198,82,1300,77,"Settings",58,Ink,true);
+            Text(p,198,82,1300,77,"Settings",58,Ink,true,TextAnchor.MiddleLeft,true);
             var cabin=SurfaceCard(p,194,171,810,361,true);
             var vehicle=SurfaceCard(p,1024,171,838,361);
             Kicker(cabin,27,11,741,"CABIN");Kicker(vehicle,27,11,762,"VEHICLE");
@@ -86,11 +86,11 @@ namespace Apex.R1
                 Text(button,0,y+size+9,hitWidth,44,title,29,locked?Muted:Ink,true,TextAnchor.MiddleCenter);
                 if(locked)
                 {
-                    var lockMark=Panel(button,x+size-18,y-3,73,30,C("#202727"),10);
+                    var lockMark=Panel(button,x+size-24,y-3,89,33,C("#202727"),10);
                     lockMark.name="Park required for "+action;
                     Border(lockMark,C("#8a7959"));
-                    Glyph(lockMark,6,7,16,"lock",Amber);
-                    Text(lockMark,29,0,41,28,"Park",17,Ink,true);
+                    Glyph(lockMark,8,8,17,"lock",Amber);
+                    Text(lockMark,32,0,52,31,"Park",19,Ink,true).name="Launcher Park label "+action;
                 }
                 else if(action=="Warnings" && warnings.Count>0)
                 {
@@ -100,7 +100,7 @@ namespace Apex.R1
                 }
             }
 
-            App(first,0,"Navigation","Navigation","nav",C("#9adae9"));
+            App(first,0,"Navigation","Map","nav",C("#9adae9"));
             App(first,1,"Media","Audio","audio",C("#c6c5e6"));
             App(first,2,"Phone","Phone","phone",C("#a9d2b6"));
             App(first,3,"Climate","Climate","fan",C("#9ad3ca"));

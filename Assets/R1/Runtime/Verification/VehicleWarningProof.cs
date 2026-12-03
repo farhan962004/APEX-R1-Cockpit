@@ -35,6 +35,25 @@ namespace Apex.R1
                 car.Get("alertTitle")=="Oil temperature high","clearing pressure promotes the real remaining caution");
             car.Operate("Restore oil signals");
             Require(car.ActiveWarnings().Count==2 && car.ActiveWarnings()[0].Key=="abs","restoring oil leaves independent ABS and fuel inputs");
+            Require(car.ApplyPresenterInput("Lamp brake") && car.ApplyPresenterInput("Lamp hot"),"independent brake and coolant stop conditions can coincide");
+            Require(car.HasStopWarning && !car.Operate("Start"),"a parked start respects all stop-priority warnings");
+            Require(car.ApplyPresenterInput("Core data lost"),"operator interrupts the real signal");
+            warnings=car.ActiveWarnings();
+            Require(warnings.Count==3 && warnings[0].Key=="brake" && warnings[1].Key=="hot" && warnings[2].Key=="coreLost" &&
+                car.IsLastReportedStop(warnings[0]) && car.WarningAdvice(warnings[1]).Contains("before signal loss") &&
+                car.IsTelltaleLit("brake") && !car.IsTelltaleLit("abs"),"on feed loss the two last reported stops remain, independent routine readings are unavailable");
+            Require(car.ApplyPresenterInput("Restore parked data") && !car.IsLastReportedStop(car.ClusterInterruption.Value) &&
+                car.ClusterInterruption?.Key=="brake","restoring a valid feed does not clear its two fault signals");
+            car.ApplyPresenterInput("Lamp brake"); Require(car.ClusterInterruption?.Key=="hot","recovery promotes the remaining stop");
+            car.ApplyPresenterInput("Lamp hot"); Require(!car.HasStopWarning,"each stop must clear independently");
+            car.Set("gear","?");car.Refresh();
+            Require(!car.InstrumentFeedAvailable && !car.VerifiedPark && car.ClusterInterruption?.Key=="coreLost" &&
+                car.PresenterBlock("Drive · 60 km/h").Length>0,"a malformed live packet behaves like a disconnected feed on every surface");
+            car.ApplyPresenterInput("Restore parked data");
+            Require(car.VerifiedPark && car.InstrumentFeedAvailable,"only a coherent parked packet restores the selector");
+            car.Operate("Start");car.Advance(1);car.Operate("Drive");car.Set("speed","?");car.StepDrive(.25);
+            Require(!car.LiveDrive && !car.InstrumentFeedAvailable && car.Get("speed")=="?",
+                "a running simulator never overwrites an invalid speed sample with a fabricated recovery");
         }
     }
 

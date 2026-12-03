@@ -223,7 +223,7 @@ namespace Apex.R1
             Panel(area,1304,135,1,267,Line);
             Kicker(area,1350,147,374,"AUDIO OUTPUT");
             Text(area,1348,197,364,69,"Cabin speakers",36,Ink,true,TextAnchor.MiddleLeft,true);
-            Text(area,1351,274,359,42,F("wasPlaying")?"Music resumes after call":"Media was paused",21,Muted);
+            Text(area,1351,274,359,42,F("wasPlaying")?"Audio resumes after call":"Audio stays paused",21,Muted);
         }
 
         void ProfilePage(VisualElement p,string id)
@@ -274,11 +274,11 @@ namespace Apex.R1
             var actions=SurfaceCard(p,970,ServiceTop,883,ServiceHeight);
             Kicker(actions,31,26,812,confirm?"DRIVER HANDOVER":"CABIN PRIVACY");
             Text(actions,30,81,822,69,confirm?"Restore phone access":blocked?"Phone access restricted":valet?"Manage access":"Hand over the car",42,Ink,true,TextAnchor.MiddleLeft,true);
-            ServiceNote(actions,32,166,790,67,confirm?"The saved phone will be available again.":blocked?"Exit valet mode in Park to use personal devices.":valet?"End valet mode when the car is returned.":"The saved device stays paired. Bluetooth playback stops during handover.");
+            ServiceNote(actions,32,166,790,67,confirm?"Ending valet restores access to the saved phone and its call history.":blocked?"Exit valet mode in Park to use personal devices.":valet?"End valet mode when the car is returned.":"The phone stays paired. Calls and Bluetooth audio are restricted until someone confirms the return in Park.");
             if(confirm)
             {
-                ServiceChoice(actions,32,255,351,72,"Return to Robert","End valet mode","user",Control.Primary);
-                ServiceChoice(actions,397,255,359,72,"Keep valet on","Keep valet on","lock");
+                ServiceChoice(actions,32,255,351,72,"Keep valet on","Keep valet on","lock",Control.Primary);
+                ServiceChoice(actions,397,255,359,72,"Return to Robert","End valet mode","user");
             }
             else if(blocked)Key(actions,32,254,331,72,"Valet settings","Valet settings","settings",Control.Soft,()=>{
                 if(state.Scene=="valetBlock")dispatch("Valet settings");

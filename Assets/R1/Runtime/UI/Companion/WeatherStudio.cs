@@ -127,6 +127,7 @@ namespace Apex.R1
                 if(detail=="weather "+circuit.Id)location=circuit;
             var report=state.WeatherAt(location);
             bool fresh=report.Fresh,surfaceFresh=report.FreshSurface;
+            bool atCircuit=state.NearbyCircuit==location;
             float h=F("alerts")?379:425;
             Text(parent,184,78,535,77,"Weather",62,Ink,true,TextAnchor.MiddleLeft,true);
             if(parked)
@@ -178,22 +179,36 @@ namespace Apex.R1
             }
             else
             {
-                Text(board,27,13,width-55,55,"Road conditions",41,Ink,true,TextAnchor.MiddleLeft,true).name="Weather driving outlook";
-                WeatherSurfaceBand(board,11,85,width-22,130,location,report);
-                float y=236;
-                Panel(board,27,y-6,width-54,1,Line);
-                Text(board,30,y+6,width-59,30,"NEXT HOUR",19,Muted,true,TextAnchor.MiddleLeft,false,.8f);
-                if(count>0)
+                Text(board,27,13,width-55,55,atCircuit?"Circuit conditions":"Along your drive",41,Ink,true,TextAnchor.MiddleLeft,true).name="Weather driving outlook";
+                void ForecastRow(float y,int offset,string title)
                 {
-                    var observation=report.Hours[first];
-                    WeatherSymbol(board,29,y+57,60,observation.Sky,WeatherNight(report.ForecastHourUtc(first)),Aqua);
+                    Panel(board,27,y-6,width-54,1,Line);
+                    Text(board,30,y+6,width-59,30,title,19,Muted,true,TextAnchor.MiddleLeft,false,.8f);
+                    if(offset>=count)
+                    {
+                        Text(board,29,y+49,width-59,52,"Forecast unavailable",32,Muted);
+                        return;
+                    }
+                    int hour=first+offset;
+                    var observation=report.Hours[hour];
+                    WeatherSymbol(board,29,y+54,60,observation.Sky,WeatherNight(report.ForecastHourUtc(hour)),Aqua);
                     Text(board,110,y+44,width-149,59,state.FormatWeatherTemp(observation.Celsius)+"   ·   "+observation.RainChance+"% rain",37,Ink,true,TextAnchor.MiddleLeft,true);
-                    Text(board,113,y+101,width-151,31,(fresh?"Forecast for ":"Cached for ")+state.ObservationTime(report.ForecastHourUtc(first)),21,Muted);
+                    Text(board,113,y+99,width-151,31,(fresh?"Forecast for ":"Cached for ")+state.ObservationTime(report.ForecastHourUtc(hour)),21,Muted);
                 }
-                else Text(board,29,y+54,width-59,52,"Forecast unavailable",32,Muted);
+                if(atCircuit)
+                {
+                    WeatherSurfaceBand(board,11,85,width-22,130,location,report);
+                    ForecastRow(236,0,"NEXT HOUR");
+                }
+                else
+                {
+                    ForecastRow(83,0,"NEXT HOUR");
+                    if(count>1)ForecastRow(239,1,"FOLLOWING HOUR");
+                }
             }
             readings.Add(()=>{
                 if(report.Fresh!=fresh || report.FreshSurface!=surfaceFresh ||
+                    !parked && atCircuit!=(state.NearbyCircuit==location) ||
                     first<report.Hours.Length && report.ForecastHourUtc(first)<=DateTime.UtcNow)RequestLayout();
             });
         }

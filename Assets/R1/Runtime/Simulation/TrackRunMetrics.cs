@@ -36,8 +36,10 @@ namespace Apex.R1
                 return (distance > 0 && distance < 1 ? "<1" : distance.ToString("0", Invariant)) + (miles ? " ft" : " m");
             }
         }
-        internal bool CanStartTrackTimer => AtSelectedCircuit && Flag("core") && Flag("engine") &&
-            Flag("trackMode") && PerformanceThermallyReady && !Flag("redFault") && !Flag("pause") && Get("session") == "Idle" &&
+        internal string TrackStopWarning => ClusterInterruption is VehicleWarning warning && warning.Level == WarningLevel.Stop
+            ? WarningName(warning) : null;
+        internal bool CanStartTrackTimer => AtSelectedCircuit && InstrumentFeedAvailable && Flag("engine") &&
+            Flag("trackMode") && PerformanceThermallyReady && TrackStopWarning == null && !Flag("pause") && Get("session") == "Idle" &&
             (VerifiedPark || LiveDrive && Get("gearLabel") == "DRIVE" && !Flag("guide"));
 
         internal string SurveyLength(CircuitDefinition circuit) => Get("distanceUnit") == "Miles" ?
@@ -109,7 +111,7 @@ namespace Apex.R1
                 CancelTrackCountdown("False start. Remain stationary until GO.");
                 return;
             }
-            if (!AtSelectedCircuit || !Flag("core") || !Flag("engine") || Flag("redFault")) return;
+            if (!AtSelectedCircuit || !InstrumentFeedAvailable || !Flag("engine") || TrackStopWarning != null) return;
             bool timing = Get("session") == "Timing";
             bool crossedWhileArmed = Get("session") == "Armed" && RunMetres >= nextTimingMark;
             if (!timing && !crossedWhileArmed) return;

@@ -35,6 +35,7 @@ namespace Apex.R1
         internal void NavigateBack()
         {
             if(state.Scene=="alerts" && detail.StartsWith("warning/",StringComparison.Ordinal)){SelectWarningDetail(null);return;}
+            if (state.Scene=="track" && detail=="circuits") { OpenDetail(""); return; }
             if(TryMediaMapBack())return;
             if(state.Scene=="climate" && climateAirflow){SetClimateTab(false);return;}
             dispatch("Cockpit back");
@@ -48,33 +49,33 @@ namespace Apex.R1
                 var back=Touch(p,11,11,123,58,"Cockpit back",NavigateBack,Control.Soft);
                 Glyph(back,13,18,24,"back",Ink);Text(back,47,0,71,56,"Back",21,Ink,true);
             }
-            bool map=In(id,"nav","navActive","follow","gps","arrived","endRoute"),audio=CockpitState.IsMusicPage(id);
-            bool settings=In(id,"settings","screen","audio","devices","discover","noDevices","pairCode","pairFail","managePhone","forget","profile","valet","valetEnd","system");
-            void Rail(float y,string action,string title,string icon,bool selected)
+            string section=state.RailSection(id);
+            void Rail(float y,string action,string title,string icon,bool settings=false)
             {
-                var b=Touch(p,12,y,122,102,action,()=>{
+                bool selected=section==title;
+                var b=Touch(p,12,y,122,settings?94:102,action,()=>{
                     if(action=="Home" && state.Scene=="home"){ResetHomePages();RequestLayout();}
                     else dispatch(action);
                 },selected?Control.Selected:Control.Rail,!reversing && (action!="Open phone" || id!="startupFailed"),10);
-                var g=Glyph(b,41,10,40,icon,selected?Accent:Muted);
-                Text(b,1,52,117,39,title,25,selected?Ink:Muted,selected,TextAnchor.MiddleCenter);
+                b.EnableInClassList("r1-current-section",selected);
+                var g=Glyph(b,settings?46:41,settings?12:10,settings?31:40,icon,selected?Accent:Muted);
+                Text(b,1,settings?48:52,117,39,title,settings?23:25,selected?Ink:Muted,selected,TextAnchor.MiddleCenter);
                 if(reversing)b.tooltip="Select Park to open " + title;
                 else if(action=="Open phone" && id=="startupFailed")b.tooltip="Retry cockpit initialization to use Phone";
                 if(selected){var mark=Panel(b,0,26,3,46,Accent);animation.Add(_=>{g.tintColor=Accent;mark.style.backgroundColor=Accent;});}
             }
             float first=state.TouchWorkshop?100:85, step=state.TouchWorkshop?112:104;
-            Rail(first,"Home","Home","house",In(id,"home","stop"));
-            Rail(first+step,"Open apps","Apps","apps",id=="apps");
-            Rail(first+2*step,"Navigation","Map","map",map);
-            Rail(first+3*step,"Dock · Open media","Audio","audio",audio);
+            Rail(first,"Home","Home","house");
+            Rail(first+step,"Open apps","Apps","apps");
+            Rail(first+2*step,"Navigation","Map","map");
+            Rail(first+3*step,"Dock · Open media","Audio","audio");
             if(state.TouchWorkshop)
             {
                 var sim=Touch(p,12,545,122,56,"Simulation strip",()=>SetSimOpen(!simOpen),Control.Soft);
                 Glyph(sim,10,14,28,"demo",Aqua);Text(sim,45,0,72,54,"Sim",23,Ink,true);
             }
-            else Rail(first+4*step,"Open phone","Phone","phone",id is "phone" or "call");
-            var gear=Touch(p,13,612,119,94,"Settings",()=>dispatch("Settings"),settings?Control.Selected:Control.Rail,!reversing);
-            Glyph(gear,44,12,31,"settings",Muted);Text(gear,0,50,119,31,"Settings",20,Muted,false,TextAnchor.MiddleCenter);
+            else Rail(first+4*step,"Open phone","Phone","phone");
+            Rail(612,"Settings","Settings","settings",true);
             Panel(p,146,0,1774,CompanionContentTop,C("#101618"));
             Panel(p,146,68,1774,1,Line);
             var profile=Touch(p,168,5,360,55,"Open driver profile",()=>dispatch("Open driver profile"),Control.Ghost,!reversing);
@@ -96,12 +97,13 @@ namespace Apex.R1
                 Live(outside,49,0,185,53,()=>id=="weather"?"Here  "+state.AmbientText:state.AmbientText,21,Muted);
             }
             Live(p,1632,5,230,54,()=>V("time"),31,Ink,true,TextAnchor.MiddleRight,true);
-            if(F("alerts") && id!="alerts"){
-                Panel(p,146,CompanionWarningTop,1774,56,F("redFault")?C("#49252a"):C("#3c3420"));
+            if(state.CompanionWarning is VehicleWarning activeWarning && id!="alerts"){
+                Panel(p,146,CompanionWarningTop,1774,56,activeWarning.Level==WarningLevel.Stop?C("#49252a"):C("#3c3420"));
                 var warn=reversing ? Box(p,146,CompanionWarningTop,1774,56) :
                     Touch(p,146,CompanionWarningTop,1774,56,"Read warning details",()=>dispatch("Read warning details"),Control.Overlay,true,0);
-                var sym=F("redFault")?"a024":"a029";Original(warn,50,8,40,37,sym);
-                Text(warn,111,0,1270,55,V("banner"),25,Ink,true);Text(warn,1340,0,365,55,reversing ? "Park for warning details" : "Warning details   ›",23,Ink,true,TextAnchor.MiddleRight);
+                if(activeWarning.Symbol!=null) Original(warn,50,8,40,37,activeWarning.Symbol);
+                else Glyph(warn,50,8,38,"signal",Amber);
+                Live(warn,111,0,1270,55,()=>V("banner"),25,Ink,true).name="Companion priority warning";Text(warn,1340,0,365,55,reversing ? "Park for warning details" : "Warning details   ›",23,Ink,true,TextAnchor.MiddleRight);
             }
             QuickControls(p,id,reversing);
         }
@@ -119,7 +121,7 @@ namespace Apex.R1
                 bool incoming=state.CallPhase==CabinCallPhase.Ringing;
                 if(id!="call")
                 {
-                    var caller=Touch(dock,21,12,incoming?347:443,86,"Dock · Play or pause",()=>dispatch("Dock · Open media"),Control.Overlay,!reversing);
+                    var caller=Touch(dock,21,12,incoming?347:443,86,"Dock · Play or pause",()=>dispatch("Open phone"),Control.Overlay,!reversing);
                     Glyph(caller,10,25,33,"phone",Aqua);
                     Live(caller,62,7,incoming?265:365,42,()=>V("call"),27,Ink,true);
                     Live(caller,63,52,incoming?269:368,28,()=>state.CallStatusText,20,Muted);

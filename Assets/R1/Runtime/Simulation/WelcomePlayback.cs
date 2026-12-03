@@ -46,7 +46,7 @@ namespace Apex.R1
         {
             if (Scene != "startup") return;
             Scene = CanShowWelcome ? CurrentVersionOf(beforeWelcome ?? "home") : ParkingActive ? "reverse" :
-                Flag("redFault") || Flag("caution") ? "alerts" : "home";
+                ClusterInterruption.HasValue ? "alerts" : "home";
             beforeWelcome = null;
             Refresh();
         }

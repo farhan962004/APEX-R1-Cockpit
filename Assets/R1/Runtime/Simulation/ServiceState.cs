@@ -26,7 +26,7 @@ namespace Apex.R1
 
         public void SelectHomeStartupPage(string page)
         {
-            if(Scene!="profile" || !Flag("park") || !Flag("core") || Flag("guest") || Flag("valet"))return;
+            if(Scene!="profile" || !VerifiedPark || Flag("guest") || Flag("valet"))return;
             if(page=="Overview" || page=="Journey" || page=="Cabin")Set("homeStartup",page);
         }
 

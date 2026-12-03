@@ -37,7 +37,7 @@ namespace Apex.R1
         bool CanConfigure => state.VerifiedPark;
         void ServiceHeading(VisualElement p, string title)
         {
-            Text(p,ServiceX,80,1270,78,title,57,Ink,true);
+            Text(p,ServiceX,80,1270,78,title,62,Ink,true,TextAnchor.MiddleLeft,true);
         }
 
         // A complete row is the touch target. Trailing values stay aligned while the vehicle signal changes.

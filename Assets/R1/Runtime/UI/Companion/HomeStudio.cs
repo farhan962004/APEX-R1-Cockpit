@@ -38,7 +38,7 @@ namespace Apex.R1
         {
             bool confirming = state.Scene == "stop";
             string title=homePageIndex==1?"Roadbook":homePageIndex==2?"Cabin":
-                F("redFault") || !F("core")?"Vehicle alert":F("guide")?"Guidance":
+                HomePriorityWarning().HasValue?"Vehicle alert":F("guide")?"Guidance":
                 F("arrived") && state.VerifiedPark?"Arrival":F("trackMode")?"Paddock":
                 state.VerifiedPark?"Garage":"On the road";
             Panel(parent,178,97,4,43,Accent,2);
@@ -117,9 +117,9 @@ namespace Apex.R1
                 HomeMapCard(body,0,0,mapWidth,h,false,true);
                 HomeJourneyRoadbook(body,infoX,0,infoWidth,h);
             }
-            else if (F("redFault") || !F("core"))
+            else if (HomePriorityWarning() is VehicleWarning priority)
             {
-                HomeAttentionCard(body, 0, 0, HomeLeadWidth, h);
+                HomeAttentionCard(body, 0, 0, HomeLeadWidth, h, priority);
                 HomeMapCard(body, sideX, 0, sideWidth, h, false);
             }
             else if (F("callActive"))
@@ -154,6 +154,12 @@ namespace Apex.R1
                 HomeMapCard(body, nextX, 0, HomeWidth - nextX, h, false);
             }
             return body;
+        }
+
+        VehicleWarning? HomePriorityWarning()
+        {
+            var warning=state.ClusterInterruption;
+            return warning.HasValue && (warning.Value.Level==WarningLevel.Stop || warning.Value.Key=="coreLost") ? warning : null;
         }
 
         void DrawHomeDeck(VisualElement parent, float height, bool confirming)

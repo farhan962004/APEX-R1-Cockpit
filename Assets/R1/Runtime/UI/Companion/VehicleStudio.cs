@@ -14,11 +14,15 @@ namespace Apex.R1
             ServiceChoice(p,1522,89,328,61,"Drive preset","Drive mode","vehicle",Control.Soft);
             var wheels=SurfaceCard(p,ServiceX,ServiceTop,743,287,true);
             Kicker(wheels,28,17,680,"TYRE PRESSURE");
+            bool tyreWarning=F("tpms") && F("core");
+            Text(wheels,258,14,459,41,!F("core")?"Vehicle data unavailable":tyreWarning?"Check tyres · wheel unknown":"",
+                21,Amber,true,TextAnchor.MiddleRight).name="Tyre pressure status";
             Drawing(wheels,244,49,255,215,pen=>DrawVehiclePlan(pen,(x,z)=>P(127.5f+44*x,107.5f-44*z),44));
             void Wheel(float x,float y,float width,string name,string kPa,TextAnchor align)
             {
                 Text(wheels,x,y,width,34,name,20,Muted,false,align);
-                Live(wheels,x,y+32,width,54,()=>F("core")?kPa+" kPa":"—",34,Ink,true,align,true);
+                // The fixture provides a single TPMS fault bit. It cannot identify a wheel or its fault pressure.
+                Live(wheels,x,y+32,width,54,()=>F("core")&&!F("tpms")?kPa+" kPa":"—",34,Ink,true,align,true).name="Tyre reading "+name;
             }
             Wheel(26,55,199,"Front left","228",TextAnchor.MiddleLeft);
             Wheel(26,165,199,"Rear left","241",TextAnchor.MiddleLeft);
@@ -47,31 +51,42 @@ namespace Apex.R1
             string label=oil?"Oil temperature":coolant?"Coolant temperature":fuel?"Fuel level":"Oil pressure";
             string field=oil?"oilTemp":coolant?"coolant":fuel?"fuel":"pressure";
             bool lost=!F("core") || (oil&&F("oilUnknown"));
-            bool issue=oil&&F("caution") || pressure&&F("redFault") || fuel&&F("lowFuel") || coolant&&F("hot");
-            Color tone=pressure&&issue?Danger:issue||lost?Amber:Muted;
+            string warningKey=oil?"caution":pressure?"oil":coolant?"hot":"lowFuel";
+            var warning=state.ActiveWarnings().Find(w=>w.Key==warningKey);
+            bool issue=warning.Key!=null;
+            int warningSignature=state.WarningDisplaySignature;
+            readings.Add(()=>{if(warningSignature!=state.WarningDisplaySignature)RequestLayout();});
+            Color tone=issue&&warning.Level==WarningLevel.Stop?Danger:issue||lost?Amber:Muted;
             ServiceHeading(p,label);
             var value=SurfaceCard(p,ServiceX,ServiceTop,799,ServiceHeight,true);
             Kicker(value,33,27,730,"CURRENT READING");
-            Live(value,28,76,735,143,()=>!F("core")?"—":V(field),105,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(value,28,76,735,143,()=>lost?"—":V(field),105,Ink,true,TextAnchor.MiddleLeft,true).name="Vehicle measurement";
             if(fuel)
             {
                 var track=Panel(value,35,249,698,13,C("#293638"),5);
                 var fill=Panel(track,0,0,1,13,issue?Amber:Accent,5);
                 readings.Add(()=>fill.style.width=F("core")?698*Mathf.Clamp01(Reading(V("fuel"),0)/100f):0);
             }
-            else Text(value,35,246,720,54,lost?"Signal unavailable":pressure&&!F("engine")?"Engine off":issue?"Warning active":"Vehicle signal",26,tone,true);
+            else Text(value,35,246,720,54,lost?"Signal unavailable":coolant&&issue&&V(field)=="—"?"Temperature unavailable":
+                issue?"Warning active":pressure&&!F("engine")?"Engine off":"Vehicle signal",26,tone,true);
             var context=SurfaceCard(p,1035,ServiceTop,818,ServiceHeight);
-            Kicker(context,30,26,740,pressure?"POWERTRAIN STATUS":"DRIVER DISPLAY");
-            string line=pressure?(F("redFault")?"Low oil pressure":F("engine")?"Engine running":"Awaiting engine start"):
+            Kicker(context,30,26,740,issue?warning.Level==WarningLevel.Stop?"STOP SAFELY":"VEHICLE WARNING":pressure?"POWERTRAIN STATUS":"DRIVER DISPLAY");
+            string line=issue?state.WarningName(warning):pressure?(F("engine")?"Engine running":"Awaiting engine start"):
                 V("pinMetric")==label?"Pinned to instruments":"Available on instruments";
-            Text(context,29,70,751,72,line,43,Ink,true,TextAnchor.MiddleLeft,true);
-            string note=lost?"This signal is unavailable. The cluster shows a dash for the missing measurement.":
-                pressure?(F("redFault")?"Stop safely. Once parked, switch off the engine.":"Oil pressure is reported while the engine is running."):
+            Text(context,29,70,751,72,line,43,issue?tone:Ink,true,TextAnchor.MiddleLeft,true).name="Vehicle reading status";
+            string note=issue?state.WarningAdvice(warning):lost?"The measurement is unavailable.":
+                pressure?"Oil pressure is reported while the engine is running.":
                 !CanConfigure?"Select Park to change the pinned measurement.":"The pinned measurement appears along the bottom of the driver display.";
             ServiceNote(context,32,167,739,72,note);
-            if(pressure)ServiceChoice(context,30,251,330,70,"Back to vehicle","Vehicle status","back");
-            else ServiceChoice(context,30,251,368,70,"Pin to driver",V("pinMetric")==label?"Pinned to driver":"Pin to driver","pin",
-                V("pinMetric")==label?Control.Selected:Control.Primary,CanConfigure);
+            if(issue && warning.Level==WarningLevel.Stop)
+                Text(context,32,251,741,61,"Warning shown on driver display",24,Muted);
+            else if(pressure)ServiceChoice(context,30,251,330,70,"Back to vehicle","Vehicle status","back");
+            else if(V("pinMetric")==label)
+            {
+                Glyph(context,33,270,31,"pin",Muted);
+                Text(context,86,253,330,65,"Pinned to driver",26,Muted,true).name="Pinned reading confirmation";
+            }
+            else ServiceChoice(context,30,251,368,70,"Pin to driver","Pin to driver","pin",Control.Primary,CanConfigure);
         }
 
         void AlertPage(VisualElement p)

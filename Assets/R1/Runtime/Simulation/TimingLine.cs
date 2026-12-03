@@ -16,8 +16,8 @@ namespace Apex.R1
         internal int RehearsalCrossings { get; private set; }
         internal bool RehearsalLap { get; private set; }
         internal IReadOnlyList<double> TimedLaps => completedLaps;
-        internal bool TimingPulseAvailable => AtSelectedCircuit && Flag("trackMode") && Flag("core") && Flag("engine") &&
-            !Flag("pause") && !Flag("redFault") && !TrackCountdownActive &&
+        internal bool TimingPulseAvailable => AtSelectedCircuit && Flag("trackMode") && InstrumentFeedAvailable && Flag("engine") &&
+            !Flag("pause") && TrackStopWarning == null && !TrackCountdownActive &&
             ((Get("session") == "Armed" || ManualOutLap) && (VerifiedPark || LiveDrive) || Flag("runningLap") && lapSeconds >= 1);
         internal double TimedCircuitFraction => 1 - Math.Clamp((nextTimingMark - RunMetres) / SelectedCircuit.LengthMetres, 0, 1);
         internal int CurrentSector => double.IsNaN(sectorEnds[0]) ? 0 : double.IsNaN(sectorEnds[1]) ? 1 : 2;
@@ -85,28 +85,31 @@ namespace Apex.R1
         {
             string session = Get("session");
             if (TrackCountdownActive && session != "Armed") countdownRemaining = 0;
+            if (session != "Armed" && session != "Timing")
+            {
+                if ((Scene == "trackLive" || Scene == "finish") && session == "Finished") Scene = "results";
+                if (Scene == "trackArmed" && session == "Idle") Scene = "track";
+                return;
+            }
+            string interruption = !PositionAvailable ? "GPS signal lost" : !InstrumentFeedAvailable ? "Vehicle signal lost" :
+                TrackStopWarning ?? (!Flag("engine") ? "Engine stopped" : !AtSelectedCircuit ? "Outside circuit" : null);
             if (session == "Armed" && TrackCountdownActive)
             {
-                string reason = !PositionAvailable ? "GPS signal lost" : !Flag("core") ? "Vehicle signal lost" :
-                    !AtSelectedCircuit ? "Outside circuit" : Flag("redFault") ? "Engine warning" :
-                    !Flag("engine") ? "Engine stopped" : !PerformanceThermallyReady ? ThermalStatus :
+                string reason = interruption ?? (!PerformanceThermallyReady ? ThermalStatus :
                     !Flag("trackMode") ? "Track mode required" : Flag("pause") ? "Simulation paused" :
                     Flag("guide") ? "Road guidance active" :
-                    !VerifiedPark && !(LiveDrive && Get("gearLabel") == "DRIVE") ? "Drive position changed" : null;
+                    !VerifiedPark && !(LiveDrive && Get("gearLabel") == "DRIVE") ? "Drive position changed" : null);
                 if (reason != null)
                 {
                     CancelTrackCountdown("Countdown cancelled · " + reason);
                     return;
                 }
             }
-            bool invalid = !AtSelectedCircuit || !Flag("core") || !Flag("engine") || Flag("redFault");
             bool coldArm = session == "Armed" && !PerformanceThermallyReady;
-            if ((invalid || coldArm) && (session == "Armed" || session == "Timing"))
+            if (interruption != null || coldArm)
             {
                 bool active = session == "Timing";
-                TimingStopReason = !PositionAvailable ? "GPS signal lost" : !Flag("core") ? "Vehicle signal lost" :
-                    Flag("redFault") ? "Engine warning" : !Flag("engine") ? "Engine stopped" :
-                    !AtSelectedCircuit ? "Outside circuit" : ThermalStatus;
+                TimingStopReason = interruption ?? ThermalStatus;
                 Set("session", active ? "Finished" : "Idle");
                 launchEligible = false;
                 cueSeconds = 0;

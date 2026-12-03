@@ -15,7 +15,11 @@ namespace Apex.R1
             rail.name = "Cabin setpoint wheel";
             rail.pickingMode = PickingMode.Position;
             rail.focusable = true;
-            rail.tooltip = "Drag to choose a temperature, or use the arrow keys";
+            rail.tooltip = "Drag or use the arrow keys to set cabin temperature";
+            Corners(rail,8);
+            Border(rail,Color.clear,1);
+            rail.RegisterCallback<FocusInEvent>(_=>Border(rail,Aqua,1));
+            rail.RegisterCallback<FocusOutEvent>(_=>Border(rail,Color.clear,1));
             int selected = Mathf.RoundToInt(Reading(V("cabin"),21)), pointer=-1;
             var face=Drawing(rail,0,0,404,54,pen=>{
                 const float left=16,span=372;
@@ -57,6 +61,7 @@ namespace Apex.R1
             rail.RegisterCallback<KeyDownEvent>(e=>{
                 if(e.keyCode!=KeyCode.LeftArrow && e.keyCode!=KeyCode.RightArrow)return;
                 dispatch("Cabin target "+Mathf.Clamp(Mathf.RoundToInt(Reading(V("cabin"),21))+(e.keyCode==KeyCode.RightArrow?1:-1),16,28));
+                Root.schedule.Execute(()=>Root.Q("Cabin setpoint wheel")?.Focus());
                 e.StopPropagation();
             });
         }

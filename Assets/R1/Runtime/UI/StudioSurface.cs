@@ -21,7 +21,7 @@ namespace Apex.R1
         static readonly Color Base=C("#0b1012"), Ink=C("#f1f2e9"), Muted=C("#b1bdbb"), Quiet=C("#a0afad");
         static readonly Color Surface=C("#192124"), Line=C("#344144"), Road=C("#D7F56D"), Track=C("#ffad78");
         static readonly Color Aqua=C("#78CFFF"), Danger=C("#ff7579"), Amber=C("#ffcd63");
-        string previous="", detail="";
+        string previous="", detail="", previousWarningKey;
         int lastStructure=-1, lastContentSignature=-1, warningListPage;
         bool rebuild=true;
         float modeBlend;
@@ -133,7 +133,7 @@ namespace Apex.R1
                 b.style.scale=new Scale(new Vector3(1-2*travel/w,1-travel/h,1));
                 b.style.translate=new Translate(0,travel*.6f);
             });
-            b.clicked+=()=>{if(enabled)action();};b.SetEnabled(enabled);if(!enabled)b.style.opacity=.4f;
+            b.clicked+=()=>{if(enabled)action();};b.SetEnabled(enabled);if(!enabled)b.style.opacity=.59f;
             Paint();p.Add(b);
             if(kind==Control.Primary||kind==Control.Selected){float old=modeBlend;animation.Add(_=>{if(!Mathf.Approximately(old,modeBlend)){old=modeBlend;Paint();}});}
             return b;
@@ -171,10 +171,11 @@ namespace Apex.R1
             int contentSignature=id switch {
                 "alerts" or "vehicle" or "apps"=>state.WarningDisplaySignature,
                 "phone"=>state.DirectoryRevision,
-                "home" when state.AtSelectedCircuit=>state.SelectedCircuit.Id.GetHashCode(),
+                "home"=>HashCode.Combine(state.AtSelectedCircuit ? state.SelectedCircuit.Id : "",state.WarningDisplaySignature),
                 _=>0
             };
-            bool contentChanged=contentSignature!=lastContentSignature;
+            string warningKey=Instrument ? null : state.CompanionWarning?.Key;
+            bool contentChanged=contentSignature!=lastContentSignature || warningKey!=previousWarningKey;
             if(previous!=id||rebuild||lastStructure!=structure||contentChanged)
             {
                 bool changed=previous!=id;
@@ -187,7 +188,7 @@ namespace Apex.R1
                 }
                 if(id=="alerts" && (changed || contentChanged)) warningListPage=0;
                 BeginPageChange(id, changed, lastStructure != structure || contentChanged);
-                lastContentSignature=contentSignature;
+                lastContentSignature=contentSignature;previousWarningKey=warningKey;
                 previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();contentRoot.Clear();
                 if (departingSurface != null) contentRoot.Add(departingSurface);
                 page=Box(contentRoot,0,0,1920,720);

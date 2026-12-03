@@ -7,7 +7,7 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
-        bool musicNumberKeys;
+        bool musicNumberKeys, musicTouchKeys;
 
         void AudioLibrary(VisualElement p, string scene)
         {
@@ -38,13 +38,14 @@ namespace Apex.R1
             void Link(float y, string id, string title, string icon, bool enabled = true)
             {
                 var row = Touch(p, 178, y, 308, 65, id, () => {
-                    if (id == "Search music") musicNumberKeys = false;
+                    if (id == "Search music") {musicNumberKeys=false;musicTouchKeys=false;}
                     dispatch(id);
                 }, selected == id ? Control.Selected : Control.Ghost, enabled);
                 if (icon == "search") MusicMark(row, 19, 19, 27, icon, Ink);
                 else Glyph(row, 18, 18, 29, icon, Ink);
                 Text(row, 66, 0, 229, 63, title, 25, Ink, true);
-                if (!enabled) row.tooltip = !state.CanExploreMusic ? (F("redFault") ? "Paused for a critical warning" : "Available in Park") : "Select a local recording to start a queue";
+                if (!enabled) row.tooltip = state.MusicPriorityWarning ? "Paused for the vehicle warning" :
+                    !state.CanExploreMusic ? "Available in Park" : "Select a local recording to start a queue";
             }
             Link(200, "APEX Sessions", "Recordings", "audio");
             Link(272, "Open playlists", "Playlists", "layers", state.CanExploreMusic);
@@ -56,18 +57,18 @@ namespace Apex.R1
 
         void CataloguePage(VisualElement p)
         {
-            if (!state.VerifiedPark)
+            if (!state.CanExploreMusic)
             {
                 MusicPageHeader(p,"APEX SESSIONS","Quick play");
-                Kicker(p,189,206,328,"WHILE DRIVING");
+                Kicker(p,189,206,328,state.MusicPriorityWarning?"VEHICLE WARNING":"WHILE DRIVING");
                 Key(p,181,257,322,71,"FM radio","FM presets","signal",Control.Soft);
-                Key(p,181,346,322,71,"Search music","Search in Park","search",Control.Ghost,null,false);
+                Key(p,181,346,322,71,"Search music",state.MusicPriorityWarning?"Search paused":"Search in Park","search",Control.Ghost,null,false);
                 var available=state.DrivingRecordings();
                 Panel(p,524,195,1,331,Line);
                 for(int row=0;row<available.Count;row++) MusicTrackRow(p,549,207+row*98,1308,84,available[row].Recording,false,context:available[row].Reason);
                 return;
             }
-            MusicPageHeader(p, "LOCAL AUDIO", "APEX Sessions");
+            MusicPageHeader(p, "APEX SESSIONS", "Library");
             MusicShelf(p, "APEX Sessions");
             Text(p, 546, 141, 695, 38, SessionRecording.Library.Length + " recordings", 22, Muted);
             int i = 0;
@@ -109,7 +110,7 @@ namespace Apex.R1
 
         void RadioPresets(VisualElement p)
         {
-            MusicPageHeader(p, "WINDSOR  /  DEMO TUNER", "FM presets");
+            MusicPageHeader(p, "WINDSOR FM", "FM presets");
             string[] stations = { "93.9 FM", "98.7 FM", "104.3 FM" };
             Panel(p, 181, 210, 1684, 1, Line);
             for (int i = 0; i < stations.Length; i++)

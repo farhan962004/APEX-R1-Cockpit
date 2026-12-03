@@ -38,7 +38,7 @@ namespace Apex.R1
         };
 
         internal bool ParkingActive => Scene == "reverse" && Get("gear") == "R";
-        internal bool CanCreepInReverse => ParkingActive && Flag("core") && Flag("engine") && !Flag("redFault") && !Flag("pause");
+        internal bool CanCreepInReverse => ParkingActive && InstrumentFeedAvailable && Flag("engine") && !HasStopWarning && !Flag("pause");
         internal float ParkingSpeed { get; private set; }
         internal Vector2 ParkingPosition { get; private set; }
         internal float ParkingHeading { get; private set; }

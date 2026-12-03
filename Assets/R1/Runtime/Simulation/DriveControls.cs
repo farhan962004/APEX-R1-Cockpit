@@ -30,9 +30,11 @@ namespace Apex.R1
         internal double RouteOrigin => Flag("guide") || Flag("arrived") ? routeOriginMetres : MapMetres;
         internal double PlannedMetres => Math.Max(0,Destination.Metres-RouteOrigin);
         internal float RouteProgress => PlannedMetres>0 ? (float)Math.Clamp((RouteMetres-RouteOrigin)/PlannedMetres,0,1) : 0;
-        internal string ForwardRouteIssue => !OnMappedRoadNetwork ? "Outside the APEX road survey" :
-            Destination.Metres < MapMetres-3 ? "Return direction outside this survey" :
-            Destination.Metres <= MapMetres+3 ? "Already at this destination" : "";
+        internal string ForwardRouteIssue => ForwardRouteIssueFor(Destination);
+        internal string ForwardRouteIssueFor(GroundsStop destination) => destination==null ? "No road approach mapped" :
+            !OnMappedRoadNetwork ? "Outside the APEX road survey" :
+            destination.Metres < MapMetres-3 ? "Return direction outside this survey" :
+            destination.Metres <= MapMetres+3 ? "Already at this destination" : "";
         internal string PlaceDistance(GroundsStop place)
         {
             if(!OnMappedRoadNetwork || !PositionAvailable)return "—";
@@ -45,7 +47,7 @@ namespace Apex.R1
             Set("trip",Destination.Name);
             RememberRoadDestination();
         }
-        public bool CanPark => Flag("core") && !Flag("park") && (ParkingActive ? ParkingStopped : Get("speed") == "0" && !Flag("moving"));
+        public bool CanPark => InstrumentFeedAvailable && !Flag("park") && (ParkingActive ? ParkingStopped : Get("speed") == "0" && !Flag("moving"));
         internal bool OnMappedRoadNetwork => positionCircuit == null || positionCircuit.RoadDestination != null;
         public bool SelectDestination(GroundsStop stop)
         {
@@ -87,16 +89,16 @@ namespace Apex.R1
                 case "Restore parked data":
                     return !InstrumentFeedAvailable && ApplySignal("faults", command);
                 case "Start":
-                    if (Starting || Flag("engine") || !VerifiedPark || Flag("redFault")) return false;
+                    if (Starting || Flag("engine") || !VerifiedPark || HasStopWarning) return false;
                     return ApplySignal("home", "Engine control");
                 case "Take control": return TakeOverDrivingSample();
                 case "Resume simulation":
                     return Flag("pause") && ApplySignal("roadBench","Pause / resume");
                 case "Drive":
-                    if ((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || Starting || Flag("redFault")) return false;
+                    if ((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || Starting || HasStopWarning) return false;
                     BeginDrive(false); return true;
                 case "Reverse":
-                    if((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || Flag("redFault") || Starting)return false;
+                    if((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || HasStopWarning || Starting)return false;
                     string task = Scene;
                     Scene="vehicleBench"; ApplyInteraction("R");
                     if (ParkingActive) RememberReverseTask(task);
@@ -108,7 +110,7 @@ namespace Apex.R1
                     if (!LiveDrive) return false;
                     return DriveAction(command == "Gearbox" ? "Change gearbox" : command);
                 case "Faster": case "Slower": case "Hold":
-                    if (!LiveDrive || Flag("redFault") || Flag("pause")) return false;
+                    if (!LiveDrive || HasStopWarning || Flag("pause")) return false;
                     double current = SpeedTarget ?? roadSpeed;
                     SpeedTarget = command == "Hold" ? (SpeedTarget.HasValue ? (double?)null : roadSpeed)
                         : Math.Clamp(current + (command == "Faster" ? 10 : -10), 0, V8Longitudinal.TopSpeedKph);
@@ -118,7 +120,7 @@ namespace Apex.R1
                     if (!VerifiedPark && !Flag("door")) return false;
                     return ApplySignal("lighting", command);
                 case "Approach":
-                    if (!LiveDrive || !Flag("guide") || !PositionAvailable || Flag("redFault") || Flag("pause")) return false;
+                    if (!LiveDrive || !Flag("guide") || !PositionAvailable || HasStopWarning || Flag("pause")) return false;
                     if (approaching) return true;
                     // Shorten the route for a rehearsal only. Vehicle speed and gear remain continuous.
                     double distanceToBrake = Math.Max(65, roadSpeed * roadSpeed / (2 * 2.2 * 12.96) + 15);

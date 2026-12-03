@@ -51,13 +51,25 @@ namespace Apex.R1
             bodyResponse += (Math.Clamp(body,0,1) - bodyResponse) * (body > bodyResponse ? attack : release);
         }
 
+        internal float MusicZoneResponse(int channel)
+        {
+            if (!followingSound || !MusicSyncActive) return 0;
+            return channel switch {
+                0 => bodyResponse,
+                1 => .55f * bodyResponse + .45f * bassResponse,
+                2 => bassResponse,
+                _ => 0
+            };
+        }
+
         internal float MusicZoneGain(int channel)
         {
             if (!followingSound || !MusicSyncActive) return 1;
+            float response=MusicZoneResponse(channel);
             return channel switch {
-                0 => .70f + .30f * bodyResponse,
-                1 => .64f + .36f * (.55f * bodyResponse + .45f * bassResponse),
-                2 => .55f + .45f * bassResponse,
+                0 => .70f + .30f * response,
+                1 => .64f + .36f * response,
+                2 => .55f + .45f * response,
                 _ => 1
             };
         }

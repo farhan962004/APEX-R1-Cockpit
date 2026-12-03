@@ -46,10 +46,24 @@ namespace Apex.R1
             foreach(var frame in Fixture("Faults","Oil pressure low"))yield return frame;
             Require(state.Flag("redFault") && state.Scene=="climate","Pressure fault interrupts the cluster and preserves Climate");
             foreach(var frame in Fixture("Faults","Restore oil signals"))yield return frame;
+            foreach(var frame in Fixture("Faults","Lamp brake"))yield return frame;
+            foreach(var frame in Fixture("Faults","Lamp hot"))yield return frame;
             foreach(var frame in Fixture("Faults","Core data lost"))yield return frame;
-            Require(!state.InstrumentFeedAvailable,"The presenter can interrupt the cluster feed");
+            var cluster=player.Instruments.Root;
+            Require(!state.InstrumentFeedAvailable && cluster.Q<Label>("Cluster warning headline").text=="Brake system warning" &&
+                cluster.Q<Label>("Cluster warning severity").text.Contains("LAST REPORTED") &&
+                cluster.Q<Label>("Cluster road speed").text=="—" && cluster.Q<Label>("Cluster selected gear").text=="—" &&
+                cluster.Q<Label>("Driver fuel reading").text=="—" && root.Q<Label>("Monitor speed").text=="— km/h" &&
+                !DeskButton(DeskControl.Ignition).enabledSelf && !DeskButton(DeskControl.Drive).enabledSelf,
+                "The parked feed interruption retains the known stop and blanks every unavailable reading on both driver and presenter");
+            foreach(var frame in SetMonitorOptions(false))yield return frame;
+            SaveMonitorFrame("Booth - last stop and lost feed.png");
             foreach(var frame in Fixture("Faults","Restore parked data"))yield return frame;
-            Require(state.InstrumentFeedAvailable && state.VerifiedPark,"The parked feed can be restored from the same tray");
+            Require(state.InstrumentFeedAvailable && state.VerifiedPark && cluster.Q<Label>("Cluster warning severity").text=="STOP SAFELY" &&
+                root.Q<Label>("Monitor state").text=="Stop warning","Restored feed keeps the two live warnings and reapplies the desktop safety state");
+            foreach(var frame in Fixture("Faults","Lamp brake"))yield return frame;
+            Require(cluster.Q<Label>("Cluster warning headline").text=="Coolant temperature high","A recovering brake promotes the remaining coolant stop");
+            foreach(var frame in Fixture("Faults","Lamp hot"))yield return frame;
             foreach(var frame in Fixture("Road","GPS unavailable"))yield return frame;
             Require(!state.PositionAvailable,"External GPS outage");
             foreach(var frame in Fixture("Road","Restore GPS"))yield return frame;
@@ -102,6 +116,7 @@ namespace Apex.R1
             foreach(var frame in SetMonitorOptions(false))yield return frame;
             PressDeskKey(KeyCode.I);yield return new WaitForEndOfFrame();PressDeskKey(KeyCode.Y);yield return new WaitForEndOfFrame();
             Require(state.Scene=="climate" && !state.Flag("engine"),"External shutdown restores the existing app");
+            foreach(var frame in ExerciseVisitorHandoff())yield return frame;
             state.Present(CockpitState.PresentationStep.Reset);
             player.Cabin.Refresh();player.Instruments.Refresh();
             Debug.Log("APEX SEPARATE PRESENTER INPUTS VERIFIED");

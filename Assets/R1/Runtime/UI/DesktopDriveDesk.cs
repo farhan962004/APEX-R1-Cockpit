@@ -311,7 +311,7 @@ namespace Apex.R1
                 ShowCategory(player.MonitorWelcomeShowing ? "Display" : category);
                 RefreshFixtures();
             }
-            else CancelReset();
+            else CancelSessionRequest();
             layoutChanged?.Invoke();
         }
         internal bool CloseOptions()
@@ -332,17 +332,21 @@ namespace Apex.R1
             if (optionsOpen && Time.unscaledTime >= nextFixtureRefresh) RefreshFixtures();
             if (opening) SyncOpeningTimeline();
             var state = player.State;
-            bool core = state.Flag("core");
+            bool core = state.InstrumentFeedAvailable;
             bool engine = state.Flag("engine");
-            string activity = opening ? "Opening" : player.DeskShutdownPending ? "Confirm stop" : !core ? "No signal" : state.Flag("pause") ? "Paused" :
-                state.Flag("redFault") ? "Oil warning" : state.Starting ? "Starting" : state.CanTakeOverDrivingSample ? "Staged" :
+            bool stop = state.HasStopWarning;
+            string activity = opening ? "Opening" : player.DeskShutdownPending ? "Confirm stop" : !core ? "No signal" : stop ? "Stop warning" :
+                state.Flag("pause") ? "Paused" : state.Starting ? "Starting" : state.CanTakeOverDrivingSample ? "Staged" :
                 state.LiveDrive || state.ParkingActive ? "Live" : engine ? "Idle" : "Parked";
             string keys=opening ? "Space  Play / pause    ·    Enter  Cockpit" : player.DeskShutdownPending ? "Y  Confirm    ·    Esc  Cancel" : state.ParkingActive ? "W  Creep    ·    S  Brake    ·    P  Park" : state.LiveDrive ? "W  Accelerate    ·    S  Brake    ·    M  Gearbox" : engine ? "D  Drive    ·    R  Reverse" : "I  Start engine    ·    F7  Simulator";
+            if(!core)keys="F7  Simulator  ·  Faults  ·  Restore parked feed";
+            else if(stop)keys=state.LiveDrive?"S  Brake    ·    P  Park once stopped":"F7  Simulator  ·  Faults";
+            else if(state.Flag("pause"))keys="F7  Simulator  ·  Drive  ·  Resume";
             if(keyboardHint.text!=keys)keyboardHint.text=keys;
             if (stateLabel.text != activity)
             {
                 stateLabel.text = activity;
-                lamp.style.backgroundColor = activity is "Live" or "Idle" ? LiveLamp : activity is "No signal" or "Oil warning" ? FaultLamp : IdleLamp;
+                lamp.style.backgroundColor = activity is "Live" or "Idle" ? LiveLamp : activity is "No signal" or "Stop warning" ? FaultLamp : IdleLamp;
             }
             if (opening)
             {

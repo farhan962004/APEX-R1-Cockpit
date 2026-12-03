@@ -61,6 +61,7 @@ namespace Apex.R1
             foreach(var key in CockpitState.DirectoryFields)
                 if(PlayerPrefs.HasKey(preferencePrefix+key))state.Set(key,PlayerPrefs.GetString(preferencePrefix+key));
             state.DirectoryChanged=()=>{
+                if(preferencePrefix==null)return;
                 foreach(var key in CockpitState.DirectoryFields)PlayerPrefs.SetString(preferencePrefix+key,state.Get(key));
                 PlayerPrefs.Save();
             };
@@ -68,10 +69,12 @@ namespace Apex.R1
                 state.Set("paired","true");state.Set("phone","false");state.Set("phoneState","R1 demo phone · Saved");
             }
             state.OwnerDriveClosed=()=>{
+                if(preferencePrefix==null)return;
                 var json=state.ExportOwnerDrive();
                 if(json!=null){PlayerPrefs.SetString(driveKey,json);PlayerPrefs.Save();}
             };
             state.OwnerHistoryReset=()=>{
+                if(preferencePrefix==null)return;
                 PlayerPrefs.DeleteKey(driveKey);PlayerPrefs.DeleteKey(preferencePrefix+"pairedPhone");
                 foreach(var key in CockpitState.DirectoryFields)PlayerPrefs.DeleteKey(preferencePrefix+key);
                 PlayerPrefs.Save();

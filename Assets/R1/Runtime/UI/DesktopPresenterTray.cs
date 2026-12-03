@@ -14,8 +14,9 @@ namespace Apex.R1
         float nextFixtureRefresh;
         Slider timeline;
         Label handset;
-        Button reset, cancelReset;
-        bool resetPending;
+        Button reset, nextVisitor, cancelReset;
+        enum SessionRequest { None, Reset, NextVisitor }
+        SessionRequest pendingSession;
         CockpitState Car => player.State;
 
         void CreatePresenterSections(VisualElement tabs)
@@ -40,7 +41,7 @@ namespace Apex.R1
                 sectionTabs[section.Key].EnableInClassList("monitor-selected",section.Key==tab);
             }
             optionList.scrollOffset=Vector2.zero;
-            CancelReset();
+            CancelSessionRequest();
             RefreshFixtures();
         }
 
@@ -75,11 +76,15 @@ namespace Apex.R1
             Add("Drive",startup,"Neutral","Neutral","Select Neutral while stationary",()=>Car.Get("gear")=="N");
             var session=GroupLine(drive,"Session");
             Add("Drive",session,"Pause / resume","Pause","Freeze or resume the driving simulation",()=>Car.Flag("pause"));
+            nextVisitor=MakeButton(session,"Next visitor","Next visitor…","Start a fresh, temporary visit at the opening. Keep saved owner data.",()=>{
+                if(pendingSession==SessionRequest.NextVisitor){CancelSessionRequest();player.BeginNextVisitor();}
+                else RequestSession(SessionRequest.NextVisitor);
+            });
             reset=MakeButton(session,"Presenter reset","Reset demo…","Clear this simulation and its saved local demo data",()=>{
-                if(resetPending){CancelReset();player.ResetFromPresenter();}
+                if(pendingSession==SessionRequest.Reset){CancelSessionRequest();player.ResetFromPresenter();}
                 else RequestReset();
             });
-            cancelReset=MakeButton(session,"Cancel presenter reset","Cancel","Keep the current simulation",CancelReset);
+            cancelReset=MakeButton(session,"Cancel presenter reset","Cancel","Keep the current simulation",()=>CancelSessionRequest());
             Open(cancelReset,false);
 
             var signals=sectionPages["Signals"];
@@ -163,25 +168,33 @@ namespace Apex.R1
             Add("Display",calibration,"Align displays","Alignment pattern","Show the native glass bounds while parked");
         }
 
-        internal void RequestReset()
+        internal void RequestReset()=>RequestSession(SessionRequest.Reset);
+
+        void RequestSession(SessionRequest request)
         {
             if (!optionsOpen) ToggleOptions();
             ShowCategory("Drive");
-            resetPending=true;
-            reset.text="Confirm reset";
+            pendingSession=request;
+            var committing=request==SessionRequest.NextVisitor ? nextVisitor : reset;
+            committing.text=request==SessionRequest.NextVisitor ? "Start next visit" : "Confirm reset";
             Open(cancelReset,true);
-            optionList.ScrollTo(reset);
+            optionList.ScrollTo(committing);
         }
 
-        void CancelReset()
+        internal bool CancelSessionRequest()
         {
-            if(!resetPending)return;
-            resetPending=false; reset.text="Reset demo…"; Open(cancelReset,false);
+            if(pendingSession==SessionRequest.None)return false;
+            pendingSession=SessionRequest.None;
+            reset.text="Reset demo…";nextVisitor.text="Next visitor…";Open(cancelReset,false);
+            return true;
         }
 
         void RefreshFixtures()
         {
             nextFixtureRefresh=Time.unscaledTime+.15f;
+            if(category=="Drive")reset.tooltip=Car.TransientVisitor
+                ? "Reset this temporary visit to Home. The saved owner profile is kept."
+                : "Clear this simulation and its saved local demo data";
             if(category=="Phone") handset.text=Car.Scene=="pairCode" ? "Handset code  ·  "+Car.PairingCode : Car.Flag("phone") ? "Handset connected" : "Handset ready to pair";
             foreach(var item in fixtures)
             {

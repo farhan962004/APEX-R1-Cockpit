@@ -113,7 +113,7 @@ namespace Apex.R1
             LightingToggle(body, 482, 7, 198, 56, "Toggle music sync", state.MusicSyncEnabled);
             Live(body, 3, 66, 670, 44, () => state.MusicSyncStatus, 25, Muted);
             Panel(body, 2, 128, 677, 1, Line);
-            Kicker(body, 4, 145, 650, "AMPLITUDE BY ZONE");
+            Kicker(body, 4, 145, 650, "MUSIC RESPONSE BY ZONE");
             var names = new[] { "Dashboard", "Doors", "Footwells" };
             var fields = new[] { "ambientDash", "ambientDoors", "ambientFeet" };
             for (int i = 0; i < names.Length; i++)
@@ -122,9 +122,10 @@ namespace Apex.R1
                 float y = 193 + 51 * i;
                 Text(body, 4, y, 208, 44, names[i], 24, Ink);
                 Panel(body, 225, y+18, 446, 7, Line, 3);
-                var fill = Panel(body, 225, y+18, 1, 7, CabinLampHue(V("ambientPreset")), 3);
+                var fill = Panel(body, 225, y+18, 0, 7, CabinLampHue(V("ambientPreset")), 3);
+                fill.name="Music response "+names[i];
                 animation.Add(_ => fill.style.width = state.AmbientZoneLit(fields[channel]) ?
-                    446 * state.AmbientLevel / 100f * state.MusicZoneGain(channel) : 0);
+                    446 * state.MusicZoneResponse(channel) : 0);
             }
         }
 
@@ -204,7 +205,9 @@ namespace Apex.R1
             slider.RegisterCallback<KeyDownEvent>(e => {
                 if (e.keyCode != KeyCode.LeftArrow && e.keyCode != KeyCode.RightArrow) return;
                 state.SetAmbientBrightness(state.AmbientLevel + (e.keyCode == KeyCode.RightArrow ? 1 : -1));
-                dispatch("Save cabin brightness"); Paint(); e.StopPropagation();
+                dispatch("Save cabin brightness");
+                Root.schedule.Execute(()=>Root.Q("Cabin brightness slider")?.Focus());
+                e.StopPropagation();
             });
             slider.RegisterCallback<FocusInEvent>(_ => Border(knob, Aqua, 3));
             slider.RegisterCallback<FocusOutEvent>(_ => Border(knob, Base, 3));

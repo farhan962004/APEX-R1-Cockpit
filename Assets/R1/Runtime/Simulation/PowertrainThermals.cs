@@ -10,12 +10,12 @@ namespace Apex.R1
         const double WarmRestartOil = 92, WarmRestartCoolant = 88;
         const double MinimumPerformanceOil = 70, MaximumPerformanceOil = 125;
         double modelOil, modelCoolant;
-        bool fixedOilSample;
+        bool fixedOilSample, coolantTelltaleOnly;
         string lastOilReading;
         double lastOilCelsius;
 
         internal bool CanStageColdStart => VerifiedPark && !Flag("engine") && !Starting &&
-            !Flag("redFault") && !Flag("caution") && !Flag("oilUnknown") && !Flag("lampTest");
+            !HasStopWarning && !Flag("caution") && !Flag("oilUnknown") && !Flag("lampTest");
 
         double ReportedOil
         {
@@ -55,6 +55,19 @@ namespace Apex.R1
             modelOil = WarmRestartOil;
             modelCoolant = WarmRestartCoolant;
             fixedOilSample = false;
+            coolantTelltaleOnly = false;
+        }
+
+        void SetCoolantTelltaleOnly(bool active)
+        {
+            coolantTelltaleOnly=active;
+            PublishCoolant();
+        }
+
+        void PublishCoolant()
+        {
+            // The independent warning fixture carries no temperature reading.
+            Set("coolant",coolantTelltaleOnly?"—":Math.Round(modelCoolant).ToString(Invariant)+"°C");
         }
 
         bool StageThermals(bool cold)
@@ -106,7 +119,7 @@ namespace Apex.R1
         {
             if (!fixedOilSample)
                 Set("oilTemp", Math.Round(modelOil).ToString(Invariant) + "°C");
-            Set("coolant", Math.Round(modelCoolant).ToString(Invariant) + "°C");
+            PublishCoolant();
         }
     }
 }

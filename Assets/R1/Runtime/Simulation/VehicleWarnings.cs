@@ -35,10 +35,12 @@ namespace Apex.R1
             new("esc", "Stability control active", "a019", WarningLevel.Reminder, "The stability-control indicator is illuminated.")
         };
 
-        bool WarningFeedAvailable => Flag("core") && !Flag("coreLost");
+        bool WarningFeedAvailable => InstrumentFeedAvailable;
 
         bool ReportsWarning(string key) => key switch {
-            "oil" => Flag("redFault") || WarningFeedAvailable && Flag("oil"),
+            // A missing sample cannot clear a stop already reported by the vehicle.
+            "oil" => Flag("redFault") || Flag("oil"),
+            "brake" or "hot" => Flag(key),
             "caution" => Flag("caution"),
             "coreLost" => !WarningFeedAvailable,
             "oilUnknown" => WarningFeedAvailable && Flag("oilUnknown") && !Flag("caution"),
@@ -67,6 +69,9 @@ namespace Apex.R1
             }
         }
 
+        internal bool HasStopWarning => ClusterInterruption?.Level==WarningLevel.Stop;
+        internal bool IsLastReportedStop(VehicleWarning warning) => warning.Level==WarningLevel.Stop && !WarningFeedAvailable;
+
         internal List<VehicleWarning> ActiveWarnings()
         {
             var warnings=new List<VehicleWarning>();
@@ -87,6 +92,7 @@ namespace Apex.R1
         {
             if(warning.Key=="caution" && (Flag("oilUnknown") || !WarningFeedAvailable)) return "The last reading was high. The temperature signal is unavailable. Reduce engine load.";
             if(warning.Key=="oil" && !WarningFeedAvailable) return "Low pressure was reported before the feed was lost. Stop safely. Once parked, switch off the engine.";
+            if(IsLastReportedStop(warning)) return "Last reported before signal loss. "+warning.Advice;
             string reading=WarningReading(warning);
             if(warning.Key=="lowFuel" && reading.Length>0)return reading+" remaining. "+warning.Advice;
             if(warning.Key=="caution" && reading.Length>0)return reading+" oil temperature. "+warning.Advice;

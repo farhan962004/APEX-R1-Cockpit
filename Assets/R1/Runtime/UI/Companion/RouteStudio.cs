@@ -22,6 +22,7 @@ namespace Apex.R1
         internal void ResetPresentationView()
         {
             zoom=1;pendingMapZoom=1;mapPan=Vector2.zero;detail="";placeQuery="";placeScope="All places";returnToResults=false;
+            musicNumberKeys=false;musicTouchKeys=false;
             ResetHomePages();
             SetClimateTab(false);
             if(simLayer!=null)SetSimOpen(false);
@@ -324,6 +325,12 @@ namespace Apex.R1
             OpenDetail("");
         }
 
+        void StartPlaceSearch()
+        {
+            placeQuery="";placeScope="All places";returnToResults=false;
+            OpenDetail("search");
+        }
+
         bool TryMediaMapBack()
         {
             if (state.Scene == "nav" && detail == "typing")
@@ -375,9 +382,7 @@ namespace Apex.R1
             bool canSearch = state.VerifiedPark && V("session") != "Armed" && V("session") != "Timing";
             if (preview && detail != "itinerary" && canSearch)
             {
-                var search = Touch(p, mapX + 96, top + 13, 321, 58, "Search places", () => {
-                    placeQuery = "";placeScope="All places";returnToResults = false;OpenDetail("search");
-                }, Control.Soft, true, 10);
+                var search = Touch(p, mapX + 96, top + 13, 321, 58, "Search places", StartPlaceSearch, Control.Soft, true, 10);
                 search.style.backgroundColor = C("#1b292a");
                 Border(search, C("#71847b"));
                 MusicMark(search, 17, 15, 27, "search", Aqua);
@@ -451,12 +456,12 @@ namespace Apex.R1
             if (arrived)
             {
                 Text(card, 33, 255, 570, 60, state.VerifiedPark ? "Route complete" : "Park to review", 42, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(card, 35, 321, 566, 43, V("tripDistance") + " driven", 25, Muted);
+                Text(card, 35, 321, 566, 43, state.RouteDistance(state.PlannedMetres)+" route", 25, Muted).name="Arrival route distance";
                 bool circuit = state.Destination == GroundsStop.Places[0];
                 Key(card, 31, buttonY, 277, 67, circuit ? "Open track preparation" : "View completed trip", circuit ? "Track prep" : "View trip",
                     circuit ? "flag" : "trip", Control.Primary, null, state.VerifiedPark);
                 Key(card, 322, buttonY, 283, 67, "New destination", "New route", "map", Control.Soft, () => {
-                    dispatch("New destination"); Refresh(); placeQuery = "";placeScope="All places";returnToResults = false;OpenDetail("search");
+                    dispatch("New destination"); Refresh(); StartPlaceSearch();
                 }, state.VerifiedPark);
                 return;
             }
@@ -485,7 +490,9 @@ namespace Apex.R1
                     }, canSearch);
                 return;
             }
-            Text(card, 34, 240, 568, 50, state.Destination.Name, 31, Ink, true);
+            Text(card,34,236,state.VerifiedPark?377:568,52,state.Destination.Name,30,Ink,true);
+            if(state.VerifiedPark)
+                Key(card,407,232,203,61,"Route details","Itinerary","list",Control.Ghost,()=>OpenDetail("itinerary"));
             const float progressWidth = cardW - 72;
             var rail = Panel(card, 35, 308, progressWidth, 5, C("#40565a"), 2);
             var travelled = Panel(rail, 0, 0, 0, 5, Aqua, 2);
@@ -510,20 +517,26 @@ namespace Apex.R1
         void RouteItinerary(VisualElement card)
         {
             Kicker(card, 32, 24, 275, "ITINERARY");
-            Key(card, 378, 17, 225, 59, "Close route details", "Route", "back", Control.Ghost, () => OpenDetail(""));
+            Key(card, 378, 17, 225, 59, "Close route details", "Map", "back", Control.Ghost, () => OpenDetail(""));
             Text(card, 27, 80, 575, 68, state.Destination.Name, 48, Ink, true, TextAnchor.MiddleLeft, true);
             var legs = grounds.legs;
             double distance = 0;
             int row=0;
+            bool navigating=F("guide"),markedNext=false;
             for (int i = 0; i < state.Destination.Legs; i++)
             {
                 distance += legs[i].metres;
                 if(distance<=state.RouteOrigin)continue;
                 bool last = i == state.Destination.Legs - 1;
                 float y = 170 + row++ * 84;
-                Glyph(card, 32, y + 10, 32, last ? "flag" : i == 0 ? "routeRight" : "routeLeft", last ? Road : Aqua);
-                Text(card, 84, y, 389, 53, state.RoadStepName(i), 25, Ink, true);
-                Text(card, 475, y, 127, 53, state.RouteDistance(distance-state.RouteOrigin), 22, Muted, false, TextAnchor.MiddleRight);
+                bool passed=navigating && distance<=state.RouteMetres;
+                bool next=navigating && !passed && !markedNext;
+                if(next)markedNext=true;
+                Glyph(card,32,y+10,32,passed?"check":last?"flag":i==0?"routeRight":"routeLeft",passed?Muted:last?Road:Aqua);
+                Text(card,84,y,393,53,state.RoadStepName(i),25,passed?Muted:Ink,true);
+                string remaining=passed?"Passed":state.RouteDistance(distance-(navigating?state.RouteMetres:state.RouteOrigin));
+                Text(card,455,y,148,53,remaining,22,next?Aqua:Muted,next,TextAnchor.MiddleRight).name="Itinerary distance "+i;
+                if(next)Panel(card,16,y+13,3,29,Aqua,1);
                 if (!last) Panel(card, 83, y + 65, 519, 1, Line);
             }
         }

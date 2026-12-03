@@ -52,6 +52,18 @@ namespace Apex.R1
             Presenter(CockpitState.PresentationStep.Reset);
         }
 
+        internal void BeginNextVisitor()
+        {
+            ReleaseMonitorInputs();
+            advanceProofOpening=unattendedWelcome=false;
+            media.Stop(); playbackRequested=recordingStarted=false; audibleTitle=null;
+            state.PrepareNextVisitor();
+            Cabin?.ResetPresentationView();
+            previewLayout?.Invoke(PreviewMode.SideBySide);
+            SyncOutput("Next visitor","presenter");
+            Refresh();driveDesk?.Refresh();
+        }
+
         internal bool DeskAvailable(DeskControl action)
         {
             if(state==null)return false;
@@ -61,18 +73,18 @@ namespace Apex.R1
             if(MonitorWelcomeShowing || state.Scene=="startup")return false;
             if(action==DeskControl.Back && state.DisplayFitOpen)return true;
             if(MonitorModal)return action==DeskControl.Back && state.Scene!="startupFailed" || action==DeskControl.Ignition && state.Scene=="stop" && state.VerifiedPark;
-            bool paused=state.Flag("pause"), engine=state.Flag("engine"), fault=state.Flag("redFault");
+            bool valid=state.InstrumentFeedAvailable, paused=state.Flag("pause"), engine=state.Flag("engine"), fault=state.HasStopWarning;
             bool selector=(state.VerifiedPark || state.StoppedInNeutral) && !paused && engine && !state.Starting && !fault;
             return action switch {
                 DeskControl.Ignition=>state.VerifiedPark && !state.Starting && !paused && (engine || !fault),
-                DeskControl.Drive=>state.CanTakeOverDrivingSample || selector,
+                DeskControl.Drive=>valid && (state.CanTakeOverDrivingSample || selector),
                 DeskControl.Reverse=>selector,
-                DeskControl.Park=>state.CanPark && !paused,
-                DeskControl.Throttle=>!paused && !fault && (state.LiveDrive || state.CanCreepInReverse),
+                DeskControl.Park=>valid && state.CanPark && !paused,
+                DeskControl.Throttle=>valid && !paused && !fault && (state.LiveDrive || state.CanCreepInReverse),
                 DeskControl.Brake=>!paused && (state.LiveDrive || state.ParkingActive),
-                DeskControl.Gearbox=>state.LiveDrive && !paused,
-                DeskControl.Upshift=>state.CanShiftUp,
-                DeskControl.Downshift=>state.CanShiftDown,
+                DeskControl.Gearbox=>valid && state.LiveDrive && !paused && !fault,
+                DeskControl.Upshift=>valid && !fault && state.CanShiftUp,
+                DeskControl.Downshift=>valid && !fault && state.CanShiftDown,
                 DeskControl.Back=>!state.ParkingActive && state.Scene!="home",
                 _=>!state.ParkingActive
             };
@@ -168,6 +180,8 @@ namespace Apex.R1
             }
             if(EditingMonitorText)return false;
             if(key==KeyCode.Escape && DeskShutdownPending){shutdownDeadline=0;Consumed();return true;}
+            if(DeskShutdownPending && (shift || key!=KeyCode.Y))return false;
+            if(key==KeyCode.Escape && driveDesk?.CancelSessionRequest()==true){Consumed();return true;}
             if(key==KeyCode.Escape && driveDesk?.CloseOptions()==true){Consumed();return true;}
             if(MonitorWelcomeShowing)
             {
@@ -224,6 +238,10 @@ namespace Apex.R1
                     needsPedalRelease=false;
                 return;
             }
+            ReleaseMonitorInputs();
+        }
+        void ReleaseMonitorInputs()
+        {
             shutdownDeadline=0;needsPedalRelease=true;eventPedals.Clear();eventCommands.Clear();dispatchedKeyFrame.Clear();
             deskThrottle=deskBrake=0;driveDesk?.CloseOptions();driveDesk?.ReleasePedals();Cabin?.ReleaseOperatorPedals();state?.SetPedals(false,false);
         }

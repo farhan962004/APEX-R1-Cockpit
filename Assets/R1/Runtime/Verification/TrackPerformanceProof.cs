@@ -184,6 +184,16 @@ namespace Apex.R1
             fixture.Advance(2);
             Require(fixture.Operate("Timing pulse") && fixture.TimedLaps.Count == 1 && fixture.Get("best") == measuredBest,
                 "A later operator crossing preserves the measured personal best");
+            double capturedTime=fixture.TrackElapsedSeconds;
+            fixture.ApplyPresenterInput("Lamp brake");
+            Require(fixture.Get("session")=="Finished" && fixture.TimingStopReason=="Brake system warning" &&
+                fixture.TrackElapsedSeconds==capturedTime && fixture.TimedLaps.Count==1 && fixture.Get("best")==measuredBest,
+                "A critical brake signal closes the active clock and preserves the measured reference");
+            var invalid=AtCircuit();
+            invalid.Press("Arm timing");
+            invalid.Set("speed","—"); invalid.Refresh(); invalid.Advance(1);
+            Require(invalid.Get("session")=="Idle" && invalid.TimingStopReason=="Vehicle signal lost" && !invalid.TimingPulseAvailable,
+                "An implausible speed sample disarms timing even if the core link still reports connected");
             return "Track timing passed. Real standing launch: 0–60 mph " + CockpitState.TrackSprintText(sixty) +
                 ", 0–100 km/h " + CockpitState.TrackSprintText(hundred) + ". Both start modes and stored measurements verified.";
         }

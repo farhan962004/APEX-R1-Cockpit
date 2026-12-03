@@ -2,6 +2,15 @@
 
 Robert has an evening drive to the paddock. He wants his music, a clear first turn and a car that tells him when it is ready to run. Give a teammate the mouse. A second person can operate the **Simulator** below the glass or use the keyboard.
 
+## A 90-second booth visit
+
+1. Put both displays on screen with **F3**. Press **Space** to roll the opening, **Enter** at the welcome and **I** to start in Park.
+2. In **Map → Find a place**, choose **Ridge Overlook**, then **Start guidance**. Press **D** and briefly hold **W**. Ask the visitor for the gear and next turn.
+3. Leave **Climate** open. Use **F7 → Faults → Brake system** to stage a brake warning. Close the drawer. Ask what the car needs now. Hold **S** to stop, then press **P**. Toggle **Brake system** off in Faults. Climate stays open.
+4. Use **F7 → Drive → Next visitor → Start next visit** to return to the held opening. The next visit has temporary storage. Saved owner history and station accessibility settings are preserved.
+
+## The longer visit
+
 | Time | Let the visitor do this | Watch both displays |
 | --- | --- | --- |
 | 0–1 min | Start in **Both**. Press **Space** for the opening. Pause or drag the little timeline, then **Enter**. Start the V8 with **I** or hold the ignition switch on Home. | The R1’s rear lamp wakes in close-up. Its light reaches the driver glass, where two banks of four blades bend around the dial while the companion camera pulls back. Robert’s welcome holds. The circular dial stays at zero in Park. Entering the cockpit leaves the engine off until he starts it. **F1**, **F2** and **F3** enlarge Driver, Infotainment and Both during the same drive. |
