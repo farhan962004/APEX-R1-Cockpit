@@ -9,6 +9,7 @@ namespace Apex.R1
         internal double Distance, SampledDistance, StagedDistance, OdometerKm;
         internal double MovingSeconds, StoppedSeconds, UnknownSeconds, PeakKph;
         internal bool Private;
+        internal long EndedUtc;
         internal GroundsStop LastArrival;
         internal double ObservedSeconds => MovingSeconds + StoppedSeconds;
         internal double ElapsedSeconds => ObservedSeconds + UnknownSeconds;
@@ -69,7 +70,12 @@ namespace Apex.R1
 
         void CloseDrive()
         {
-            if (trip.Distance > 0 && !trip.Private && !Flag("guest") && !Flag("valet")) previousTrip = CurrentTrip;
+            if (trip.Distance > 0 && !trip.Private && !Flag("guest") && !Flag("valet"))
+            {
+                trip.EndedUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                previousTrip = CurrentTrip;
+                OwnerDriveClosed?.Invoke();
+            }
             startNewTripOnIgnition = true;
             sampledSinceAdvance = 0;
         }

@@ -19,7 +19,8 @@ namespace Apex.R1
         void CheckFixedInstruments()
         {
             var root = player.Instruments.Root;
-            CheckReferenceRect(root, "Cluster road speed", new Rect(647, 306, 376, 204));
+            CheckReferenceRect(root, "Driver classic speed dial", new Rect(676, 272, 320, 320));
+            CheckReferenceRect(root, "Cluster road speed", new Rect(648, 343, 376, 174));
             CheckReferenceRect(root, "Cluster selected gear", new Rect(1095, 328, 163, 146));
             CheckReferenceRect(root, "Cluster telltale left", new Rect(581, 32, 52, 52), false);
             CheckReferenceRect(root, "Cluster telltale right", new Rect(1291, 32, 52, 52), false);

@@ -5,7 +5,8 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
-        const float PageDuration = .22f;
+        const float PageDuration = .22f, SectionDuration = .16f;
+        float ActivePageDuration => pageDirection==0 ? SectionDuration : PageDuration;
         VisualElement departingSurface;
         float pageTime = PageDuration;
         int pageDirection = 1, nextDirection = 1, pageBornFrame;
@@ -13,7 +14,7 @@ namespace Apex.R1
 
         internal void SetPageDirection(int direction, bool insidePage = false)
         {
-            nextDirection = direction < 0 ? -1 : 1;
+            nextDirection = System.Math.Sign(direction);
             detailTransition = insidePage;
         }
 
@@ -29,7 +30,7 @@ namespace Apex.R1
         void BeginPageChange(string next, bool sceneChanged, bool structureChanged)
         {
             if (Instrument) return;
-            bool urgent = F("redFault") || !F("core") || In(next, "reverse", "gps", "arrived", "alerts", "oilWarn", "oilData");
+            bool urgent = state.ClusterInterruption.HasValue || In(next, "startup", "reverse", "gps", "arrived", "alerts", "oilWarn", "oilData");
             bool transition = sceneChanged || detailTransition;
             if (transition || urgent || Reduced || structureChanged)
             {
@@ -56,14 +57,15 @@ namespace Apex.R1
         void PaintPageChange(float dt)
         {
             if (departingSurface == null || page == null) return;
-            pageTime = Reduced ? PageDuration : Mathf.Min(PageDuration, pageTime + dt);
-            float t = pageTime / PageDuration;
+            float duration = ActivePageDuration;
+            pageTime = Reduced ? duration : Mathf.Min(duration, pageTime + dt);
+            float t = pageTime / duration;
             float ease = 1 - Mathf.Pow(1 - t, 3);
             page.style.translate = new Translate(pageDirection * 35 * (1 - ease), 0);
-            page.style.opacity = .55f + .45f * ease;
+            page.style.opacity = Mathf.Lerp(pageDirection==0 ? .78f : .64f, 1, ease);
             departingSurface.style.translate = new Translate(-pageDirection * 18 * ease, 0);
             departingSurface.style.opacity = Mathf.Max(0, 1 - t * 2);
-            if (pageTime >= PageDuration)
+            if (pageTime >= duration)
             {
                 departingSurface.RemoveFromHierarchy();
                 departingSurface = null;

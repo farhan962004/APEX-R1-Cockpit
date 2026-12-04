@@ -1,0 +1,108 @@
+.monitor-bar, .monitor-menu {
+    background-color: #111617;
+    border-top-width: 1px;
+    border-top-color: #344043;
+    color: #f0f1e9;
+}
+.monitor-row {
+    flex-direction: row;
+    align-items: center;
+}
+.monitor-button {
+    min-width: 0;
+    min-height: 0;
+    flex-shrink: 0;
+    height: 36px;
+    margin: 0;
+    padding: 0 8px;
+    background-image: none;
+    background-color: #21282a;
+    border-width: 0;
+    border-radius: 5px;
+    color: #e0e6e1;
+    font-size: 15px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+}
+.monitor-button:hover { background-color: #303a3c; color: white; }
+.monitor-button:active { background-color: #435048; }
+.monitor-button:focus { border-bottom-width: 2px; border-bottom-color: #b5ca84; }
+.monitor-button:disabled { opacity: 0.46; }
+.monitor-views, .monitor-gears {
+    background-color: #1c2325;
+    border-radius: 6px;
+    padding: 2px;
+}
+.monitor-switch, .monitor-gear { background-color: rgba(0,0,0,0); height: 32px; }
+.monitor-gear { font-size: 14px; -unity-font-style: bold; }
+.monitor-button.monitor-selected, .monitor-button.monitor-selected:disabled {
+    background-color: #343f3c;
+    color: #e2f3ad;
+    opacity: 1;
+}
+.monitor-menu {
+    position: absolute;
+    width: 292px;
+    padding: 12px;
+    border-width: 1px;
+    border-color: #3d494b;
+    border-radius: 8px;
+}
+.monitor-option-row { flex-direction: row; align-items: center; margin-bottom: 4px; }
+.monitor-menu .monitor-button { margin-right: 3px; }
+.monitor-section {
+    margin: 3px 0 5px 2px;
+    padding: 0;
+    color: #a6b5b2;
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+.monitor-readout {
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+}
+.monitor-speed { color: #e5eae5; font-size: 15px; }
+.monitor-state { color: #a8bab3; font-size: 12px; }
+.monitor-prompt { color: #c0d2cd; font-size: 13px; }
+.monitor-go { color: #e2f2af; background-color: #303b2c; }
+.monitor-pedal-held { color: #111615; background-color: #cbdc95; }
+.monitor-key-menu .monitor-button { font-size: 14px; }
+.monitor-utility { background-color: rgba(0,0,0,0); }
+
+/* Presentation tools sit in their own cool graphite band outside the car glass. */
+.monitor-bar { background-color: #171d21; border-top-width: 2px; border-top-color: #46535c; }
+.monitor-button.monitor-selected, .monitor-button.monitor-selected:disabled {
+    color: #deeff8; background-color: #34464f;
+}
+.monitor-go { color: #e1eff6; background-color: #30414a; }
+.monitor-button:focus { border-bottom-color: #a5c6d7; }
+.presenter-tray {
+    flex-direction: column;
+    background-color: #1b2328;
+    border-bottom-color: #41505a;
+    border-bottom-width: 1px;
+    overflow: hidden;
+}
+.presenter-tabs {
+    flex-shrink: 0; flex-wrap: wrap; padding: 4px 10px;
+    border-bottom-color: #344049; border-bottom-width: 1px;
+}
+.presenter-tab {
+    margin: 1px 3px 1px 0; padding: 0 11px; height: 30px;
+    background-color: rgba(0,0,0,0); color: #b9c9d1; font-size: 14px;
+}
+.presenter-body { flex-grow: 1; min-height: 0; }
+.presenter-page { padding: 5px 12px 8px 12px; }
+.presenter-line { flex-shrink: 0; flex-wrap: wrap; margin-top: 2px; margin-bottom: 2px; }
+.presenter-label { width: 110px; margin: 0; padding: 0 6px; font-size: 13px; color: #b7c7d0; }
+.presenter-line .monitor-button {
+    min-width: 48px; height: 31px; padding: 0 10px; margin: 2px 4px 2px 0;
+    background-color: #293339; color: #e0e8e9; font-size: 14px;
+}
+.presenter-line .monitor-button:hover { background-color: #405059; }
+.presenter-line .monitor-button.monitor-selected { background-color: #3a5059; color: #dff3fc; }
+.presenter-timeline { height: 28px; margin: 0 2px; padding: 4px 3px; flex-shrink: 0; }
+.monitor-hint { color: #a0b1b8; font-size: 12px; }

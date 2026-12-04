@@ -26,11 +26,32 @@ namespace Apex.R1
         public double? SpeedTarget { get; private set; }
         bool approaching;
         GroundsStop lastCompletedStop;
-        public bool CanPark => Flag("core") && !Flag("park") && Get("speed") == "0" && !Flag("moving");
+        double roadPoseMetres, routeOriginMetres, lastRouteLength;
+        internal double RouteOrigin => Flag("guide") || Flag("arrived") ? routeOriginMetres : MapMetres;
+        internal double PlannedMetres => Math.Max(0,Destination.Metres-RouteOrigin);
+        internal float RouteProgress => PlannedMetres>0 ? (float)Math.Clamp((RouteMetres-RouteOrigin)/PlannedMetres,0,1) : 0;
+        internal string ForwardRouteIssue => ForwardRouteIssueFor(Destination);
+        internal string ForwardRouteIssueFor(GroundsStop destination) => destination==null ? "No road approach mapped" :
+            !OnMappedRoadNetwork ? "Outside the APEX road survey" :
+            destination.Metres < MapMetres-3 ? "Return direction outside this survey" :
+            destination.Metres <= MapMetres+3 ? "Already at this destination" : "";
+        internal string PlaceDistance(GroundsStop place)
+        {
+            if(!OnMappedRoadNetwork || !PositionAvailable)return "—";
+            double remaining=place.Metres-MapMetres;
+            return remaining < -3 ? "No return route" : remaining <= 3 ? "Here" : RouteDistance(remaining);
+        }
+        void BeginRoadGuidance()
+        {
+            routeOriginMetres=RouteMetres=MapMetres;
+            Set("trip",Destination.Name);
+            RememberRoadDestination();
+        }
+        public bool CanPark => InstrumentFeedAvailable && !Flag("park") && (ParkingActive ? ParkingStopped : Get("speed") == "0" && !Flag("moving"));
         internal bool OnMappedRoadNetwork => positionCircuit == null || positionCircuit.RoadDestination != null;
         public bool SelectDestination(GroundsStop stop)
         {
-            if (!VerifiedPark || Flag("guide") || stop == null || Array.IndexOf(GroundsStop.Places, stop) < 0) return false;
+            if (!VerifiedPark || !PositionAvailable || Flag("guide") || stop == null || Array.IndexOf(GroundsStop.Places, stop) < 0) return false;
             Destination = stop; RouteMetres = 0; Flag("arrived", false); Refresh(); return true;
         }
         public string RouteDistance(double metres) => Get("distanceUnit") == "Miles"
@@ -63,14 +84,21 @@ namespace Apex.R1
             if (Scene == "startup") return false;
             switch (command)
             {
+                case "Stage cold start": return StageThermals(true);
+                case "Stage warm restart": return StageThermals(false);
+                case "Restore parked data":
+                    return !InstrumentFeedAvailable && ApplySignal("faults", command);
                 case "Start":
-                    if (Starting || Flag("engine") || !VerifiedPark || Flag("redFault")) return false;
+                    if (Starting || Flag("engine") || !VerifiedPark || HasStopWarning) return false;
                     return ApplySignal("home", "Engine control");
+                case "Take control": return TakeOverDrivingSample();
+                case "Resume simulation":
+                    return Flag("pause") && ApplySignal("roadBench","Pause / resume");
                 case "Drive":
-                    if (!VerifiedPark || !Flag("engine") || Starting || Flag("redFault")) return false;
+                    if ((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || Starting || HasStopWarning) return false;
                     BeginDrive(false); return true;
                 case "Reverse":
-                    if(!VerifiedPark || !Flag("engine") || Flag("redFault") || Starting)return false;
+                    if((!VerifiedPark && !StoppedInNeutral) || !Flag("engine") || HasStopWarning || Starting)return false;
                     string task = Scene;
                     Scene="vehicleBench"; ApplyInteraction("R");
                     if (ParkingActive) RememberReverseTask(task);
@@ -82,7 +110,7 @@ namespace Apex.R1
                     if (!LiveDrive) return false;
                     return DriveAction(command == "Gearbox" ? "Change gearbox" : command);
                 case "Faster": case "Slower": case "Hold":
-                    if (!LiveDrive || Flag("redFault") || Flag("pause")) return false;
+                    if (!LiveDrive || HasStopWarning || Flag("pause")) return false;
                     double current = SpeedTarget ?? roadSpeed;
                     SpeedTarget = command == "Hold" ? (SpeedTarget.HasValue ? (double?)null : roadSpeed)
                         : Math.Clamp(current + (command == "Faster" ? 10 : -10), 0, V8Longitudinal.TopSpeedKph);
@@ -92,7 +120,7 @@ namespace Apex.R1
                     if (!VerifiedPark && !Flag("door")) return false;
                     return ApplySignal("lighting", command);
                 case "Approach":
-                    if (!LiveDrive || !Flag("guide") || !PositionAvailable || Flag("redFault") || Flag("pause")) return false;
+                    if (!LiveDrive || !Flag("guide") || !PositionAvailable || HasStopWarning || Flag("pause")) return false;
                     if (approaching) return true;
                     // Shorten the route for a rehearsal only. Vehicle speed and gear remain continuous.
                     double distanceToBrake = Math.Max(65, roadSpeed * roadSpeed / (2 * 2.2 * 12.96) + 15);
@@ -118,10 +146,11 @@ namespace Apex.R1
         {
             if (!PositionAvailable) return;
             double target = Math.Min(targetMetres, Destination.Metres);
-            if (target <= RouteMetres) return;
-            trip.StagedDistance += target - RouteMetres;
-            AddTripDistance(target - RouteMetres);
-            RouteMetres = target;
+            if (target <= roadPoseMetres) return;
+            double jump=target-roadPoseMetres;
+            trip.StagedDistance += jump;
+            AddTripDistance(jump);
+            roadPoseMetres=RouteMetres=target;
             LocateOnRoadRoute();
             SamplePosition();
         }
@@ -129,6 +158,7 @@ namespace Apex.R1
         void FinishRoute()
         {
             lastCompletedStop = Destination;
+            lastRouteLength = Math.Max(0,Destination.Metres-routeOriginMetres);
             trip.LastArrival = Destination;
             StageRouteAt(Destination.Metres);
             LocateOnRoadRoute();

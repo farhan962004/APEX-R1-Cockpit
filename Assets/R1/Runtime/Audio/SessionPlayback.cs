@@ -51,6 +51,9 @@ namespace Apex.R1
         internal static SessionRecording For(string title) =>
             Array.Find(Library, item => item.Title == title);
 
+        internal static SessionRecording Broadcast(string frequency) =>
+            frequency == "98.7 FM" ? Library[1] : frequency == "104.3 FM" ? Library[2] : Library[0];
+
         internal static SessionRecording Following(string title)
         {
             int index = Array.FindIndex(Library, item => item.Title == title);
@@ -91,6 +94,7 @@ namespace Apex.R1
             if (!media || !media.clip || state.Get("source") != "Library" || !state.VerifiedPark || state.Flag("callActive")) return;
             int last = Mathf.Max(0, media.clip.samples - 1);
             media.timeSamples = Mathf.RoundToInt(Mathf.Clamp01(fraction) * last);
+            if (state.QueueFinished) { state.QueueFinished = false; Cabin?.RequestLayout(); }
             state.PlaybackSeconds = media.time;
             state.PlaybackPosition = last == 0 ? 0 : (float)media.timeSamples / last;
         }

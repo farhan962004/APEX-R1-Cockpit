@@ -7,6 +7,9 @@ namespace Apex.R1
     {
         public static string Verify(CockpitDocument document)
         {
+            ThermalProof.Verify(document);
+            PresenterRecoveryProof.Verify(document);
+            VehicleWarningProof.Verify(document);
             void Check(bool accepted, string message)
             {
                 if (!accepted) throw new InvalidOperationException(message);
@@ -70,6 +73,28 @@ namespace Apex.R1
             var road = SprintAndStop(false);
             var track = SprintAndStop(true);
             Check(track.seconds < road.seconds, "Track throttle and gear change respond sooner than Road");
+
+            // A driver approaching a corner must keep engine braking as the accelerator comes up.
+            var transmission = new V8Longitudinal();
+            transmission.ResumeSample(125, 3, 7100);
+            for (int i = 0; i < 90; i++)
+                transmission.Step(V8Longitudinal.StepSeconds, 0, 0, true, true, true);
+            Check(transmission.Gear == 3 && transmission.SpeedKph < 125 && transmission.Rpm > 6000,
+                "Track holds the selected ratio on lift-off before a corner");
+            foreach (bool trackBraking in new[] { false, true })
+            {
+                transmission.ResumeSample(125, 3, 7100);
+                int previousGear = transmission.Gear;
+                for (int i = 0; i < 540; i++)
+                {
+                    transmission.Step(V8Longitudinal.StepSeconds, 0, .8, true, trackBraking, true);
+                    Check(transmission.Gear <= previousGear && transmission.Rpm <= CockpitState.LimiterRpm,
+                        "Braking can downshift without upshifting or exceeding the rev limit");
+                    previousGear = transmission.Gear;
+                }
+                Check(transmission.Gear == 1 && transmission.SpeedKph == 0,
+                    "Both automatic shift maps return to first when the driver brakes to a stop");
+            }
 
             CockpitState Sequence(int fps)
             {

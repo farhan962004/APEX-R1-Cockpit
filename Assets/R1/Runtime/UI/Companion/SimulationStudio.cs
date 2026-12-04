@@ -21,7 +21,7 @@ namespace Apex.R1
         }
         void SimulationMenu(VisualElement p)
         {
-            Text(p,197,82,880,74,"Simulation",57,Ink,true);
+            Text(p,197,82,880,74,"Simulation",57,Ink,true,TextAnchor.MiddleLeft,true);
             Key(p,1110,89,309,59,"Display fit","Display fit","expand",Control.Soft,
                 () => state.SetDisplayFit(true),state.CanCheckDisplayFit);
             Key(p,1443,89,417,59,"Open compact controls","Show drive controls","demo",Control.Soft,()=>SetSimOpen(true));
@@ -44,7 +44,7 @@ namespace Apex.R1
         void BenchControls(VisualElement p,string id)
         {
             string title=id switch {"lighting"=>"Signals and lamps","faults"=>"Faults and recovery","lampTest"=>"Lamp check","roadBench"=>"Road conditions",_=>"Track timing"};
-            Text(p,197,82,1180,74,title,57,Ink,true);
+            Text(p,197,82,1180,74,title,57,Ink,true,TextAnchor.MiddleLeft,true);
             var sample=SurfaceCard(p,194,171,487,356,true);
             Kicker(sample,24,21,437,"SIMULATED INPUT");
             string reading=id switch {"lighting"=>V("signal"),"faults"=>F("redFault")?"Low oil pressure":F("caution")?"High oil temperature":!F("core")?"No instrument feed":F("gpsLost")?"GPS unavailable":"Nominal","lampTest"=>F("lampTest")?"Lamps on":"Ready","roadBench"=>state.SkyText,_=>V("session")};
@@ -61,7 +61,7 @@ namespace Apex.R1
             if(id=="lighting"){
                 ButtonAt(0,"Left","Left indicator",true,F("left")&&!F("hazard"));ButtonAt(1,"Off","Indicators off");ButtonAt(2,"Right","Right indicator",true,F("right")&&!F("hazard"));
                 ButtonAt(3,"Hazards","Hazard flashers",true,F("hazard"));ButtonAt(4,"High beam","High beams",true,F("high"));ButtonAt(5,"Seat belt","Seat belt",true,F("belt"));
-                ButtonAt(6,"Parking brake","Parking brake",true,F("brake"));ButtonAt(7,"Lamp test","Open lamp check");
+                ButtonAt(6,"Parking brake","Parking brake",true,F("parkLamp"));ButtonAt(7,"Lamp test","Open lamp check");
                 ButtonAt(8,"Toggle driver door",F("door")?"Close driver door":"Open driver door",state.VerifiedPark || F("door"),F("door"));
             }else if(id=="faults"){
                 ButtonAt(0,"Oil temp 132°C","Hot oil · 132°C");ButtonAt(1,"Oil pressure low","Low oil pressure");ButtonAt(2,"Oil sensor lost","Lose oil signal");
@@ -91,15 +91,83 @@ namespace Apex.R1
             var layers=state.View(id).nodes;
             var headline=Array.Find(layers,n=>n.t=="text"&&n.y>=105&&n.y<220&&n.size>=37);
             var explanation=Array.Find(layers,n=>n.t=="text"&&n.y>=150&&n.y<414&&string.IsNullOrEmpty(n.bind)&&n.size>=23&&n.size<40);
-            var actions=Array.FindAll(layers,n=>n.t=="hit"&&n.y>=81&&n.y<545);
+            var actions=Array.FindAll(layers,n=>n.t=="hit" && n.y>=81 && n.y<545 &&
+                (state.TouchWorkshop || n.id is not ("Demo controls" or "Vehicle inputs" or "Road scenario" or "Signals & lamps" or "Track timing" or "Inject a fault")));
             var card=SurfaceCard(p,279,143,1510,366,true);
-            Glyph(card,34,35,46,id=="reset"?"reset":id=="demistInfo"?"air":id=="warningRules"?"driver":"lock",id=="startupFailed"?Amber:Aqua);
-            Text(card,103,18,1350,82,headline?.value??"Vehicle status",53,Ink,true);
-            var copy=Text(card,37,117,1420,102,explanation?.value??"",28,Muted);
+            if(id=="startupFailed")
+            {
+                bool available=state.InstrumentFeedAvailable, retried=state.InstrumentRetryRequested;
+                Glyph(card,34,35,46,"driver",available?Aqua:Amber);
+                Text(card,103,18,1350,82,available?"Instrument feed restored":"Instrument feed unavailable",53,Ink,true);
+                var status=Text(card,37,111,1435,105,available
+                    ?"A valid gear and speed sample is available. Retry to resume the cockpit."
+                    :retried?"Still waiting for valid speed and gear. Retry once the instrument signal returns."
+                    :"Speed and gear are unavailable. Check again when the instrument signal returns.",30,Muted);
+                status.name="Instrument recovery status";
+                status.style.whiteSpace=WhiteSpace.Normal;
+                Key(card,37,258,418,72,"Retry initialization",available?"Return to cockpit":"Check again","reset",Control.Primary);
+                if(!state.TouchWorkshop)return;
+                Key(card,475,258,529,72,"Sim/Restore parked data","Sim · Restore parked sample","demo",Control.Soft,null,!available);
+                Key(card,1024,258,442,72,"Demo controls","Open simulator","demo");
+                return;
+            }
+            (string title,string note) Guidance()
+            {
+                if(id=="reset")return ("Reset this demonstration?","Clears the drive, route, timing results, saved phone, last trip and local cockpit preferences. The car returns to Park with its engine off.");
+                if(id=="parkOnly")return !F("core")?("Vehicle state unavailable","Restore the instrument feed before changing parked settings."):
+                    ("Available in Park","Stop and select Park to use this control. Your current route and cabin settings are retained.");
+                if(id=="selectorGate" || id=="speedGate")
+                {
+                    if(!F("core"))return ("Vehicle signal unavailable","Wait for a valid speed and gear reading before changing gear.");
+                    if(F("pause"))return ("Vehicle inputs paused","Speed and selector readings are held.");
+                    if(!F("engine"))return ("Start the engine in Park","Use the ignition control, wait for idle, then select Drive or Reverse.");
+                    if(!state.CanPark && (F("moving") || state.ParkingActive || state.LiveDrive))
+                        return ("Brake to a stop","Hold the service brake until the speed reaches zero, then select the new gear.");
+                    if(state.CanTakeOverDrivingSample)return ("Drive available","Select Drive to take control at the current speed.");
+                    return ("Select a driving gear","Select Drive for the accelerator or Reverse for low-speed parking.");
+                }
+                if(id=="arrivalGate")
+                {
+                    if(!state.PositionAvailable) return ("Waiting for GPS","Guidance resumes when the car’s position is available.");
+                    if(!F("guide")) return ("Choose a destination","Open Map, choose a place and start guidance.");
+                    return ("Route in progress","Follow the route. Arrival appears when the car reaches its destination.");
+                }
+                if(id=="routeBlocked")return ("Finish timing first","End the current track session before starting road guidance.");
+                if(id=="trackGate")
+                {
+                    if(state.ClusterInterruption is VehicleWarning warning && warning.Level==WarningLevel.Stop)
+                        return (state.WarningName(warning),state.WarningAdvice(warning));
+                    if(!state.VerifiedPark)return ("Park to prepare timing","Bring the car to a stop and select Park before arming a session.");
+                    if(!F("engine"))return ("Start the engine","Timing requires a running engine. Return to the cockpit and start the car in Park.");
+                    if(!F("trackMode"))return ("Select Track mode","Open Drive mode and select Track, then return to timing.");
+                    if(!state.PositionAvailable)return ("Waiting for position","Restore GPS to locate the timing line for the selected circuit.");
+                    if(!state.AtSelectedCircuit)return ("Outside the selected circuit","Choose a circuit at the current position or follow a route to its paddock.");
+                    if(!state.PerformanceThermallyReady)return (state.ThermalStatus,"Check the oil reading before starting a performance session.");
+                }
+                if(id=="warningRules")return ("Warning remains active","Acknowledging the message keeps the underlying warning visible until the vehicle signal recovers.");
+                return (headline?.value??"Vehicle status",explanation?.value??"");
+            }
+            Glyph(card,34,35,46,id=="reset"?"reset":id=="demistInfo"?"air":id=="warningRules"?"driver":"lock",Aqua);
+            var title=Live(card,103,18,1350,82,()=>Guidance().title,57,Ink,true,TextAnchor.MiddleLeft,true);
+            var copy=Live(card,37,117,1420,102,()=>Guidance().note,28,Muted);
             copy.style.whiteSpace=WhiteSpace.Normal;
-            for(int i=0;i<Math.Min(actions.Length,3);i++){
+            bool contextual=id is "parkOnly" or "selectorGate" or "speedGate" or "routeBlocked" or "arrivalGate" or "trackGate";
+            if(!state.TouchWorkshop && id is "arrivalGate" or "routeBlocked" or "trackGate")
+            {
+                string target, label;
+                if(id=="arrivalGate"){target="Navigation";label="Open Map";}
+                else if(id=="trackGate" && state.ClusterInterruption?.Level==WarningLevel.Stop){target="Read warning details";label="View warning";}
+                else if(id=="trackGate" && !F("engine") && state.VerifiedPark){target="Home";label="Go to ignition";}
+                else if(id=="trackGate" && state.VerifiedPark && !F("trackMode")){target="Choose drive preset";label="Choose drive mode";}
+                else {target="Track preparation";label="Open Track";}
+                Key(card,37,258,418,72,"Gate next step",label,null,Control.Primary,()=>dispatch(target));
+                Key(card,477,258,300,72,"Return to task","Go back","back",Control.Soft,()=>dispatch("Cockpit back"));
+                return;
+            }
+            if(contextual)Key(card,37,258,380,72,"Return to task","Go back","back",Control.Primary,()=>dispatch("Cockpit back"));
+            for(int i=0;i<Math.Min(actions.Length,contextual?2:3);i++){
                 string cmd=actions[i].id;
-                Key(card,37+i*450,258,426,72,cmd,cmd,null,i==0?Control.Primary:Control.Soft);
+                Key(card,(contextual?445:37)+i*450,258,426,72,cmd,cmd,null,i==0&&!contextual?Control.Primary:Control.Soft);
             }
         }
     }

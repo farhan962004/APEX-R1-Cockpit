@@ -25,6 +25,8 @@ function statements(actions, indent) {
                 ...statements(action.yes, indent + "    "), indent + "}");
             if (action.no.length) lines.push(indent + "else", indent + "{",
                 ...statements(action.no, indent + "    "), indent + "}");
+        } else if (action.retryInstrumentFeed) {
+            lines.push(indent + "RetryInstrumentFeed();");
         } else if (action.go) {
             lines.push(indent + "Scene = " + quote(action.go) + ";");
         } else if ("key" in action) {

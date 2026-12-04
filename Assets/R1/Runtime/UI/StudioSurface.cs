@@ -11,6 +11,7 @@ namespace Apex.R1
         internal readonly bool Instrument;
         readonly VisualElement contentRoot;
         readonly Action<float,bool> volumeControl;
+        internal readonly ClusterIllumination Illumination;
         readonly CockpitState state;
         readonly Action<string> dispatch;
         readonly List<Action> readings=new List<Action>();
@@ -20,8 +21,8 @@ namespace Apex.R1
         static readonly Color Base=C("#0b1012"), Ink=C("#f1f2e9"), Muted=C("#b1bdbb"), Quiet=C("#a0afad");
         static readonly Color Surface=C("#192124"), Line=C("#344144"), Road=C("#D7F56D"), Track=C("#ffad78");
         static readonly Color Aqua=C("#78CFFF"), Danger=C("#ff7579"), Amber=C("#ffcd63");
-        string previous="", detail="";
-        int lastStructure=-1;
+        string previous="", detail="", previousWarningKey;
+        int lastStructure=-1, lastContentSignature=-1, warningListPage;
         bool rebuild=true;
         float modeBlend;
         VisualElement page;
@@ -36,12 +37,13 @@ namespace Apex.R1
             if(!textures.TryGetValue(name,out var texture)){texture=Resources.Load<Texture2D>("R1/"+name);textures[name]=texture;}
             return texture;
         }
-        internal StudioSurface(VisualElement root,CockpitState s,bool instrument,Action<string> onAction,Action<float,bool> volumeControl)
+        internal StudioSurface(VisualElement root,CockpitState s,bool instrument,Action<string> onAction,Action<float,bool> volumeControl,ClusterIllumination illumination)
         {
             Root=root;state=s;Instrument=instrument;dispatch=onAction;this.volumeControl=volumeControl;contentRoot=Box(Root,0,0,1920,720);
             if(!ui){ui=Resources.Load<Font>("R1/Fonts/Interface");numbers=Resources.Load<Font>("R1/Fonts/Instruments");smallNumbers=Resources.Load<Font>("R1/Fonts/InstrumentsSemibold");}
             Root.style.overflow=Overflow.Hidden;Root.style.backgroundColor=Base;
-            modeBlend=F("trackMode")?1:0;
+            Illumination=illumination;illumination.Prime(s);modeBlend=illumination.Mix;
+            MountCockpitTransitions();
         }
         internal static VisualElement Box(VisualElement parent,float x,float y,float w,float h)
         {
@@ -131,7 +133,7 @@ namespace Apex.R1
                 b.style.scale=new Scale(new Vector3(1-2*travel/w,1-travel/h,1));
                 b.style.translate=new Translate(0,travel*.6f);
             });
-            b.clicked+=()=>{if(enabled)action();};b.SetEnabled(enabled);if(!enabled)b.style.opacity=.4f;
+            b.clicked+=()=>{if(enabled)action();};b.SetEnabled(enabled);if(!enabled)b.style.opacity=.59f;
             Paint();p.Add(b);
             if(kind==Control.Primary||kind==Control.Selected){float old=modeBlend;animation.Add(_=>{if(!Mathf.Approximately(old,modeBlend)){old=modeBlend;Paint();}});}
             return b;
@@ -165,8 +167,16 @@ namespace Apex.R1
             int structure=Instrument?0:(F("alerts")?1:0)|(F("redFault")?2:0)|(F("passenger")?4:0)|(F("trackMode")?8:0)|
                 (id=="home"&&F("homeMap")?16:0)|(id=="home"&&F("arrived")?32:0)|(id=="home"&&F("engine")?64:0)|(id=="home"&&state.Starting?128:0)|
                 (state.VerifiedPark?512:0)|(F("core")?1024:0)|(F("guide")?2048:0)|(F("gpsLost")?4096:0)|
-                (state.WeatherFresh?8192:0)|(state.SurfaceReportFresh?16384:0);
-            if(previous!=id||rebuild||lastStructure!=structure)
+                (state.WeatherFresh?8192:0)|(state.SurfaceReportFresh?16384:0)|((int)state.CallPhase<<15);
+            int contentSignature=id switch {
+                "alerts" or "vehicle" or "apps"=>state.WarningDisplaySignature,
+                "phone"=>state.DirectoryRevision,
+                "home"=>HashCode.Combine(state.AtSelectedCircuit ? state.SelectedCircuit.Id : "",state.WarningDisplaySignature),
+                _=>0
+            };
+            string warningKey=Instrument ? null : state.CompanionWarning?.Key;
+            bool contentChanged=contentSignature!=lastContentSignature || warningKey!=previousWarningKey;
+            if(previous!=id||rebuild||lastStructure!=structure||contentChanged)
             {
                 bool changed=previous!=id;
                 string focused=(Root.panel?.focusController?.focusedElement as Button)?.name;
@@ -176,7 +186,9 @@ namespace Apex.R1
                     if (previous=="reverse") ResetParkingView();
                     detail="";
                 }
-                BeginPageChange(id, changed, lastStructure != structure);
+                if(id=="alerts" && (changed || contentChanged)) warningListPage=0;
+                BeginPageChange(id, changed, lastStructure != structure || contentChanged);
+                lastContentSignature=contentSignature;previousWarningKey=warningKey;
                 previous=id;lastStructure=structure;rebuild=false;readings.Clear();animation.Clear();contentRoot.Clear();
                 if (departingSurface != null) contentRoot.Add(departingSurface);
                 page=Box(contentRoot,0,0,1920,720);
@@ -198,27 +210,16 @@ namespace Apex.R1
                 AdvanceAudioFeedback(dt);
             }
             if(rebuild||previous!=(Instrument?(state.Scene=="startup"?"boot":"driver"):state.Scene))Refresh();
-            float target=F("trackMode")?1:0;
-            modeBlend=Reduced?target:Mathf.MoveTowards(modeBlend,target,dt/.32f);
+            modeBlend=Illumination.Mix;
+            UpdateCockpitTransitions();
             if (!Instrument) PaintPageChange(dt);
             if (fitLayer != null || state.DisplayFitOpen) SyncDisplayFit();
             foreach(var draw in animation)draw(dt);
         }
         void Boot(VisualElement p)
         {
-            Original(p,646,235,628,88,"a001");
-            Text(p,455,360,1010,63,Instrument?"Instrument check":"Preparing the cockpit",33,Muted,false,TextAnchor.MiddleCenter);
-            float t=0;
-            var flag=Drawing(p,664,458,594,42,pen=>{
-                for(int i=0;i<32;i++)for(int j=0;j<3;j++){
-                    float x=i*18+5-j*1.4f,y=j*10;
-                    bool live=Reduced||i<32*Mathf.SmoothStep(0,1,Mathf.Clamp01(t/1.05f));
-                    Color c=live?((i+j)%2==0?Road:Color.Lerp(Road,Base,.38f)):C("#253032");
-                    Shape(pen,c,P(x+2,y),P(x+14,y),P(x+12,y+7),P(x,y+7));
-                }
-            });
-            animation.Add(dt=>{if(t<1.1f&&!Reduced){t+=dt;flag.MarkDirtyRepaint();}});
-            if(!Instrument)Key(p,1620,590,210,73,"Skip","Skip","right",Control.Ghost);
+            if (Instrument) DriverOpening(p);
+            else WelcomeSequence(p);
         }
     }
 }

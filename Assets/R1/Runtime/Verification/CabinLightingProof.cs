@@ -30,14 +30,23 @@ namespace Apex.R1
             for (int frame = 0; frame < 30; frame++) yield return null;
             var dash = player.Cabin.Root.Q<Image>("Cabin emission dash");
             Check(dash.image != null && dash.tintColor.r > dash.tintColor.b && dash.tintColor.a > .60f, "The parked photo receives the selected warm dashboard emission");
+            var photo=player.Cabin.Root.Q<Image>("APEX cabin trim study");
+            foreach(string name in new[]{"Dashboard","Doors","Footwells"})
+                Check(photo.worldBound.Contains(Find("Cabin zone marker "+name).worldBound.center),"The "+name+" hotspot is inside the registered photograph");
             yield return new WaitForEndOfFrame(); Shot(1, "Lighting Ember interior");
-            Tap("Ambient doors");
+            Tap("Cabin zone marker Doors");
             for (int frame = 0; frame < 30; frame++) yield return null;
             Check(player.Cabin.Root.Q<Image>("Cabin emission doors").tintColor.a < .01f &&
                 player.Cabin.Root.Q<Image>("Cabin emission dash").tintColor.a > .60f, "Door strips dim independently of the dashboard");
             Tap("Cabin ambience power");
             for (int frame = 0; frame < 30; frame++) yield return null;
             Check(player.Cabin.Root.Q<Image>("Cabin emission dash").tintColor.a < .01f, "Master Off removes ambient light");
+            Check(model.AmbientLevel == 73 && model.AmbientOutputLevel == 0 &&
+                player.Cabin.Root.Q<Label>("Cabin ambient output").text.Contains("Off"), "Saved brightness is independent of actual output");
+            Tap("Ambient preset Glacier"); model.SetAmbientBrightness(37);
+            Check(model.AmbientOutputLevel == 0 && model.AmbientLevel==37 && !model.Flag("ambientPower"),
+                "Preparing a preset and dim level while off keeps the cabin dark");
+            Tap("Ambient preset Ember"); model.SetAmbientBrightness(73); player.Cabin.Refresh();
             yield return new WaitForEndOfFrame(); Shot(1, "Lighting unlit interior");
             PathThrough("Cabin reading tab", "Passenger reading lamp", "Simulation strip", "Sim Signals", "Sim Toggle driver door", "Sim Close");
             Check(model.Flag("passengerReading") && !model.Flag("driverReading") && model.IsTelltaleLit("door") && model.CourtesyLit,

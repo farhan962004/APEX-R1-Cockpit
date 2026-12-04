@@ -61,6 +61,7 @@ namespace Apex.R1
             var second = OnMap(survey.At(circuit.SectorTwo));
             var third = OnMap(survey.At(circuit.SectorThree));
             bool live = detail && F("runningLap") && state.LiveDrive && state.SelectedCircuit == circuit;
+            bool modeSurvey = detail && !live && state.Scene == "track" && state.SelectedCircuit == circuit;
             var courseLine = Drawing(map, 0, 0, width, height, pen => {
                 if (detail)
                 {
@@ -83,6 +84,24 @@ namespace Apex.R1
                 Outline(C("#0c1214"), detail ? 15 : 8);
                 Outline(C("#57626a"), detail ? 9 : 5);
                 Outline(Track, detail ? 3 : 2);
+                // Illuminate the real survey engraving as Track seats. A position marker is reserved for a live lap.
+                if (modeSurvey && Illumination.ParkedMotion && Illumination.TrackSelected && Illumination.ModeTravel < 1)
+                {
+                    float progress = Mathf.SmoothStep(0, 1, (Illumination.ModeTravel - .13f) / .67f);
+                    float glow = Illumination.ModeAperture;
+                    void TraceSelected(float width, Color colour)
+                    {
+                        if (progress < .002f || glow < .014f) return;
+                        pen.strokeColor = colour; pen.lineWidth = width;
+                        pen.lineJoin = LineJoin.Round; pen.lineCap = LineCap.Round;
+                        pen.BeginPath(); pen.MoveTo(start);
+                        int steps = Mathf.Max(2, Mathf.CeilToInt(100 * progress));
+                        for (int i = 1; i <= steps; i++) pen.LineTo(OnMap(survey.At(progress * i / steps)));
+                        pen.Stroke();
+                    }
+                    TraceSelected(12, A(Track, .38f * glow));
+                    TraceSelected(5, A(C("#ffe2bd"), .98f * glow));
+                }
                 if (detail)
                 {
                     void Gate(float fraction, Color tint, float length)
@@ -106,6 +125,15 @@ namespace Apex.R1
                     Gate(0, Ink, 14); Gate(circuit.SectorTwo, Aqua, 9); Gate(circuit.SectorThree, Aqua, 9);
                 }
             });
+            if (modeSurvey)
+            {
+                float lastTravel = -1;
+                animation.Add(_ => {
+                    if (lastTravel == Illumination.ModeTravel) return;
+                    lastTravel = Illumination.ModeTravel;
+                    courseLine.MarkDirtyRepaint();
+                });
+            }
             if (!detail) return;
             var label = Panel(map, Mathf.Max(3, start.x - 132), Mathf.Max(0, start.y - 56), 129, 31, C("#1a2528"), 4);
             Text(label, 2, 0, 125, 30, "Start / finish", 18, Ink, true, TextAnchor.MiddleCenter);

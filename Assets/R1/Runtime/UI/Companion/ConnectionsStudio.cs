@@ -13,14 +13,20 @@ namespace Apex.R1
             if(id=="devices" || id=="managePhone"){DeviceManager(p,id=="managePhone");return;}
 
             bool compare=id=="pairCode", found=id=="discover", forgetting=id=="forget";
-            string title=compare?"Compare codes":found?"Add a phone":forgetting?"Forget phone?":id=="pairFail"?"Pairing cancelled":"Phone not listed";
+            string title=compare?"Compare codes":found?"Add a phone":forgetting?"Forget phone?":id=="pairFail"?"Pairing cancelled":"Can't find your phone?";
             ServiceHeading(p,title);
             var info=SurfaceCard(p,ServiceX,ServiceTop,668,ServiceHeight,true);
-            ServiceIdentity(info,"bluetooth",compare||forgetting?"R1 demo phone":"Bluetooth pairing",
-                compare?"Compare the code on your phone with the code shown here.":forgetting?"Removing this saved device also disconnects it from the cockpit.":
-                found?"Open Bluetooth settings on your phone and make it discoverable.":
-                id=="pairFail"?"The codes did not match. Start a new pairing request when both devices are ready.":
-                "Open Bluetooth settings on the phone. Keep the phone discoverable, then scan again.",Aqua);
+            if(compare)
+            {
+                Glyph(info,33,29,36,"phone",Aqua);Kicker(info,90,28,530,"REQUESTING DEVICE");
+                Text(info,29,94,603,59,"R1 demo phone",40,Ink,true,TextAnchor.MiddleLeft,true);
+                ServiceNote(info,33,181,585,100,"Check the code on your handset. Confirm only when it matches the cockpit code.");
+            }
+            else ServiceIdentity(info,"bluetooth",forgetting?"R1 demo phone":"Bluetooth pairing",
+                forgetting?"Removing this device erases its call history and saved favourite choices.":
+                found?"Select the phone you want to connect.":
+                id=="pairFail"?"Pairing stopped. Scan again to request a fresh code.":
+                "Enable Bluetooth discovery on your phone, keep its settings open and scan again.",Aqua);
 
             var choice=SurfaceCard(p,903,ServiceTop,950,ServiceHeight);
             if(found)
@@ -28,12 +34,12 @@ namespace Apex.R1
                 Kicker(choice,31,26,812,"NEARBY DEVICES");
                 ServiceRow(choice,79,950,"R1 demo phone","R1 demo phone","Available","phone");
                 Panel(choice,31,161,888,1,Line);
-                ServiceChoice(choice,30,218,418,70,"Nothing found","My phone isn't listed","help",Control.Ghost);
+                ServiceChoice(choice,30,218,418,70,"Nothing found","Pairing help","help",Control.Ghost);
             }
             else if(compare)
             {
-                Kicker(choice,32,27,805,"PAIRING CODE");
-                Text(choice,28,70,871,112,"482 159",90,Ink,true,TextAnchor.MiddleLeft,true,5);
+                Kicker(choice,32,27,805,"COCKPIT CODE");
+                Text(choice,28,70,871,112,state.PairingCode,90,Ink,true,TextAnchor.MiddleLeft,true,5).name="Cockpit pairing code";
                 ServiceChoice(choice,31,210,281,70,"Codes match","Codes match","check",Control.Primary);
                 ServiceChoice(choice,326,210,307,70,"Different code","Different code","close");
                 ServiceChoice(choice,647,210,211,70,"Cancel","Cancel",null,Control.Ghost);
@@ -72,8 +78,8 @@ namespace Apex.R1
                 Panel(choices,31,151,887,1,Line);
                 Kicker(choices,31,176,830,"WI-FI");
                 bool wifi=V("wifi")!="Off";
-                ServiceRow(choices,216,950,"Toggle access point","Demo hotspot",wifi?"On":"Off","signal");
-                Text(choices,44,297,839,37,wifi?"Network name   ·   R1 demo network":"Simulated local access point",21,Quiet);
+                ServiceRow(choices,216,950,"Toggle access point","Vehicle hotspot",wifi?"On":"Off","signal");
+                if(wifi)Text(choices,44,297,839,37,"Network name   ·   R1 demo network",21,Quiet);
                 return;
             }
             Kicker(choices,31,23,830,"SAVED DEVICE");
@@ -88,40 +94,136 @@ namespace Apex.R1
         void PhonePage(VisualElement p,string id)
         {
             if(F("valet")){ProfilePage(p,"valetBlock");return;}
-            bool active=id=="call" && F("callActive"),connected=F("phone");
-            ServiceHeading(p,active?"Call in progress":"Phone");
-            var primary=SurfaceCard(p,ServiceX,ServiceTop,925,ServiceHeight,true);
-            if(active || connected)
+            var area=Panel(p,146,69,1774,F("alerts")?483:539,C("#101a1d"));
+            bool connected=state.CanUseDirectory;
+            if(id=="call" && F("callActive")){HandsFreeCall(area);return;}
+            Text(area,43,13,947,72,"Phone",59,Ink,true,TextAnchor.MiddleLeft,true);
+            if(!connected)
             {
-                var mark=Panel(primary,35,38,86,86,C("#243d42"),27);
-                Glyph(mark,21,22,44,"phone",Aqua);
-                Kicker(primary,157,39,689,active?"HANDS-FREE CALL":"FAVOURITE CONTACT");
-                Text(primary,151,73,714,88,"Circuit desk",61,Ink,true,TextAnchor.MiddleLeft,true);
-                if(active)
+                var screen=Panel(area,51,112,501,321,C("#17252a"),12);
+                var handset=Panel(screen,65,35,134,245,C("#203238"),22);Border(handset,C("#62818a"),2);
+                Panel(handset,52,11,31,4,Muted,2);Glyph(handset,41,93,52,"phone",Ink);
+                Panel(handset,47,228,40,3,Muted,2);
+                for(int i=0;i<4;i++)Panel(screen,229+i*17,156,7,3,A(Aqua,.35f+i*.14f),1);
+                Glyph(screen,319,116,75,"bluetooth",Aqua);
+                Kicker(area,658,122,773,"HANDS-FREE");
+                bool paired=F("paired");
+                Text(area,652,163,990,83,paired?"Reconnect your phone":"Pair your phone",62,Ink,true,TextAnchor.MiddleLeft,true);
+                ServiceNote(area,658,263,961,68,CanConfigure?
+                    paired?"Your R1 demo phone is saved. Reconnect to open its contacts and call history.":
+                    "Connect a phone to use its contacts, favourites and recent calls.":
+                    "Select Park to connect the handset.");
+                Key(area,658,356,358,69,"Manage devices",paired?"Reconnect phone":"Connect phone","bluetooth",Control.Primary,null,CanConfigure);
+                return;
+            }
+            Glyph(area,1490,38,24,"bluetooth",Aqua);
+            Text(area,1530,24,190,54,"R1 demo phone",24,Muted);
+            bool parked=state.VerifiedPark;
+            string section=parked?state.PhoneSection:"Favourites";
+            Panel(area,355,121,1,Mathf.Min(351,area.style.height.value.value-148),Line);
+            void Tab(int index,string name,string action,string symbol)
+            {
+                float y=126+index*82;
+                bool selected=section==name,enabled=parked || name=="Favourites";
+                var tab=Touch(area,42,y,284,70,action,()=>dispatch(action),selected?Control.Selected:Control.Ghost,enabled,9);
+                if(symbol=="star")PhoneStar(tab,20,18,32,selected?Accent:Muted,selected);
+                else Glyph(tab,20,18,32,symbol,selected?Accent:Muted);
+                Text(tab,73,0,197,68,name,26,selected?Ink:Muted,true);
+                if(!enabled){tab.tooltip="Select Park for "+name.ToLowerInvariant();Glyph(tab,247,25,18,"lock",Amber);}
+            }
+            Tab(0,"Favourites","Phone favourites","star");Tab(1,"Recents","Phone recents","clock");Tab(2,"Contacts","Phone contacts","user");
+            Key(area,43,389,285,61,"Manage devices","Devices","bluetooth",Control.Ghost,null,parked);
+            Kicker(area,410,116,882,section=="Favourites"?"QUICK CALL":section=="Contacts"?"PHONEBOOK":"CALL HISTORY");
+            if(section=="Contacts")Text(area,984,113,711,40,"Star a contact to use it while driving.",20,Muted,false,TextAnchor.MiddleRight);
+            int row=0;
+            void ContactRow(CabinContact contact,string action,string description,string when,bool editable)
+            {
+                float y=166+row++*96;
+                float width=editable?1101:1284;
+                var call=Touch(area,395,y,width,86,action,()=>dispatch(action),Control.Overlay,true,9);
+                ContactMonogram(call,9,10,66,contact);
+                Text(call,98,3,706,47,contact.Name,35,Ink,true,TextAnchor.MiddleLeft,true);
+                Text(call,99,48,737,31,description,21,Muted).name="Phone row "+row+" detail";
+                if(!string.IsNullOrEmpty(when))Text(call,806,3,345,76,when,22,Muted,false,TextAnchor.MiddleRight);
+                Glyph(call,width-57,25,30,"phone",Aqua);
+                call.tooltip="Call "+contact.Name;
+                if(editable)
                 {
-                    Live(primary,156,160,615,50,()=>state.CallDuration.ToString(@"mm\:ss")+"   ·   R1 demo phone",28,Muted);
-                    ServiceChoice(primary,156,239,296,73,"End call","End call","phoneOff");
+                    bool favourite=state.FavouriteContact(contact);
+                    string starAction="Favourite contact "+contact.Key;
+                    var star=Touch(area,1531,y+6,152,75,starAction,()=>dispatch(starAction),Control.Soft);
+                    PhoneStar(star,16,22,29,favourite?Accent:Muted,favourite);
+                    Text(star,59,0,88,74,favourite?"Saved":"Save",21,favourite?Ink:Muted,true);
+                    star.tooltip=favourite?"Remove from favourites":"Save for quick calling";
                 }
-                else
+                Panel(area,402,y+91,1288,1,Line);
+            }
+            if(section=="Recents")
+            {
+                var calls=state.RecentCalls();
+                var used=new System.Collections.Generic.HashSet<string>();
+                for(int i=0;i<calls.Count;i++)
                 {
-                    Text(primary,156,163,661,48,"APEX Test Grounds",28,Muted);
-                    ServiceChoice(primary,156,240,302,73,"Call circuit desk","Call desk","phone",Control.Primary);
+                    var record=calls[i];
+                    var action=used.Add(record.Contact.Key)?record.Contact.CallAction:"Call history "+i;
+                    ContactRow(record.Contact,action,record.Summary,record.When(V("clockMode")=="12 hour"),false);
                 }
+            }
+            else foreach(var person in CabinContact.Book)
+                if(section=="Contacts" || state.FavouriteContact(person))ContactRow(person,person.CallAction,person.Area,null,section=="Contacts");
+            if(row==0)
+            {
+                Text(area,407,201,1124,69,section=="Recents"?"No calls yet":"No favourites yet",45,Ink,true,TextAnchor.MiddleLeft,true);
+                Text(area,411,287,1145,52,section=="Recents"?"Your next incoming or outgoing call will appear here.":
+                    parked?"Open Contacts and save someone for quick calling.":"Select Park to add a favourite.",25,Muted);
+            }
+        }
+
+        static void PhoneStar(VisualElement parent,float x,float y,float size,Color tone,bool filled)
+        {
+            Drawing(parent,x,y,size,size,pen=>{
+                var points=new Vector2[11];
+                for(int i=0;i<10;i++){
+                    float r=(i%2==0?.46f:.21f)*size,angle=(i*36-90)*Mathf.Deg2Rad;
+                    points[i]=P(size*.5f+Mathf.Cos(angle)*r,size*.5f+Mathf.Sin(angle)*r);
+                }
+                points[10]=points[0];
+                if(filled)Shape(pen,tone,points);else Stroke(pen,tone,2,points);
+            });
+        }
+
+        static void ContactMonogram(VisualElement parent,float x,float y,float size,CabinContact person)
+        {
+            var badge=Panel(parent,x,y,size,size,person.Key=="paddock"?C("#2c3834"):person.Key=="ridge"?C("#343044"):C("#203e47"),size*.5f);
+            Text(badge,0,0,size,size,person.Initials,size*.43f,Ink,true,TextAnchor.MiddleCenter,true);
+        }
+
+        void HandsFreeCall(VisualElement area)
+        {
+            var person=state.CurrentContact??CabinContact.Book[0];
+            bool ringing=state.CallPhase==CabinCallPhase.Ringing,live=state.CallPhase==CabinCallPhase.Connected;
+            Kicker(area,56,42,870,"PHONE   /   HANDS-FREE");
+            var seal=Panel(area,90,134,190,190,C("#14272b"),95);
+            Border(seal,A(Aqua,.55f),2);ContactMonogram(seal,26,26,138,person);
+            Text(area,338,118,1020,101,person.Name,75,Ink,true,TextAnchor.MiddleLeft,true);
+            Text(area,342,223,978,48,person.Area,27,Muted);
+            Live(area,343,289,1001,56,()=>live?(state.CallMicMuted?"Microphone muted":"Connected")+"   ·   "+state.CallStatusText:
+                state.CallStatusText,34,ringing?Road:Aqua,true).name="Phone call status";
+            if(ringing)
+            {
+                Key(area,342,378,312,69,"Answer incoming call","Answer","phone",Control.Primary);
+                Key(area,671,378,318,69,"Decline incoming call","Decline","phoneOff");
             }
             else
             {
-                ServiceIdentity(primary,"phone","Connect your phone",CanConfigure?
-                    "Pair a phone once to use hands-free calling.":"Select Park to pair a phone.",Aqua);
-                ServiceChoice(primary,32,260,323,67,"Manage devices","Wireless devices","bluetooth",Control.Primary,CanConfigure);
+                Key(area,342,378,316,69,"End call",live?"End call":"Cancel call","phoneOff",Control.Soft);
+                if(live)Key(area,675,378,350,69,"Mute call microphone",state.CallMicMuted?"Unmute mic":"Mute mic",
+                    null,state.CallMicMuted?Control.Selected:Control.Ghost);
             }
-            var secondary=SurfaceCard(p,1161,ServiceTop,692,ServiceHeight);
-            Kicker(secondary,30,26,620,active?"AUDIO ROUTING":"CONNECTION");
-            ServiceFact(secondary,31,94,623,active?"Output":"Phone",active?"Cabin speakers":connected?"R1 demo phone":"Disconnected");
-            Panel(secondary,31,155,626,1,Line);
-            ServiceFact(secondary,31,178,623,active?"Media":"Source",active?(F("wasPlaying")?"Resumes after call":"Paused"):"Bluetooth");
-            if(!active && connected)
-                ServiceChoice(secondary,31,253,364,65,"Manage devices","Manage devices","settings",Control.Ghost,CanConfigure);
-            else Text(secondary,33,266,611,48,"Simulated hands-free connection",22,Quiet);
+            Panel(area,1304,135,1,267,Line);
+            Kicker(area,1350,147,374,"AUDIO OUTPUT");
+            Text(area,1348,197,364,69,"Cabin speakers",36,Ink,true,TextAnchor.MiddleLeft,true);
+            Text(area,1351,274,359,42,F("wasPlaying")?"Audio resumes after call":"Audio stays paused",21,Muted);
         }
 
         void ProfilePage(VisualElement p,string id)
@@ -137,9 +239,19 @@ namespace Apex.R1
                 ServiceIdentity(identity,"user",V("account"),guest?"Guest settings use the Overview home page when the cockpit starts.":"Your cabin temperature, units and startup home page follow this profile.",Accent);
                 var options=SurfaceCard(p,970,ServiceTop,883,ServiceHeight);
                 Kicker(options,30,16,815,"DRIVERS");
-                ServiceRow(options,49,883,"Return to Robert","Robert",guest?"Switch profile":"Active","user",guest);
+                void DriverRow(float y,string action,string driver,bool active)
+                {
+                    if(!active){ServiceRow(options,y,883,action,driver,"Switch profile","user");return;}
+                    var current=Touch(options,14,y,855,69,action,()=>{},Control.Overlay,false);
+                    current.style.opacity=1;
+                    Glyph(current,13,20,29,"user",Accent);
+                    Text(current,56,0,365,67,driver,25,Ink,true);
+                    Text(current,462,0,310,67,"Active",25,Ink,true,TextAnchor.MiddleRight);
+                    Glyph(current,797,21,25,"check",Accent);
+                }
+                DriverRow(49,"Return to Robert","Robert",!guest);
                 Panel(options,31,119,815,1,Line);
-                ServiceRow(options,122,883,"Use guest","Guest",guest?"Active":"Switch profile","user",!guest);
+                DriverRow(122,"Use guest","Guest",guest);
                 Panel(options,31,198,815,1,Line);
                 Text(options,30,204,544,53,"Startup Home page",26,Ink,true);
                 if(guest)
@@ -162,11 +274,11 @@ namespace Apex.R1
             var actions=SurfaceCard(p,970,ServiceTop,883,ServiceHeight);
             Kicker(actions,31,26,812,confirm?"DRIVER HANDOVER":"CABIN PRIVACY");
             Text(actions,30,81,822,69,confirm?"Restore phone access":blocked?"Phone access restricted":valet?"Manage access":"Hand over the car",42,Ink,true,TextAnchor.MiddleLeft,true);
-            ServiceNote(actions,32,166,790,67,confirm?"The saved phone will be available again.":blocked?"Exit valet mode in Park to use personal devices.":valet?"End valet mode when the car is returned.":"The saved device stays paired. Bluetooth playback stops during handover.");
+            ServiceNote(actions,32,166,790,67,confirm?"Ending valet restores access to the saved phone and its call history.":blocked?"Exit valet mode in Park to use personal devices.":valet?"End valet mode when the car is returned.":"The phone stays paired. Calls and Bluetooth audio are restricted until someone confirms the return in Park.");
             if(confirm)
             {
-                ServiceChoice(actions,32,255,351,72,"Return to Robert","End valet mode","user",Control.Primary);
-                ServiceChoice(actions,397,255,359,72,"Keep valet on","Keep valet on","lock");
+                ServiceChoice(actions,32,255,351,72,"Keep valet on","Keep valet on","lock",Control.Primary);
+                ServiceChoice(actions,397,255,359,72,"Return to Robert","End valet mode","user");
             }
             else if(blocked)Key(actions,32,254,331,72,"Valet settings","Valet settings","settings",Control.Soft,()=>{
                 if(state.Scene=="valetBlock")dispatch("Valet settings");

@@ -43,15 +43,25 @@ namespace Apex.R1
             }
             if (timing || result)
             {
+                if (timing && state.ManualOutLap && state.TrackStartCue == "GO")
+                {
+                    StandingStartBoard(timingCard, true);
+                    readings.Add(() => { if (!state.ManualOutLap || state.TrackStartCue != "GO") RequestLayout(); });
+                    return;
+                }
                 int count = state.TimedLaps.Count;
                 bool outLap = state.ManualOutLap;
-                readings.Add(() => { if (state.TimedLaps.Count != count || state.ManualOutLap != outLap) RequestLayout(); });
+                bool rehearsal = state.RehearsalLap && state.Flag("runningLap");
+                bool rehearsed = state.RehearsalCrossings > 0;
+                readings.Add(() => { if (state.TimedLaps.Count != count || state.ManualOutLap != outLap ||
+                    (state.RehearsalLap && state.Flag("runningLap")) != rehearsal) RequestLayout(); });
                 if (detail == "laps" && state.VerifiedPark) { TrackHistory(timingCard); return; }
                 bool completed = count > 0;
                 bool launch = state.TrackZeroHundredSeconds.HasValue || state.TrackZeroSixtySeconds.HasValue;
-                Kicker(timingCard, 32, 21, 494, result ? "SESSION RESULTS" : "LIVE TIMING");
-                Live(timingCard, 25, 64, 542, 92, () => result ? completed ? V("best") : launch ? "Standing launch" : "Session finished" :
-                    outLap ? "Out lap" : V("lap"), result && !completed || outLap ? 54 : 86, Ink, true, TextAnchor.MiddleLeft, true);
+                Kicker(timingCard, 32, 21, 552, result ? state.VerifiedPark ? "SESSION RESULTS" : "SESSION RESULTS  /  PARK TO REVIEW" : "LIVE TIMING");
+                Live(timingCard, 25, 64, 542, 92, () => result ? completed ? V("best") : launch ? "Standing launch" : rehearsed ? "Rehearsal" : "Session finished" :
+                    outLap ? "Out lap" : V("lap"),
+                    result && !completed || outLap ? 58 : 86, Ink, true, TextAnchor.MiddleLeft, true);
                 if (completed)
                 {
                     Text(timingCard, 581, 88, 80, 38, "LAST", 18, Muted, true);
@@ -62,17 +72,24 @@ namespace Apex.R1
                         Live(timingCard, 664, 125, 207, 45, () => V("best"), 30, Ink, true, TextAnchor.MiddleRight, true);
                     }
                 }
-                string status = result ? completed ? "Best completed lap" : launch ? "Closed-course acceleration" : "No full lap recorded" :
-                    outLap ? "Manual stopwatch running" : "Lap " + (count + 1).ToString("00");
+                string status = result ? completed ? "Best measured lap" : launch ? "Closed-course acceleration" : "No measured lap" :
+                    rehearsal ? "Rehearsal clock · operator crossing" : outLap ? "Manual stopwatch running" : "Lap " + (count + 1).ToString("00");
                 Text(timingCard, 33, 157, 800, 36, status, 25, Muted);
                 if (timing) TrackCrossingCue(timingCard);
                 if (result && state.TimingStopReason.Length > 0)
                     Text(timingCard, 32, 200, 835, 43, state.TimingStopReason + "  ·  Incomplete lap discarded", 25, Amber);
                 else if (result && !completed && launch)
                     Text(timingCard, 32, 198, 836, 44, state.TrackZeroHundredSeconds.HasValue ? "100 km/h reached" : "60 mph reached", 28, Track, true);
+                else if (result && rehearsed)
+                    Text(timingCard, 32, 198, 836, 44, "Operator crossings excluded from lap history", 26, Muted);
                 else if (!result || completed)
-                    Live(timingCard, 32, 198, 836, 44, () => outLap ? state.TrackLineDistance + " to start / finish" :
+                {
+                    var reference = Live(timingCard, 32, 198, 836, 44, () => timing && !state.PerformanceThermallyReady ? state.ThermalStatus + " · timing continues" :
+                        rehearsal ? "Drive across the line to begin a measured lap" :
+                        outLap ? state.TrackLineDistance + " to start / finish" :
                         state.TimingReferenceText, 28, Track, true);
+                    if (timing) readings.Add(() => reference.style.color = state.PerformanceThermallyReady ? Track : Amber);
+                }
                 Panel(timingCard, 32, 251, 840, 1, Line);
                 if (result && !completed)
                 {
@@ -93,7 +110,8 @@ namespace Apex.R1
                 }
                 if (timing)
                 {
-                    Key(timingCard, 31, 346, 401, 73, "Track lap times", "Lap history in Park", "list", Control.Soft, OpenLapHistory,
+                    string history = !completed ? "No completed laps" : state.VerifiedPark ? "Lap history" : "Lap history in Park";
+                    Key(timingCard, 31, 346, 401, 73, "Track lap times", history, "list", Control.Soft, OpenLapHistory,
                         count > 0 && state.VerifiedPark);
                     Key(timingCard, 449, 346, 427, 73, "Finish session", "Finish session", "flag", Control.Soft);
                 }
@@ -109,6 +127,7 @@ namespace Apex.R1
             bool track = F("trackMode"), ready = state.CanStartTrackTimer;
             if (armed)
             {
+                if (state.TrackCountdownActive) { StandingStartBoard(timingCard, false); return; }
                 Kicker(timingCard, 32, 26, 825, "ROLLING START ARMED");
                 Text(timingCard, 26, 67, 843, 85, "Approach start / finish", 58, Ink, true, TextAnchor.MiddleLeft, true);
                 Live(timingCard, 32, 153, 834, 58, () => state.TrackLineDistance
@@ -118,22 +137,34 @@ namespace Apex.R1
                 Key(timingCard, 31, 346, 413, 73, "Disarm", "Disarm timing", "timer", Control.Soft);
                 return;
             }
-            Kicker(timingCard, 32, 26, 825, "TRACK SETUP");
+            bool flying = state.LiveDrive && state.ExactSpeedKph > 0;
+            string thermal = state.ThermalStatus;
+            string stopWarning = state.TrackStopWarning;
             var nearby = state.NearbyCircuit;
+            readings.Add(() => {
+                if (ready != state.CanStartTrackTimer || thermal != state.ThermalStatus || stopWarning != state.TrackStopWarning ||
+                    nearby != state.NearbyCircuit || selected != state.SelectedCircuit ||
+                    flying != (state.LiveDrive && state.ExactSpeedKph > 0)) RequestLayout();
+            });
+            Kicker(timingCard, 32, 26, 825, "TRACK SETUP");
             string title = !state.PositionAvailable ? "Waiting for GPS" : nearby == null ? "No circuit nearby" :
                 state.AtSelectedCircuit ? "At the circuit" : "Another circuit nearby";
             Text(timingCard, 26, 74, 855, 88, title, 60, Ink, true, TextAnchor.MiddleLeft, true);
-            string condition = !state.PositionAvailable ? "Waiting for a GPS position fix" : !F("core") ? "Waiting for vehicle data" :
-                F("redFault") ? "Resolve the engine warning before timing" :
+            string condition = !state.PositionAvailable ? "Waiting for a GPS position fix" : !state.InstrumentFeedAvailable ? "Waiting for vehicle data" :
+                stopWarning != null ? stopWarning + " · timing unavailable" :
                 nearby != null && !state.AtSelectedCircuit ? "Vehicle at " + nearby.Name :
                 !state.AtSelectedCircuit ? "Timing unlocks inside the selected circuit." :
-                !F("engine") ? "Start the engine to use timing" : !track ? "Select Track mode to use timing" :
+                !F("engine") ? "Start the engine to use timing" : !state.PerformanceThermallyReady ? state.ThermalStatus + " · timing unavailable" :
+                !track ? "Select Track mode to use timing" :
                 F("guide") ? state.VerifiedPark ? "Confirm before ending road guidance." : "Park to hand off road guidance." :
-                state.ManualTimingStart ? "Start the run clock here. Lap one starts at the line." : "Arm now. The next start-line crossing starts the clock.";
-            Text(timingCard, 32, 166, 837, 62, condition, 27, ready ? Ink : Muted);
+                F("pause") ? "Resume the simulation to start timing." :
+                state.TrackCountdownNotice.Length > 0 ? state.TrackCountdownNotice :
+                state.ManualTimingStart ? flying ? "Start the clock here. Lap one begins at the line." :
+                "Hold stationary through 3–2–1. The run clock starts on GO." : "Arm now. The next start-line crossing starts the clock.";
+            Text(timingCard, 32, 166, 837, 62, condition, 27, stopWarning!=null ? Danger : ready ? Ink : Muted).name="Track readiness";
             Panel(timingCard, 32, 249, 839, 1, Line);
             string positionDetail = state.AtSelectedCircuit ? selected.Locality + "  ·  GPS fix" :
-                selected.RoadDestination == null ? "Road map unavailable for this circuit" :
+                !state.OnMappedRoadNetwork ? "No road route from this circuit" : selected.RoadDestination == null ? "Road map unavailable for this circuit" :
                 F("guide") ? "Road guidance active" : "Paddock approach available on the offline map";
             if (state.AtSelectedCircuit && state.VerifiedPark)
             {
@@ -149,24 +180,28 @@ namespace Apex.R1
             }
             else Text(timingCard, 33, 264, 835, 52, positionDetail, 24, Muted);
             string start = state.ManualTimingStart ? "Start manual timer" : "Arm timing";
-            Key(timingCard, 31, 346, 405, 73, start, state.ManualTimingStart ? "Start timer now" : "Arm rolling start",
-                state.ManualTimingStart ? "timer" : "flag", ready ? Control.Primary : Control.Soft, null, ready);
+            string manualAction = flying ? "Start timer now" : "Start countdown";
+            bool offerNearby = nearby != null && !state.AtSelectedCircuit && state.VerifiedPark;
+            if (offerNearby)
+                Key(timingCard, 31, 346, 405, 73, "Use nearby circuit", "Use nearby circuit", "locate", Control.Primary,
+                    () => { dispatch("Select circuit " + nearby.Id); RequestLayout(); });
+            else
+                Key(timingCard, 31, 346, 405, 73, start, state.ManualTimingStart ? manualAction : "Arm rolling start",
+                    state.ManualTimingStart ? "timer" : "flag", ready ? Control.Primary : Control.Soft, null, ready);
             if (ready && state.LiveDrive)
             {
                 bool manual = !state.ManualTimingStart;
                 Key(timingCard, 449, 346, 427, 73, manual ? "Start manual timer" : "Arm timing",
-                    manual ? "Start timer now" : "Arm rolling start", manual ? "timer" : "flag", Control.Soft);
+                    manual ? manualAction : "Arm rolling start", manual ? "timer" : "flag", Control.Soft);
             }
             else if (state.AtSelectedCircuit && (!track || !F("engine")))
                 Key(timingCard, 449, 346, 427, 73, !F("engine") ? "Home" : "Drive preset", !F("engine") ? "Engine controls" : "Choose drive mode",
                     !F("engine") ? "power" : "settings", Control.Soft, null, state.VerifiedPark);
             else if (F("guide"))
                 Key(timingCard, 449, 346, 427, 73, "Navigation", "View active route", "nav", Control.Soft);
-            else if (!state.AtSelectedCircuit && selected.RoadDestination != null)
-                Key(timingCard, 449, 346, 427, 73, "Route to circuit", "Plan route to circuit", "nav", Control.Primary, null, state.VerifiedPark && state.PositionAvailable);
-            else if (nearby != null && !state.AtSelectedCircuit)
-                Key(timingCard, 449, 346, 427, 73, "Use nearby circuit", "Use nearby circuit", "locate", Control.Soft,
-                    () => { dispatch("Select circuit " + nearby.Id); RequestLayout(); }, state.VerifiedPark);
+            else if (!state.AtSelectedCircuit && selected.RoadDestination != null && state.OnMappedRoadNetwork)
+                Key(timingCard, 449, 346, 427, 73, "Route to circuit", "Plan route to circuit", "nav",
+                    offerNearby ? Control.Soft : Control.Primary, null, state.CanPlanCircuitApproach);
 
         }
 
@@ -183,7 +218,7 @@ namespace Apex.R1
                 CircuitTrace(card, 317, 153, 456, 119, false, item);
                 Text(card, 30, 158, 281, 48, state.SurveyLength(item), 37, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(card, 30, 213, 273, 43, item == state.NearbyCircuit ? "At this circuit" :
-                    item.RoadDestination == null ? "Road map unavailable" : "Paddock route available", 22, Muted);
+                    item.RoadDestination == null ? "Road map unavailable" : state.OnMappedRoadNetwork ? "Paddock route available" : "No road route from here", 22, Muted);
                 Panel(card, 28, 277, 770, 1, Line);
                 Key(card, 20, 284, 770, 60, "Select circuit " + item.Id,
                     item == state.SelectedCircuit ? "Return to selected circuit" : "Select circuit", "right", Control.Ghost, () => {
@@ -241,7 +276,13 @@ namespace Apex.R1
                 Color tone = track ? Track : Road;
                 Panel(panel, 2, 2, 6, 359, current ? tone : Line);
                 if (track) CircuitTrace(panel, 431, 50, 365, 165, false);
-                else Picture(panel, 405, 58, 411, 171, "Studio/coupe", Color.white);
+                else
+                {
+                    var garage = Box(panel, 414, 41, 388, 167);
+                    garage.style.overflow = Overflow.Hidden;
+                    // Crop only the empty garage wall. Leave the roof, splitter and rear bumper visible.
+                    Picture(garage, -220, -3, 610, 203, R1CabinArtwork.Exterior, Color.white);
+                }
                 Glyph(panel, 32, 27, 37, track ? "track" : "vehicle", tone);
                 Text(panel, 28, 83, 423, 86, track ? "Track" : "Road", 66, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(panel, 32, 177, 443, 56, track ? "Lap timing and shift cues" : "Navigation and trip distance", 25, Muted);

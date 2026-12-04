@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 namespace Apex.R1
 {
     // Opt-in native desktop test. It picks the scaled UI on the photographed glass just like a finger.
-    public sealed class CockpitPlayProof : MonoBehaviour
+    public sealed partial class CockpitPlayProof : MonoBehaviour
     {
         string output;
         CockpitPlayer player;
@@ -51,24 +51,84 @@ namespace Apex.R1
             if (!pass) throw new InvalidOperationException(reason);
         }
 
+        static bool DefaultPreviewRequested() => !Array.Exists(Environment.GetCommandLineArgs(),
+            arg => arg is "-r1-interior" or "-r1-stacked" or "-r1-instruments" or "-r1-companion");
+
+        static bool Shown(VisualElement control)
+        {
+            if (control?.panel == null || control.worldBound.width <= 0 || control.worldBound.height <= 0) return false;
+            for (var item = control; item != null; item = item.parent)
+                if (item.resolvedStyle.display == DisplayStyle.None || item.resolvedStyle.visibility == Visibility.Hidden) return false;
+            return true;
+        }
+
+        static void ClickMonitor(Button button, string action)
+        {
+            Require(Shown(button) && button.enabledInHierarchy, "A visible, enabled button is available for " + action);
+            var point = button.worldBound.center;
+            var hit = button.panel.Pick(point);
+            Require(hit == button || (hit != null && button.Contains(hit)), "The mouse reaches " + action + " at " + point);
+            Pointer(hit, point, true);
+            Pointer(hit, point, false);
+        }
+
+        IEnumerable SetMonitorOptions(bool open, string category = "Display")
+        {
+            var root = document.rootVisualElement;
+            if (Shown(root.Q("Monitor options")) != open)
+            {
+                ClickMonitor(root.Q<Button>("Monitor more"), open ? "open More" : "close More");
+                yield return new WaitForEndOfFrame();
+                yield return null;
+            }
+            if (open && !Shown(root.Q("Simulator page "+category)))
+            {
+                ClickMonitor(root.Q<Button>("Simulator tab "+category), "show "+category+" simulator inputs");
+                yield return new WaitForEndOfFrame();
+                yield return null;
+            }
+            Require(Shown(root.Q("Monitor options")) == open, "The monitor options are " + (open ? "visible" : "closed"));
+        }
+
+        void CheckHorizontalPair(string reason)
+        {
+            var root = document.rootVisualElement;
+            var left = player.Instruments.Root;
+            var right = player.Cabin.Root;
+            Rect a = left.worldBound, b = right.worldBound, viewport = root.worldBound;
+            Rect bar = root.Q("Desktop preview controls").worldBound;
+            Require(Shown(left) && Shown(right) && a.xMax <= b.xMin + .5f &&
+                Mathf.Abs(a.yMin - b.yMin) <= 1.5f && Mathf.Abs(a.height - b.height) <= 1.5f &&
+                Mathf.Abs(a.width / a.height - 8f / 3) < .01f && Mathf.Abs(b.width / b.height - 8f / 3) < .01f &&
+                b.xMax - a.xMin >= viewport.width * .965f && a.xMin >= viewport.xMin - 1 && b.xMax <= viewport.xMax + 1 &&
+                a.yMin >= viewport.yMin - 1 && b.yMax <= bar.yMin + 1,
+                reason + ": " + a + ", " + b + " in " + viewport);
+        }
+
         IEnumerable SelectPreview(int mode)
         {
-            var control = document.rootVisualElement.Q<Button>("Preview " + mode);
-            Require(control != null, "Desktop mode " + mode + " is available");
-            Submit(control);
+            var root = document.rootVisualElement;
+            foreach (var frame in SetMonitorOptions(mode == 3 || mode == 4)) yield return frame;
+            var control = root.Q<Button>("Preview " + mode);
+            ClickMonitor(control, "select monitor view " + mode);
             yield return new WaitForEndOfFrame();
             yield return null;
+            Require(!Shown(root.Q("Monitor options")), "Selecting a view closes More");
             Require((player.Instruments.Root.resolvedStyle.display != DisplayStyle.None) == (mode != 2) &&
                 (player.Cabin.Root.resolvedStyle.display != DisplayStyle.None) == (mode != 1), "Visible native surfaces match mode " + mode);
             var backdrop = document.rootVisualElement.Q("R1 photographed cockpit");
             Require((backdrop.resolvedStyle.display != DisplayStyle.None) == (mode == 3), "Cockpit photograph belongs to the In car view");
-            if (mode == 0)
+            if (mode == 0) CheckHorizontalPair("Both displays fill the monitor width at the native OI proportions");
+            if (mode == 4)
             {
-                var left=player.Instruments.Root.worldBound;
-                var right=player.Cabin.Root.worldBound;
-                Require(left.xMax < right.xMin && Mathf.Abs(left.yMin-right.yMin)<1 &&
-                    Mathf.Abs(left.height-right.height)<1 && Mathf.Abs(left.width/left.height-8f/3)<.01f,
-                    "Both displays keep their native proportions in one horizontal OI housing");
+                Rect driver = player.Instruments.Root.worldBound;
+                Rect companion = player.Cabin.Root.worldBound;
+                Rect toolbar = document.rootVisualElement.Q("Desktop preview controls").worldBound;
+                Require(driver.yMax < companion.yMin && companion.yMax <= toolbar.yMin + 1 &&
+                    Mathf.Abs(driver.xMin - companion.xMin) < 1 && Mathf.Abs(driver.width - companion.width) < 1 &&
+                    Mathf.Abs(driver.width / driver.height - 8f / 3) < .01f &&
+                    Mathf.Abs(companion.width / companion.height - 8f / 3) < .01f,
+                    "The laptop layout fits two aligned 8:3 displays above the controls");
             }
         }
 
@@ -112,10 +172,14 @@ namespace Apex.R1
 
         IEnumerable HoldOnGlass(string name, float seconds)
         {
-            var button = Find(name);
+            foreach (var frame in HoldButton(Find(name),seconds)) yield return frame;
+        }
+
+        IEnumerable HoldButton(Button button, float seconds)
+        {
             var point = button.worldBound.center;
             var hit = button.panel.Pick(point);
-            Require(hit == button || (hit != null && button.Contains(hit)), "Actual contact picks " + name + " on the glass");
+            Require(hit == button || (hit != null && button.Contains(hit)), "Actual contact picks " + button.name);
             Pointer(hit, point, true);
             yield return new WaitForSecondsRealtime(seconds);
             // The starter may already have replaced its pressed button when it catches.
@@ -137,6 +201,10 @@ namespace Apex.R1
         IEnumerator Walk()
         {
             player = FindAnyObjectByType<CockpitPlayer>();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-r1-monitor-proof") >= 0)
+            {
+                foreach (var frame in VerifyWelcomeTransport()) yield return frame;
+            }
             float deadline = Time.realtimeSinceStartup + 15;
             while (player && player.State?.Scene != "home" && Time.realtimeSinceStartup < deadline) yield return null;
             Require(player && player.State?.VerifiedPark == true, "Desktop starts in verified Park");
@@ -146,8 +214,12 @@ namespace Apex.R1
             capture.Create();
             document.panelSettings.targetTexture = capture;
             yield return new WaitForSecondsRealtime(.45f);
-            foreach (int mode in new[] { 1, 2, 0 })
+            foreach(var frame in ExerciseDriveDesk())yield return frame;
+            foreach(var frame in ExerciseSeparatedInputs())yield return frame;
+            foreach (int mode in new[] { 1, 2, 0, 4 })
                 foreach (var frame in SelectPreview(mode)) yield return frame;
+            foreach (var frame in HoldOnGlass("Engine control", .12f)) yield return frame;
+            Require(!player.State.Starting && !player.State.Flag("engine"), "The starter receives touch on the stacked companion");
             bool startedInCar = Array.IndexOf(Environment.GetCommandLineArgs(), "-r1-interior") >= 0;
             Require(startedInCar || document.rootVisualElement.Q("R1 interior lighting") == null, "F1–F3 have no cabin emission artwork to load");
             foreach (var frame in SelectPreview(3)) yield return frame;
@@ -156,6 +228,7 @@ namespace Apex.R1
             CheckGlass(player.Instruments, "Driver glass");
             CheckGlass(player.Cabin, "Companion glass");
             Require(player.Instruments.Root.worldBound.xMax < player.Cabin.Root.worldBound.xMin, "Separate driver and companion on the same housing");
+            foreach(var frame in ExerciseDashFraming(photo)) yield return frame;
             var state = player.State;
             foreach (var frame in CheckInteriorLighting(photo)) yield return frame;
             foreach (var frame in HoldOnGlass("Engine control", .12f)) yield return frame;
@@ -169,6 +242,8 @@ namespace Apex.R1
             foreach (var frame in Use("Start route")) yield return frame;
             string routeScene = state.Scene, turn = state.Get("nextTurn");
             Require(state.Flag("guide") && state.ShowRoadGuidance, "Companion hands the next turn to the cluster");
+            foreach (var frame in SelectPreview(4)) yield return frame;
+            Require(player.State == state && state.Scene == routeScene && state.Get("nextTurn") == turn, "Stacking preserves active guidance");
             foreach (var frame in SelectPreview(3)) yield return frame;
             Require(player.State == state && state.Scene == routeScene && state.Get("nextTurn") == turn, "F2 to F4 keeps the same route and vehicle");
             CheckGlass(player.Instruments, "Driver glass");
@@ -183,11 +258,10 @@ namespace Apex.R1
             foreach (var frame in Use("Engine control")) yield return frame;
             Require(state.Scene == "stop" && state.Flag("engine"), "A running engine opens the shutdown confirmation");
             foreach (var frame in Use("Keep engine running")) yield return frame;
-            foreach (var frame in Use("Simulation strip")) yield return frame;
-            foreach (var frame in Use("Sim Drive")) yield return frame;
-            foreach (var frame in HoldOnGlass("Sim Throttle", 1.45f)) yield return frame;
-            Require(state.LiveDrive && state.ExactSpeedKph > 15 && !state.ThrottleHeld, "Touch pedal drives and releases inside the photographed cockpit");
-            foreach (var frame in Use("Sim Close")) yield return frame;
+            ClickMonitor(DeskButton(DeskControl.Drive),"select Drive below the glass");
+            yield return new WaitForEndOfFrame();
+            foreach (var frame in HoldButton(DeskButton(DeskControl.Throttle),1.45f)) yield return frame;
+            Require(state.LiveDrive && state.ExactSpeedKph > 15 && !state.ThrottleHeld, "The outside accelerator drives and releases while the cabin remains visible");
             foreach (var frame in Use("Home")) yield return frame;
             yield return new WaitForSecondsRealtime(.35f);
             yield return new WaitForEndOfFrame();
@@ -196,7 +270,9 @@ namespace Apex.R1
             foreach (var frame in SelectPreview(2)) yield return frame;
             foreach (var frame in Use("Dock · Open media")) yield return frame;
             foreach (var frame in Use("APEX Sessions")) yield return frame;
-            foreach (var frame in Use("Blue Hour")) yield return frame;
+            Require(player.State.LiveDrive && player.Cabin.Root.Q<Button>("Recording options Coastline")==null,
+                "The moving library uses the limited Quick play controls");
+            foreach (var frame in Use("Coastline")) yield return frame;
             foreach (var frame in SelectPreview(0)) yield return frame;
             yield return new WaitForSecondsRealtime(.35f);
             yield return new WaitForEndOfFrame();
@@ -206,11 +282,10 @@ namespace Apex.R1
             Destroy(pairedShot);
 
             // Finish the journey with the same controls after the presentation photograph is saved.
-            foreach (var frame in Use("Simulation strip")) yield return frame;
-            foreach (var frame in HoldOnGlass("Sim Brake", 3)) yield return frame;
-            Require(state.CanPark, "The on-glass brake brings the drive to rest");
-            foreach (var frame in Use("Sim Drive")) yield return frame;
-            foreach (var frame in Use("Sim Close")) yield return frame;
+            foreach (var frame in HoldButton(DeskButton(DeskControl.Brake),3f)) yield return frame;
+            Require(state.CanPark, "The external brake brings the car to rest");
+            ClickMonitor(DeskButton(DeskControl.Park),"select Park below the glass");
+            yield return new WaitForEndOfFrame();
             foreach (var frame in Use("Home")) yield return frame;
             foreach (var frame in Use("Engine control")) yield return frame;
             foreach (var frame in Use("Stop engine")) yield return frame;

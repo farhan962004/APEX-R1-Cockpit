@@ -8,7 +8,7 @@ namespace Apex.R1
     {
         void DriverViews(VisualElement p)
         {
-            Text(p,199,83,1190,73,"Driver display",57,Ink,true);
+            Text(p,199,83,1190,73,"Driver display",57,Ink,true,TextAnchor.MiddleLeft,true);
             string current=V("driverView");
             void Choice(int i,string action,string glyph,string label,Func<string> sample){
                 bool selected=current==action;
@@ -30,7 +30,7 @@ namespace Apex.R1
 
         void SettingsOverview(VisualElement p)
         {
-            Text(p,198,82,1300,77,"Settings",58,Ink,true);
+            Text(p,198,82,1300,77,"Settings",58,Ink,true,TextAnchor.MiddleLeft,true);
             var cabin=SurfaceCard(p,194,171,810,361,true);
             var vehicle=SurfaceCard(p,1024,171,838,361);
             Kicker(cabin,27,11,741,"CABIN");Kicker(vehicle,27,11,762,"VEHICLE");
@@ -47,53 +47,87 @@ namespace Apex.R1
             Row(cabin,2,810,"Wireless devices","Wireless devices",F("valet")?"Valet privacy active":V("phoneState"),"bluetooth");
             Row(vehicle,0,838,"Driver profile","Driver profile",V("account"),"user");
             Row(vehicle,1,838,"Vehicle & valet","Valet mode",V("valetState"),"lock");
-            Row(vehicle,2,838,"System information","System information","Software and simulation controls","settings");
+            Row(vehicle,2,838,"System information","System information","Software and device details","settings");
         }
 
-        void Apps(VisualElement p)
+        void Apps(VisualElement parent)
         {
-            Text(p, 184, 80, 675, 73, "Apps", 58, Ink, true, TextAnchor.MiddleLeft, true);
-            var library = Box(p, 177, 158, 1710, 385);
-            library.name = "App launcher";
-            Panel(library, 11, 190, 1679, 1, C("#2b383b"));
+            Text(parent,184,78,730,77,"Apps",60,Ink,true,TextAnchor.MiddleLeft,true);
+            const float gridWidth=1680, pitch=gridWidth/6, hitWidth=252;
+            float rowHeight=F("alerts")?186:207;
+            var grid=Box(parent,189,157,gridWidth,2*rowHeight);
+            grid.name="App launcher";
+            var first=Box(grid,0,0,gridWidth,rowHeight);first.name="App row 1";
+            var second=Box(grid,0,rowHeight,gridWidth,rowHeight);second.name="App row 2";
+            bool parked=state.VerifiedPark;
+            var warnings=state.ActiveWarnings();
+            Color warningTone=warnings.Count==0?Amber:warnings[0].Level switch {
+                WarningLevel.Stop=>Danger, WarningLevel.Reminder=>Ink, _=>Amber
+            };
 
-            void App(int column, int row, string action, string title, string glyph, Color color)
+            void App(VisualElement row,int column,string action,string title,string symbol,Color ink,bool parkOnly=false)
             {
-                const float step = 284, width = 256, height = 174, plate = 96;
-                var target = Touch(library, 12 + column * step, row * 192 + 1, width, height, action,
-                    () => dispatch(action == "Weather app" ? "Outside conditions" : action), Control.Overlay, true, 18);
-                target.tooltip = title;
-                float x = (width - plate) / 2;
-                var socket = Panel(target, x, 13, plate, plate, Color.Lerp(Base, color, .21f), 21);
-                socket.style.overflow = Overflow.Hidden;
-                Border(socket, A(color, .55f));
-                Drawing(socket, 0, 0, plate, plate, pen => {
-                    Shape(pen, A(color, .10f), P(0, 0), P(95, 0), P(95, 23), P(0, 74));
-                    Stroke(pen, A(color, .5f), 1.3f, P(16, 2), P(80, 2));
-                    Stroke(pen, A(Color.black, .37f), 2, P(18, 93), P(78, 93));
-                });
-                if (action == "Cabin lighting") AmbientMark(socket, 21, 21, 54, color);
-                else Glyph(socket, 23, 23, 50, glyph, color);
-                if (action == "Warnings" && F("alerts"))
+                bool locked=parkOnly&&!parked;
+                var button=Touch(row,column*pitch+(pitch-hitWidth)/2,1,hitWidth,rowHeight-8,action,
+                    ()=>dispatch(action=="Weather app"?"Outside conditions":action),Control.Overlay,!locked,18);
+                button.tooltip=locked?title+" · Select Park":title;
+                if(locked)button.style.opacity=1;
+                float size=F("alerts")?93:103, x=(hitWidth-size)/2, y=(rowHeight-size-53)/2;
+                Color tone=locked?C("#83918d"):ink;
+                var icon=Box(button,x,y,size,size);
+                AppIconFinish(icon,size,tone,locked);
+                if(action=="Weather app" && state.WeatherFresh)
                 {
-                    var alert = Panel(target, x + 78, 8, 23, 23, F("redFault") ? Danger : Amber, 12);
-                    Border(alert, Base, 3);
+                    var report=state.WeatherAt(state.WeatherRegion);
+                    WeatherSymbol(icon,size*.20f,size*.20f,size*.60f,report.Sky,WeatherNight(report.ObservedUtc??DateTime.UtcNow),tone);
                 }
-                Text(target, 2, 119, width - 4, 47, title, 28, Ink, true, TextAnchor.MiddleCenter);
+                else if(action=="Cabin lighting")AmbientMark(icon,size*.21f,size*.21f,size*.58f,tone);
+                else Glyph(icon,size*.235f,size*.235f,size*.53f,symbol,tone);
+                Text(button,0,y+size+9,hitWidth,44,title,29,locked?Muted:Ink,true,TextAnchor.MiddleCenter);
+                if(locked)
+                {
+                    var lockMark=Panel(button,x+size-24,y-3,89,33,C("#202727"),10);
+                    lockMark.name="Park required for "+action;
+                    Border(lockMark,C("#8a7959"));
+                    Glyph(lockMark,8,8,17,"lock",Amber);
+                    Text(lockMark,32,0,52,31,"Park",19,Ink,true).name="Launcher Park label "+action;
+                }
+                else if(action=="Warnings" && warnings.Count>0)
+                {
+                    button.tooltip=title+" · "+state.WarningName(warnings[0]);
+                    var mark=Panel(button,x+size-15,y-4,36,32,warningTone,15);
+                    Text(mark,0,0,36,30,warnings.Count.ToString(),20,Base,true,TextAnchor.MiddleCenter).name="Launcher warning count";
+                }
             }
 
-            App(0, 0, "Navigation", "Navigation", "nav", C("#8fd7ec"));
-            App(1, 0, "Media", "Audio", "audio", C("#c7c0f2"));
-            App(2, 0, "Phone", "Phone", "phone", C("#a4d8b5"));
-            App(3, 0, "Climate", "Climate", "fan", C("#92d7d4"));
-            App(4, 0, "Weather app", "Weather", "light", C("#edcf88"));
-            App(5, 0, "Track", "Track", "flag", Track);
-            App(0, 1, "Vehicle", "Vehicle", "vehicle", C("#d0dbb8"));
-            App(1, 1, "Driver view", "Instruments", "driver", C("#bbcbd6"));
-            App(2, 1, "Trip summary", "Trip", "trip", C("#a5cbce"));
-            App(3, 1, "Warnings", "Warnings", "hazard", C("#e9c78a"));
-            App(4, 1, "Assistance", "Roadside", "help", C("#c5bed4"));
-            App(5, 1, "Cabin lighting", "Lighting", "light", C("#f2b3a4"));
+            App(first,0,"Navigation","Map","nav",C("#9adae9"));
+            App(first,1,"Media","Audio","audio",C("#c6c5e6"));
+            App(first,2,"Phone","Phone","phone",C("#a9d2b6"));
+            App(first,3,"Climate","Climate","fan",C("#9ad3ca"));
+            App(first,4,"Weather app","Weather","light",C("#e8d29d"));
+            App(first,5,"Track","Track","flag",C("#e5b68d"));
+            App(second,0,"Vehicle","Vehicle","vehicle",C("#c7d1b7"));
+            App(second,1,"Driver view","Instruments","driver",C("#b5c9d4"));
+            App(second,2,"Trip summary","Trip","trip",C("#adcccb"),true);
+            App(second,3,"Warnings","Warnings","hazard",warnings.Count>0?warningTone:C("#dfc48f"));
+            App(second,4,"Assistance","Roadside","help",C("#c6bfd8"),true);
+            App(second,5,"Cabin lighting","Lighting","light",C("#d6b4a4"));
+        }
+
+        static void AppIconFinish(VisualElement parent,float size,Color tint,bool locked)
+        {
+            Drawing(parent,0,0,size,size,pen=>{
+                Vector2 At(float x,float y)=>P(1+x*(size-2),1+y*(size-2));
+                pen.fillColor=Color.Lerp(C("#1a2225"),tint,locked?.055f:.16f);
+                pen.strokeColor=Color.Lerp(C("#293336"),tint,locked?.17f:.37f);
+                pen.lineWidth=1.4f;
+                pen.BeginPath();pen.MoveTo(At(.45f,0));pen.LineTo(At(.55f,0));
+                pen.BezierCurveTo(At(.94f,0),At(1,.06f),At(1,.45f));pen.LineTo(At(1,.55f));
+                pen.BezierCurveTo(At(1,.94f),At(.94f,1),At(.55f,1));pen.LineTo(At(.45f,1));
+                pen.BezierCurveTo(At(.06f,1),At(0,.94f),At(0,.55f));pen.LineTo(At(0,.45f));
+                pen.BezierCurveTo(At(0,.06f),At(.06f,0),At(.45f,0));
+                pen.ClosePath();pen.Fill();pen.Stroke();
+            });
         }
     }
 }

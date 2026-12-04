@@ -5,23 +5,23 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
-        CabinLightProjection previewLights;
         int lightTabDirection;
+        bool openListeningLighting;
 
         static Color CabinLampHue(string preset) => CabinLightProjection.Hue(preset);
 
         void CabinLightingPage(VisualElement p)
         {
             bool parked = state.CanTuneLighting;
+            if (openListeningLighting) { detail=parked?"sync":""; openListeningLighting=false; }
             bool readingPage = parked && detail == "reading";
             bool syncPage = parked && detail == "sync";
             if (!parked && (detail == "reading" || detail == "sync")) detail = "";
             Text(p, 179, 78, 613, 71, "Cabin lighting", 57, Ink, true, TextAnchor.MiddleLeft, true);
-            var indicator = Panel(p, 888, 106, 12, 12, Ink, 6);
-            Live(p, 910, 86, 214, 54, () => state.AmbientSummary, 23, Muted, true);
-            readings.Add(() => indicator.style.backgroundColor = state.AmbientZoneLit("ambientDash") || state.AmbientZoneLit("ambientDoors") || state.AmbientZoneLit("ambientFeet") ? CabinLampHue(V("ambientPreset")) : Quiet);
+            Live(p, 706, 86, 395, 54, () => state.AmbientOutputLevel==0 ? "Ambient output · Off" :
+                "Output · "+V("ambientPreset")+" "+state.AmbientOutputLevel+"%",23,Muted,true,TextAnchor.MiddleRight).name="Cabin ambient output";
             const float previewWidth = 926;
-            CabinLightingPreview(p, 178, 152, previewWidth, previewWidth * 819f / 1921f);
+            CabinLightingPreview(p,178,152,previewWidth,previewWidth*819f/1921f,parked&&!readingPage&&!syncPage,readingPage);
             var card = SurfaceCard(p, 1124, 89, 736, 456);
             if (!parked) { DrivingLights(card); return; }
 
@@ -61,17 +61,50 @@ namespace Apex.R1
             lightTabDirection = 0;
         }
 
-        void CabinLightingPreview(VisualElement p, float x, float y, float width, float height)
+        void CabinLightingPreview(VisualElement p, float x, float y, float width, float height, bool showZones,bool readingPage)
         {
             var frame = Box(p, x, y, width, height);
             frame.name = "Illuminated R1 interior";
             frame.style.overflow = Overflow.Hidden;
             Corners(frame, 11);
-            Picture(frame, 0, 0, width, height, "Studio/cabin-lighting", C("#c5c6c7"), ScaleMode.StretchToFill);
-            previewLights ??= new CabinLightProjection(state);
-            previewLights.Bind(frame, "cabin-light-", true);
+            var previewLights = R1CabinArtwork.Mount(frame,state);
             animation.Add(previewLights.Animate);
             Border(frame, Line);
+            if (!showZones && !readingPage) return;
+            float fit=Mathf.Min(width/InteriorPreview.Width,height/InteriorPreview.Height);
+            float photoWidth=InteriorPreview.Width*fit, photoHeight=InteriorPreview.Height*fit;
+            float left=(width-photoWidth)*.5f, top=(height-photoHeight)*.5f;
+            if (readingPage)
+            {
+                void ReadingLamp(float position,string label,string field,string action)
+                {
+                    // Both lamp coordinates register to the two ceiling lens masks in the cabin photograph.
+                    float centre=left+position*photoWidth;
+                    bool lit=F(field);
+                    Panel(frame,centre-3,top+photoHeight*.020f-3,6,6,lit?Amber:Ink,3);
+                    Panel(frame,centre-1,top+photoHeight*.020f+4,2,14,lit?Amber:Muted);
+                    var button=Touch(frame,centre-(label=="Driver"?94:43),top+photoHeight*.020f+17,138,51,"Cabin reading marker "+label,()=>dispatch(action),
+                        lit?Control.Selected:Control.Soft);
+                    Panel(button,7,21,9,9,lit?Amber:Quiet,5);
+                    Text(button,20,0,111,49,label,17,Ink,true,TextAnchor.MiddleCenter);
+                    button.tooltip=label+" reading lamp · "+(lit?"on":"off");
+                }
+                ReadingLamp(.423f,"Driver","driverReading","Driver reading lamp");
+                ReadingLamp(.589f,"Passenger","passengerReading","Passenger reading lamp");
+                return;
+            }
+            void Zone(float px,float py,string title,string field,string command)
+            {
+                var hit=Touch(frame,left+px*photoWidth-27,top+py*photoHeight-27,54,54,"Cabin zone marker "+title,()=>dispatch(command),Control.Ghost);
+                var rim=Panel(hit,13,13,28,28,C("#172023"),14);
+                Border(rim,Ink,1);
+                bool output=state.AmbientZoneLit(field);
+                Panel(rim,8,8,12,12,output?CabinLampHue(V("ambientPreset")):Quiet,6);
+                hit.tooltip=title+" · "+(output?"lit":F(field)?"saved on, output off":"off");
+            }
+            Zone(.55f,.485f,"Dashboard","ambientDash","Ambient dashboard");
+            Zone(.948f,.490f,"Doors","ambientDoors","Ambient doors");
+            Zone(.782f,.775f,"Footwells","ambientFeet","Ambient footwells");
         }
 
         void CabinMusicPanel(VisualElement body)
@@ -80,7 +113,7 @@ namespace Apex.R1
             LightingToggle(body, 482, 7, 198, 56, "Toggle music sync", state.MusicSyncEnabled);
             Live(body, 3, 66, 670, 44, () => state.MusicSyncStatus, 25, Muted);
             Panel(body, 2, 128, 677, 1, Line);
-            Kicker(body, 4, 145, 650, "AMPLITUDE BY ZONE");
+            Kicker(body, 4, 145, 650, "MUSIC RESPONSE BY ZONE");
             var names = new[] { "Dashboard", "Doors", "Footwells" };
             var fields = new[] { "ambientDash", "ambientDoors", "ambientFeet" };
             for (int i = 0; i < names.Length; i++)
@@ -89,9 +122,10 @@ namespace Apex.R1
                 float y = 193 + 51 * i;
                 Text(body, 4, y, 208, 44, names[i], 24, Ink);
                 Panel(body, 225, y+18, 446, 7, Line, 3);
-                var fill = Panel(body, 225, y+18, 1, 7, CabinLampHue(V("ambientPreset")), 3);
+                var fill = Panel(body, 225, y+18, 0, 7, CabinLampHue(V("ambientPreset")), 3);
+                fill.name="Music response "+names[i];
                 animation.Add(_ => fill.style.width = state.AmbientZoneLit(fields[channel]) ?
-                    446 * state.AmbientLevel / 100f * state.MusicZoneGain(channel) : 0);
+                    446 * state.MusicZoneResponse(channel) : 0);
             }
         }
 
@@ -108,11 +142,11 @@ namespace Apex.R1
                 Panel(button, 13, 20, 10, 22, CabinLampHue(preset), 5);
                 Text(button, 26, 0, presetWidth - 31, 60, preset, 22, Ink, true, TextAnchor.MiddleCenter);
             }
-            Text(body, 3, 139, 390, 38, "Brightness", 24, Muted);
+            Text(body, 3, 139, 434, 38, F("ambientPower")?"Brightness":"Saved brightness", 24, Muted);
             var value = Text(body, 490, 137, 188, 42, state.AmbientLevel + "%", 26, Ink, true, TextAnchor.MiddleRight);
             CabinBrightnessSlider(body, value, 1, 176, 681);
             Panel(body, 2, 239, 680, 1, Line);
-            Text(body, 3, 251, 407, 38, "Illuminated zones", 24, Muted);
+            Text(body, 3, 251, 670, 38, F("ambientPower")?"Zones":"Saved zones · applied when switched on", 24, Muted);
             void Zone(int index, string action, string title, string field)
             {
                 bool on = F(field);
@@ -120,7 +154,7 @@ namespace Apex.R1
                 var mark = Panel(control, 15, 22, 15, 15, on ? CabinLampHue(V("ambientPreset")) : Color.clear, 8);
                 Border(mark, on ? CabinLampHue(V("ambientPreset")) : Muted, 1);
                 Text(control, 39, 0, 168, 57, title, 23, Ink, true, TextAnchor.MiddleLeft);
-                control.tooltip = title + (on ? " on" : " off");
+                control.tooltip = title + (state.AmbientZoneLit(field) ? " lit" : on ? " saved on · output off" : " off");
             }
             Zone(0, "Ambient dashboard", "Dashboard", "ambientDash");
             Zone(1, "Ambient doors", "Doors", "ambientDoors");
@@ -171,7 +205,9 @@ namespace Apex.R1
             slider.RegisterCallback<KeyDownEvent>(e => {
                 if (e.keyCode != KeyCode.LeftArrow && e.keyCode != KeyCode.RightArrow) return;
                 state.SetAmbientBrightness(state.AmbientLevel + (e.keyCode == KeyCode.RightArrow ? 1 : -1));
-                dispatch("Save cabin brightness"); Paint(); e.StopPropagation();
+                dispatch("Save cabin brightness");
+                Root.schedule.Execute(()=>Root.Q("Cabin brightness slider")?.Focus());
+                e.StopPropagation();
             });
             slider.RegisterCallback<FocusInEvent>(_ => Border(knob, Aqua, 3));
             slider.RegisterCallback<FocusOutEvent>(_ => Border(knob, Base, 3));

@@ -9,15 +9,20 @@ namespace Apex.R1
         void VehiclePage(VisualElement p)
         {
             ServiceHeading(p,"Vehicle");
-            ServiceChoice(p,1218,89,288,61,"Warnings",F("alerts")?"Active warnings":"Warnings","list",F("alerts")?Control.Selected:Control.Ghost);
+            int warningCount=state.ActiveWarnings().Count;
+            ServiceChoice(p,1218,89,288,61,"Warnings",warningCount>0?"Warnings  ·  "+warningCount:"Warnings","list",warningCount>0?Control.Selected:Control.Ghost);
             ServiceChoice(p,1522,89,328,61,"Drive preset","Drive mode","vehicle",Control.Soft);
             var wheels=SurfaceCard(p,ServiceX,ServiceTop,743,287,true);
             Kicker(wheels,28,17,680,"TYRE PRESSURE");
-            Original(wheels,244,49,255,215,"a006");
+            bool tyreWarning=F("tpms") && F("core");
+            Text(wheels,258,14,459,41,!F("core")?"Vehicle data unavailable":tyreWarning?"Check tyres · wheel unknown":"",
+                21,Amber,true,TextAnchor.MiddleRight).name="Tyre pressure status";
+            Drawing(wheels,244,49,255,215,pen=>DrawVehiclePlan(pen,(x,z)=>P(127.5f+44*x,107.5f-44*z),44));
             void Wheel(float x,float y,float width,string name,string kPa,TextAnchor align)
             {
                 Text(wheels,x,y,width,34,name,20,Muted,false,align);
-                Live(wheels,x,y+32,width,54,()=>F("core")?kPa+" kPa":"—",34,Ink,true,align,true);
+                // The fixture provides a single TPMS fault bit. It cannot identify a wheel or its fault pressure.
+                Live(wheels,x,y+32,width,54,()=>F("core")&&!F("tpms")?kPa+" kPa":"—",34,Ink,true,align,true).name="Tyre reading "+name;
             }
             Wheel(26,55,199,"Front left","228",TextAnchor.MiddleLeft);
             Wheel(26,165,199,"Rear left","241",TextAnchor.MiddleLeft);
@@ -46,63 +51,142 @@ namespace Apex.R1
             string label=oil?"Oil temperature":coolant?"Coolant temperature":fuel?"Fuel level":"Oil pressure";
             string field=oil?"oilTemp":coolant?"coolant":fuel?"fuel":"pressure";
             bool lost=!F("core") || (oil&&F("oilUnknown"));
-            bool issue=oil&&F("caution") || pressure&&F("redFault") || fuel&&F("lowFuel") || coolant&&F("hot");
-            Color tone=pressure&&issue?Danger:issue||lost?Amber:Muted;
+            string warningKey=oil?"caution":pressure?"oil":coolant?"hot":"lowFuel";
+            var warning=state.ActiveWarnings().Find(w=>w.Key==warningKey);
+            bool issue=warning.Key!=null;
+            int warningSignature=state.WarningDisplaySignature;
+            readings.Add(()=>{if(warningSignature!=state.WarningDisplaySignature)RequestLayout();});
+            Color tone=issue&&warning.Level==WarningLevel.Stop?Danger:issue||lost?Amber:Muted;
             ServiceHeading(p,label);
             var value=SurfaceCard(p,ServiceX,ServiceTop,799,ServiceHeight,true);
             Kicker(value,33,27,730,"CURRENT READING");
-            Live(value,28,76,735,143,()=>!F("core")?"—":V(field),105,Ink,true,TextAnchor.MiddleLeft,true);
+            Live(value,28,76,735,143,()=>lost?"—":V(field),105,Ink,true,TextAnchor.MiddleLeft,true).name="Vehicle measurement";
             if(fuel)
             {
                 var track=Panel(value,35,249,698,13,C("#293638"),5);
                 var fill=Panel(track,0,0,1,13,issue?Amber:Accent,5);
                 readings.Add(()=>fill.style.width=F("core")?698*Mathf.Clamp01(Reading(V("fuel"),0)/100f):0);
             }
-            else Text(value,35,246,720,54,lost?"Signal unavailable":pressure&&!F("engine")?"Engine off":issue?"Warning active":"Vehicle signal",26,tone,true);
+            else Text(value,35,246,720,54,lost?"Signal unavailable":coolant&&issue&&V(field)=="—"?"Temperature unavailable":
+                issue?"Warning active":pressure&&!F("engine")?"Engine off":"Vehicle signal",26,tone,true);
             var context=SurfaceCard(p,1035,ServiceTop,818,ServiceHeight);
-            Kicker(context,30,26,740,pressure?"POWERTRAIN STATUS":"DRIVER DISPLAY");
-            string line=pressure?(F("redFault")?"Low oil pressure":F("engine")?"Engine running":"Awaiting engine start"):
+            Kicker(context,30,26,740,issue?warning.Level==WarningLevel.Stop?"STOP SAFELY":"VEHICLE WARNING":pressure?"POWERTRAIN STATUS":"DRIVER DISPLAY");
+            string line=issue?state.WarningName(warning):pressure?(F("engine")?"Engine running":"Awaiting engine start"):
                 V("pinMetric")==label?"Pinned to instruments":"Available on instruments";
-            Text(context,29,70,751,72,line,43,Ink,true,TextAnchor.MiddleLeft,true);
-            string note=lost?"This signal is unavailable. The cluster shows a dash for the missing measurement.":
-                pressure?(F("redFault")?"Stop safely. Once parked, switch off the engine.":"Oil pressure is reported while the engine is running."):
+            Text(context,29,70,751,72,line,43,issue?tone:Ink,true,TextAnchor.MiddleLeft,true).name="Vehicle reading status";
+            string note=issue?state.WarningAdvice(warning):lost?"The measurement is unavailable.":
+                pressure?"Oil pressure is reported while the engine is running.":
                 !CanConfigure?"Select Park to change the pinned measurement.":"The pinned measurement appears along the bottom of the driver display.";
             ServiceNote(context,32,167,739,72,note);
-            if(pressure)ServiceChoice(context,30,251,330,70,"Back to vehicle","Vehicle status","back");
-            else ServiceChoice(context,30,251,368,70,"Pin to driver",V("pinMetric")==label?"Pinned to driver":"Pin to driver","pin",
-                V("pinMetric")==label?Control.Selected:Control.Primary,CanConfigure);
+            if(issue && warning.Level==WarningLevel.Stop)
+                Text(context,32,251,741,61,"Warning shown on driver display",24,Muted);
+            else if(pressure)ServiceChoice(context,30,251,330,70,"Back to vehicle","Vehicle status","back");
+            else if(V("pinMetric")==label)
+            {
+                Glyph(context,33,270,31,"pin",Muted);
+                Text(context,86,253,330,65,"Pinned to driver",26,Muted,true).name="Pinned reading confirmation";
+            }
+            else ServiceChoice(context,30,251,368,70,"Pin to driver","Pin to driver","pin",Control.Primary,CanConfigure);
         }
 
         void AlertPage(VisualElement p)
         {
             ServiceHeading(p,"Warnings");
-            bool critical=F("redFault"),hot=F("caution"),active=critical||hot;
-            var primary=SurfaceCard(p,ServiceX,ServiceTop,1009,ServiceHeight,true);
-            Color color=critical?Danger:hot?Amber:Muted;
-            Panel(primary,0,28,5,301,color,2);
-            if(active)Original(primary,33,27,60,58,critical?"a024":"a029");else Glyph(primary,36,32,48,"check",Muted);
-            Text(primary,113,31,841,52,critical?"Stop safely":hot?(F("cautionSeen")?"Caution acknowledged":"Caution"):"Vehicle status",27,color,true);
-            Text(primary,31,101,929,89,active?V("alertTitle"):F("core")?"No active warnings":"Vehicle data unavailable",57,Ink,true,TextAnchor.MiddleLeft,true);
-            ServiceNote(primary,34,214,923,95,active?V("alertAdvice"):F("core")?"Current oil temperature and oil pressure warnings appear here.":"Warning status cannot be confirmed until the vehicle feed returns.");
-            var side=SurfaceCard(p,1244,ServiceTop,609,ServiceHeight);
-            if(critical&&hot)
+            var active=state.ActiveWarnings();
+            bool hasWarning=active.Count>0;
+            VehicleWarning first=hasWarning?active[0]:default;
+            var primary=SurfaceCard(p,ServiceX,ServiceTop,870,ServiceHeight,true);
+            Color color=!hasWarning?Muted:first.Level==WarningLevel.Stop?Danger:first.Level==WarningLevel.Reminder?Ink:Amber;
+            Panel(primary,0,27,5,308,color,2);
+            if(hasWarning && first.Symbol!=null) Original(primary,30,27,58,54,first.Symbol);
+            else Glyph(primary,34,30,48,hasWarning?"signal":"check",color);
+            string level=!hasWarning?"Vehicle status":first.Level switch {
+                WarningLevel.Stop=>"Stop safely", WarningLevel.Unavailable=>"Signal unavailable", WarningLevel.Reminder=>"Driver reminder",
+                _=>first.Key=="caution" && F("cautionSeen")?"Caution acknowledged":"Caution"
+            };
+            Text(primary,105,24,728,53,level,27,color,true);
+            Text(primary,30,91,811,76,hasWarning?state.WarningName(first):"No active warnings",51,Ink,true,TextAnchor.MiddleLeft,true).name="Primary warning";
+            var advice=Live(primary,32,172,802,82,()=>hasWarning?state.WarningAdvice(first):"The instrument feed is available.",27,Muted);
+            advice.name="Primary warning advice";
+            advice.style.whiteSpace=WhiteSpace.Normal;
+            advice.style.unityTextAlign=TextAnchor.UpperLeft;
+            if(first.Key=="caution")
+                ServiceChoice(primary,30,274,380,63,"Acknowledge caution",F("cautionSeen")?"Acknowledged":"Acknowledge caution","check",Control.Soft,!F("cautionSeen"));
+            else ServiceChoice(primary,30,274,380,63,"Open vehicle","Vehicle status","vehicle");
+            ServiceChoice(primary,432,274,403,63,"Warning lamp guide",state.VerifiedPark?"Indicator guide":"Park for indicator guide","list",Control.Soft,state.VerifiedPark);
+
+            var side=SurfaceCard(p,1106,ServiceTop,747,ServiceHeight);
+            int additional=Math.Max(0,active.Count-1);
+            if(detail.StartsWith("warning/",StringComparison.Ordinal))
             {
-                Kicker(side,29,22,553,"ALSO ACTIVE");
-                Original(side,28,87,43,43,"a029");Text(side,89,78,485,65,F("oilUnknown") ? "Last temperature high" : "Oil temperature high",32,Ink,true);
-                Text(side,32,158,545,50,F("oilUnknown")?"Reading unavailable":V("oilTemp"),30,Amber,true,TextAnchor.MiddleLeft,true);
+                int index=state.VerifiedPark?active.FindIndex(w=>detail=="warning/"+w.Key):-1;
+                if(index>0){SecondaryWarning(side,active[index]);return;}
+                // A cleared warning or one promoted to primary leaves no stale secondary detail.
+                detail="";
             }
-            else if(hot)
+            Kicker(side,27,19,530,"ALSO ACTIVE");
+            Text(side,584,17,132,41,additional.ToString(),27,additional>0?Ink:Muted,true,TextAnchor.MiddleRight);
+            if(additional==0)
             {
-                Kicker(side,28,22,550,"DRIVER ACTION");
-                ServiceChoice(side,27,76,548,71,"Acknowledge caution",F("cautionSeen")?"Acknowledged":"Acknowledge caution","check",Control.Soft,!F("cautionSeen"));
-                ServiceNote(side,31,169,543,64,"The warning remains visible while the condition is active.");
+                Text(side,30,91,687,68,first.Key=="coreLost"?"Further signals unavailable":"No additional warnings",32,Muted,true);
+                return;
             }
-            else
+            const int perPage=4;
+            int pages=(additional+perPage-1)/perPage;
+            warningListPage=Math.Min(warningListPage,pages-1);
+            int start=1+warningListPage*perPage;
+            for(int i=start;i<Math.Min(active.Count,start+perPage);i++)
             {
-                Kicker(side,29,22,542,"VEHICLE INFORMATION");
-                ServiceChoice(side,27,86,551,69,"Open vehicle","View powertrain","vehicle");
+                var warning=active[i];
+                float y=64+(i-start)*54;
+                Panel(side,26,y-2,694,1,Line);
+                if(warning.Symbol!=null)Original(side,29,y+8,39,36,warning.Symbol);
+                else Glyph(side,31,y+9,33,"signal",Amber);
+                Text(side,83,y,475,50,state.WarningName(warning),28,Ink,true).name="Warning row "+warning.Key;
+                Live(side,530,y,state.VerifiedPark?147:186,50,()=>state.WarningReading(warning),24,Muted,true,TextAnchor.MiddleRight,true);
+                if(state.VerifiedPark)
+                {
+                    Glyph(side,695,y+16,16,"chevron",Muted);
+                    var hit=Touch(side,23,y-1,696,53,"Inspect warning "+warning.Key,()=>SelectWarningDetail(warning.Key),Control.Overlay);
+                    hit.tooltip="Read "+state.WarningName(warning);
+                }
             }
-            ServiceChoice(side,27,251,551,70,"Warning lamp guide","Indicator guide","list",Control.Soft);
+            if(pages>1)
+            {
+                Text(side,29,293,236,52,"Page "+(warningListPage+1)+" of "+pages,22,Muted);
+                Key(side,305,284,191,61,"Previous warnings","Previous","back",Control.Soft,
+                    ()=>{warningListPage--;RequestLayout();},warningListPage>0);
+                Key(side,508,284,206,61,"Next warnings","Next","chevron",Control.Soft,
+                    ()=>{warningListPage++;RequestLayout();},warningListPage<pages-1);
+            }
+        }
+
+        void SelectWarningDetail(string key)
+        {
+            if(key!=null&&!state.VerifiedPark)return;
+            string focus=key!=null?"All active warnings":detail.StartsWith("warning/",StringComparison.Ordinal)?"Inspect warning "+detail.Substring(8):null;
+            detail=key==null?"":"warning/"+key;
+            RequestLayout();
+            if(focus!=null)Root.schedule.Execute(()=>Root.Q<Button>(focus)?.Focus());
+        }
+
+        void SecondaryWarning(VisualElement panel,VehicleWarning warning)
+        {
+            Color tone=warning.Level==WarningLevel.Stop?Danger:warning.Level==WarningLevel.Reminder?Ink:Amber;
+            string priority=warning.Level switch {
+                WarningLevel.Stop=>"STOP SAFELY",WarningLevel.Caution=>"CAUTION",
+                WarningLevel.Unavailable=>"SIGNAL UNAVAILABLE",_=>"DRIVER REMINDER"
+            };
+            if(warning.Symbol!=null)Original(panel,28,28,42,40,warning.Symbol);
+            else Glyph(panel,31,31,34,"signal",tone);
+            Text(panel,84,22,367,48,priority,21,tone,true);
+            Key(panel,470,15,248,58,"All active warnings","All warnings","back",Control.Ghost,()=>SelectWarningDetail(null));
+            Panel(panel,28,80,688,1,Line);
+            Text(panel,27,93,689,71,state.WarningName(warning),44,Ink,true,TextAnchor.MiddleLeft,true).name="Secondary warning name";
+            var note=Live(panel,31,181,680,151,()=>state.WarningAdvice(warning),28,Muted);
+            note.name="Secondary warning advice";
+            note.style.whiteSpace=WhiteSpace.Normal;
+            note.style.unityTextAlign=TextAnchor.UpperLeft;
         }
 
         readonly struct LampEntry
@@ -195,7 +279,7 @@ namespace Apex.R1
                 last ? "Completed drive" : current ? "Drive in progress" : "Ready for a drive";
             Text(primary, 30, 180, 572, 58, title, 38, Ink, true, TextAnchor.MiddleLeft, true).name = "Trip destination";
             Live(primary, 32, 241, 570, 34, () => guided ? !state.PositionAvailable ? "Waiting for GPS" : V("dRoute") + " remaining" :
-                arrival != null ? "Destination reached" : last ? "Saved at engine shutdown" : current ?
+                last ? state.ParkedAt(Read().EndedUtc) : arrival != null ? "Destination reached" : current ?
                 "Recording since ignition" : "Start the engine to record a drive.", 23, Muted);
             ServiceChoice(primary, 30, 289, 334, 54, "Open navigation", guided ? "View route" : "Open navigation", "map");
 
@@ -247,10 +331,12 @@ namespace Apex.R1
             bool hazards=F("hazard");
             ServiceHeading(p,"Roadside assistance");
             var location=SurfaceCard(p,ServiceX,ServiceTop,895,ServiceHeight,true);
-            Glyph(location,34,30,49,"locate",F("nav")?Aqua:Amber);
-            Kicker(location,102,36,730,F("nav")?"SIMULATED LOCATION":"GPS UNAVAILABLE");
-            Text(location,31,101,826,88,F("nav")?"APEX Test Grounds":"Position unavailable",52,Ink,true,TextAnchor.MiddleLeft,true);
-            ServiceNote(location,34,211,801,91,F("nav")?(F("guide")||F("arrived")?V("leg"):"Grounds access road"):"The current location cannot be read.");
+            bool fix=state.PositionAvailable;
+            var circuit=state.NearbyCircuit;
+            Glyph(location,34,30,49,"locate",fix?Aqua:Amber);
+            Kicker(location,102,36,730,fix?"SIMULATED LOCATION":"GPS UNAVAILABLE");
+            Text(location,31,101,826,88,fix?(circuit?.Name??"APEX Test Grounds"):"Position unavailable",52,Ink,true,TextAnchor.MiddleLeft,true);
+            ServiceNote(location,34,211,801,91,fix?(circuit?.Locality??(F("guide")||F("arrived")?V("leg"):"Grounds access road")):"The current location cannot be read.");
             var help=SurfaceCard(p,1131,ServiceTop,722,ServiceHeight);
             Kicker(help,29,23,660,"VISIBILITY");
             Text(help,28,71,661,72,hazards?"Hazard lights on":"Hazard lights off",45,Ink,true,TextAnchor.MiddleLeft,true);

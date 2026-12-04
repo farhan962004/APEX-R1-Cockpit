@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -8,7 +7,7 @@ namespace Apex.R1
 {
     internal sealed partial class StudioSurface
     {
-        bool musicNumberKeys;
+        bool musicNumberKeys, musicTouchKeys;
 
         void AudioLibrary(VisualElement p, string scene)
         {
@@ -39,30 +38,44 @@ namespace Apex.R1
             void Link(float y, string id, string title, string icon, bool enabled = true)
             {
                 var row = Touch(p, 178, y, 308, 65, id, () => {
-                    if (id == "Search music") musicNumberKeys = false;
+                    if (id == "Search music") {musicNumberKeys=false;musicTouchKeys=false;}
                     dispatch(id);
                 }, selected == id ? Control.Selected : Control.Ghost, enabled);
                 if (icon == "search") MusicMark(row, 19, 19, 27, icon, Ink);
                 else Glyph(row, 18, 18, 29, icon, Ink);
                 Text(row, 66, 0, 229, 63, title, 25, Ink, true);
-                if (!enabled) row.tooltip = id == "Search music" ? (F("redFault") ? "Paused for a critical warning" : "Search when parked") : "Select a local recording to start a queue";
+                if (!enabled) row.tooltip = state.MusicPriorityWarning ? "Paused for the vehicle warning" :
+                    !state.CanExploreMusic ? "Available in Park" : "Select a local recording to start a queue";
             }
             Link(200, "APEX Sessions", "Recordings", "audio");
-            Link(272, "Open playlists", "Playlists", "layers");
+            Link(272, "Open playlists", "Playlists", "layers", state.CanExploreMusic);
             Link(344, "Search music", state.VerifiedPark ? "Search" : "Search in Park", "search", state.CanExploreMusic);
-            Link(416, "Open music queue", "Queue", "list", V("source") == "Library");
+            Link(416, "Open music queue", "Queue", "list", V("source") == "Library" && state.CanExploreMusic);
+            if(V("source")!="Library" && state.LibraryBookmark!=null)
+                Link(480,"Resume local session","Resume library","play");
         }
 
         void CataloguePage(VisualElement p)
         {
-            MusicPageHeader(p, "LOCAL AUDIO", "APEX Sessions");
+            if (!state.CanExploreMusic)
+            {
+                MusicPageHeader(p,"APEX SESSIONS","Quick play");
+                Kicker(p,189,206,328,state.MusicPriorityWarning?"VEHICLE WARNING":"WHILE DRIVING");
+                Key(p,181,257,322,71,"FM radio","FM presets","signal",Control.Soft);
+                Key(p,181,346,322,71,"Search music",state.MusicPriorityWarning?"Search paused":"Search in Park","search",Control.Ghost,null,false);
+                var available=state.DrivingRecordings();
+                Panel(p,524,195,1,331,Line);
+                for(int row=0;row<available.Count;row++) MusicTrackRow(p,549,207+row*98,1308,84,available[row].Recording,false,context:available[row].Reason);
+                return;
+            }
+            MusicPageHeader(p, "APEX SESSIONS", "Library");
             MusicShelf(p, "APEX Sessions");
             Text(p, 546, 141, 695, 38, SessionRecording.Library.Length + " recordings", 22, Muted);
             int i = 0;
             foreach (var item in SessionRecording.Library) MusicTrackRow(p, 535, 182 + i++ * 61, 1335, 60, item, true);
         }
 
-        void MusicTrackRow(VisualElement p, float x, float y, float w, float h, SessionRecording item, bool options, string action = null)
+        void MusicTrackRow(VisualElement p, float x, float y, float w, float h, SessionRecording item, bool options, string action = null, string context = null)
         {
             bool playingItem = V("source") == "Library" && V("song") == item.Title;
             float controls = options && state.CanExploreMusic ? 77 : 0;
@@ -71,16 +84,17 @@ namespace Apex.R1
             AlbumCover(row, 9, 4, h - 8, item.Title);
             float left = h + 19;
             bool compact = w < 910;
+            string credit = item.HasLyrics ? item.Artist + "  ·  Lyrics" : item.Artist;
             if (compact)
             {
                 Text(row, left, 2, w - controls - left - 83, 30, item.Title, 24, Ink, true);
-                Text(row, left, 29, w - controls - left - 83, h - 29, item.Artist, 17, Muted);
+                Text(row, left, 29, w - controls - left - 83, h - 29, credit, 17, Muted);
             }
             else
             {
                 Text(row, left, 0, w * .32f, h - 2, item.Title, 28, Ink, true, TextAnchor.MiddleLeft, true);
-                Text(row, w * .38f, 0, w * .19f, h - 2, item.Artist, 22, Muted);
-                Text(row, w * .59f, 0, w * .21f, h - 2, item.Album, 21, Muted);
+                Text(row, w * .38f, 0, w * .19f, h - 2, credit, 22, Muted);
+                Text(row, w * .59f, 0, w * .21f, h - 2, context??item.Album, 21, Muted);
             }
             string runtime = item.Clip ? AudioTime(item.Clip.length) : "—";
             Text(row, w - controls - 120, 1, 64, h - 2, runtime, 20, Muted, false, TextAnchor.MiddleRight);
@@ -96,13 +110,15 @@ namespace Apex.R1
 
         void RadioPresets(VisualElement p)
         {
-            MusicPageHeader(p, "WINDSOR  /  DEMO TUNER", "FM presets");
+            MusicPageHeader(p, "WINDSOR FM", "FM presets");
             string[] stations = { "93.9 FM", "98.7 FM", "104.3 FM" };
             Panel(p, 181, 210, 1684, 1, Line);
             for (int i = 0; i < stations.Length; i++)
             {
                 string frequency = stations[i];
+                var programme = SessionRecording.Broadcast(frequency);
                 bool selected = V("source") == "FM radio" && V("song") == frequency;
+                bool remembered = !selected && frequency==state.LastTunedStation;
                 float x = 185 + i * 565;
                 var station = Touch(p, x, 226, 535, 262, frequency, () => dispatch(frequency), selected ? Control.Selected : Control.Ghost);
                 Kicker(station, 22, 18, 420, "PRESET  " + (i + 1).ToString("00"));
@@ -112,7 +128,8 @@ namespace Apex.R1
                 for (int tick = 0; tick <= 36; tick++)
                     Panel(station, 24 + tick * 13.05f, tick % 4 == 0 ? 161 : 169, 2, tick % 4 == 0 ? 18 : 10, Quiet);
                 Panel(station, 23 + 470 * Mathf.InverseLerp(88, 108, position), 150, 3, 37, Aqua);
-                Text(station, 22, 201, 397, 48, selected ? F("playing") ? "Tuned" : "Selected" : "Tune to station", 24, selected ? Aqua : Muted, true);
+                Text(station,22,199,425,38,programme.Title+"  /  "+programme.Artist,23,Ink,true);
+                Text(station,23,232,385,27,selected ? F("playing") ? "Tuned" : "Tuner off" : remembered?"Last tuned":"Tune to station",17,selected||remembered?Aqua:Muted);
                 Glyph(station, 473, 210, 26, selected ? "check" : "right", selected ? Aqua : Muted);
             }
         }
@@ -220,7 +237,7 @@ namespace Apex.R1
             if (current != null)
             {
                 AlbumCover(p, 189, 197, 194, current.Title);
-                Kicker(p, 189, 403, 307, F("playing") ? "PLAYING" : "PAUSED");
+                Kicker(p, 189, 403, 307, F("playing") ? "PLAYING" : state.QueueFinished ? "QUEUE FINISHED" : "PAUSED");
                 Text(p, 187, 437, 308, 46, current.Title, 33, Ink, true, TextAnchor.MiddleLeft, true);
                 Text(p, 190, 482, 307, 37, state.QueueName, 21, Muted);
             }

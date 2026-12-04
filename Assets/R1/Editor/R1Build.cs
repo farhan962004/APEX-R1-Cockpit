@@ -26,6 +26,7 @@ public static class R1Build
         Debug.Log(DriveDynamicsProof.Verify(layout));
         Debug.Log(TrackPerformanceProof.Verify(layout));
         Debug.Log(TripReadingsProof.Verify(layout));
+        MusicQueueProof.Verify(layout);
         var model=new CockpitState(layout);
         void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);}
         void Tap(params string[] keys){foreach(var key in keys)model.Press(key);}
@@ -39,7 +40,7 @@ public static class R1Build
         Check(model.Scene == "nav" && !model.Flag("guide") && model.Get("driverView") == "Drive" &&
               model.Get("nextTurn") == "Plan on companion" && model.RouteMetres == 0, "Ending guidance clears the route and restores the cluster");
         Tap("Demo","Signals & lamps","Hazards","High beam","Demo","Inject a fault","Oil pressure low","Dock · Open climate");Check(model.Flag("left")&&model.Flag("right")&&model.Flag("high")&&model.Flag("redFault"),"Independent warning lamps");
-        model.Reset();model.Ready();Tap("Demo","Track timing","Load track setup","Arm timing","Cross start line");model.Advance(93.5);Tap("Cross lap line","Finish session","Finish session");Check(model.Get("best")=="01:33.50"&&model.Get("laps")=="1","Complete lap only");
+        model.Reset();model.Ready();Tap("Demo","Track timing","Load track setup","Arm timing","Cross start line");model.Advance(93.5);Tap("Cross lap line","Finish session","Finish session");Check(model.Get("best")=="—"&&model.Get("laps")=="0","Operator crossings stay outside measured lap history");
         model.Reset();model.Ready();Tap("Demo","Vehicle inputs","Start driving simulator");
         Check(model.LiveDrive&&model.Get("rpm")=="900"&&model.Get("gear")=="1","Stationary manual fixture");
         model.SetPedals(true,false);for(int i=0;i<160;i++)model.StepDrive(.025);
@@ -81,24 +82,23 @@ public static class R1Build
         Verify();
         PlayerSettings.productName="APEX R1 Cockpit";
         PlayerSettings.companyName="APEX R1 University Team";
-        PlayerSettings.defaultScreenWidth=1920;PlayerSettings.defaultScreenHeight=900;
+        PlayerSettings.defaultScreenWidth=1440;PlayerSettings.defaultScreenHeight=810;
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
+        PlayerSettings.resizableWindow=true;
         var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{CockpitScene},locationPathName="Builds/Windows/APEX R1.exe",target=BuildTarget.StandaloneWindows64,options=BuildOptions.None});
         if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)throw new InvalidOperationException("Windows demonstration build failed");
         const string notices="Builds/Windows/Licences";
         Directory.CreateDirectory(notices);
         foreach(string source in Directory.GetFiles("Licences", "*.txt"))
             File.Copy(source, Path.Combine(notices,Path.GetFileName(source)),true);
-        File.WriteAllLines("Builds/Windows/Open in-car preview.cmd", new[]
-        {
-            "@echo off",
-            "start \"\" \"%~dp0APEX R1.exe\" -r1-window -r1-interior -screen-fullscreen 0 -screen-width 1280 -screen-height 720"
-        });
-        File.WriteAllLines("Builds/Windows/Open side-by-side preview.cmd", new[]
-        {
-            "@echo off",
-            "start \"\" \"%~dp0APEX R1.exe\" -r1-window -r1-side-by-side -screen-fullscreen 0"
-        });
+        void Launcher(string name,string arguments)=>File.WriteAllLines("Builds/Windows/"+name+".cmd",
+            new[]{"@echo off","start \"\" \"%~dp0APEX R1.exe\" "+arguments});
+        Launcher("Open drive desk","-r1-window -screen-fullscreen 0");
+        Launcher("Open laptop preview","-r1-window -screen-fullscreen 0");
+        Launcher("Open in-car preview","-r1-window -r1-interior -screen-fullscreen 0");
+        Launcher("Open side-by-side preview","-r1-window -r1-side-by-side -screen-fullscreen 0");
+        Launcher("Open stacked preview","-r1-window -r1-stacked -screen-fullscreen 0");
+        Launcher("Open dual displays","-r1-dual -screen-fullscreen 1");
         Debug.Log("APEX R1 WINDOWS BUILD VERIFIED");
     }
 }

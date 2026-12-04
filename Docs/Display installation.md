@@ -1,10 +1,10 @@
 # R1 display installation
 
-In the desktop player, **In car · F4** puts the running driver cluster and touch companion into the freestanding APEX dashboard unit. **F2** opens the same companion at full size. The cabin photographs are perspective design references. In the Unity Editor, **APEX R1 → Installation dimensions** shows the display and the vehicle reference at one engineering scale.
+The Windows player opens with the two native screens side by side. **More → In car (F4)** puts the live cluster and infotainment into the freestanding APEX dashboard unit. Use **Inspect dash** to enlarge the glass and the steering wheel, then **Full cabin** to see the seating position. **F2** enlarges infotainment and **F3** returns to Both. The Unity Editor command **APEX R1 → Installation dimensions** shows the display and vehicle reference at one engineering scale.
 
 ![The two live displays on their freestanding mount, captured in the Windows player](Installed%20cockpit.jpg)
 
-Under **Apps → Lighting**, switch from **Ember** to **Glacier** and watch the trim on both doors, the footwells and the dashboard. The settings also control the full F4 interior. [Compare both presets in the running cockpit](Cabin%20lighting%20presets.jpg)
+Under **Apps → Lighting**, switch from **Ember** to **Glacier** and watch the trim on both doors, the footwells and the dashboard. Home Cabin, the Lighting configurator and F4 use the same photograph, projected masks and brightness state. Garage, Road mode and the opening use one graphite R1 exterior. The nose-forward schematic is shared by tyre pressures and both parking displays. [Compare both presets in the running cockpit](Cabin%20lighting%20presets.jpg)
 
 | Packaging input | Value | Basis |
 | --- | --- | --- |

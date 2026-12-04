@@ -4826,27 +4826,7 @@ namespace Apex.R1
 
         private void Command159()
         {
-            Set("core", "true");
-            Set("coreLost", "false");
-            Set("park", "true");
-            Set("gear", "P");
-            Set("gearLabel", "PARK");
-            Set("speed", "0");
-            Set("moving", "false");
-            Set("rpmRoad", "false");
-            Set("rpmTrack", "false");
-            Set("secondarySpeed", "");
-            if (Get("engine") == "true")
-            {
-                Set("rpm", "900");
-                Set("rpmIdle", "true");
-            }
-            else
-            {
-                Set("rpm", "0");
-                Set("rpmIdle", "false");
-            }
-            Scene = "home";
+            RetryInstrumentFeed();
         }
 
         private void Command160()

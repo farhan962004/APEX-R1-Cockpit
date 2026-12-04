@@ -4,8 +4,7 @@ using UnityEngine.UIElements;
 
 namespace Apex.R1
 {
-    // The app preview and the optional desktop interior use different registered masks,
-    // but their electrical inputs, colours and response time come from the same model.
+    // Every photographic cabin view shares the registered zones, the electrical model and its response time.
     internal sealed class CabinLightProjection
     {
         static readonly string[] Channels = { "dash", "doors", "feet", "driver", "passenger", "courtesy" };

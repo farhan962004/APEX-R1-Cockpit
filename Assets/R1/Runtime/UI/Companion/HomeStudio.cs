@@ -37,8 +37,12 @@ namespace Apex.R1
         void Home(VisualElement parent)
         {
             bool confirming = state.Scene == "stop";
-            Text(parent, 181, 80, 223, 74, confirming ? "Stop engine?" : "Home", confirming ? 45 : 58,
-                Ink, true, TextAnchor.MiddleLeft, true);
+            string title=homePageIndex==1?"Roadbook":homePageIndex==2?"Cabin":
+                HomePriorityWarning().HasValue?"Vehicle alert":F("guide")?"Guidance":
+                F("arrived") && state.VerifiedPark?"Arrival":F("trackMode")?"Paddock":
+                state.VerifiedPark?"Garage":"On the road";
+            Panel(parent,178,97,4,43,Accent,2);
+            Text(parent,199,78,365,79,confirming?"Stop engine?":title,confirming?51:61,Ink,true,TextAnchor.MiddleLeft,true);
             var tabs = Box(parent, 1230, 83, 646, 69);
             Panel(tabs, 9, 65, 627, 1, Line);
             for (int i = 0; i < HomePageTitles.Length; i++)
@@ -73,7 +77,7 @@ namespace Apex.R1
         }
 
         void HomePower(VisualElement parent, bool confirming) =>
-            IgnitionSwitch(parent, confirming, 412, 83, 322, 74);
+            IgnitionSwitch(parent, confirming, 570, 83, 322, 74);
 
         void SelectHomePage(int index, float offset)
         {
@@ -96,31 +100,26 @@ namespace Apex.R1
 
             if (index == 2)
             {
-                HomeAudioCard(body, 0, 0, HomeLeadWidth, h);
-                HomeComfortCard(body, sideX, 0, sideWidth, topHeight);
-                if (F("callActive")) HomeLightingCard(body, sideX, lowerY, sideWidth, lowerHeight);
+                const float cabinWidth=911, soundX=cabinWidth+HomeColumnGap;
+                HomeInterior(body,0,0,cabinWidth,h);
+                float soundWidth=HomeWidth-soundX;
+                if(F("callActive"))HomeCallCard(body,soundX,0,soundWidth,h);
                 else
                 {
-                    float quickWidth = (sideWidth - HomeColumnGap) / 2;
-                    HomeLightingCard(body, sideX, lowerY, quickWidth, lowerHeight);
-                    HomePhoneCard(body, sideX + quickWidth + HomeColumnGap, lowerY, quickWidth, lowerHeight);
+                    HomeAudioCard(body,soundX,0,soundWidth,h-78);
+                    HomePhoneCard(body,soundX,h-72,soundWidth,72);
                 }
             }
             else if (index == 1)
             {
-                const float mapWidth = 1084, infoX = mapWidth + HomeColumnGap;
+                const float mapWidth = 1080, infoX = mapWidth + HomeColumnGap;
                 const float infoWidth = HomeWidth - infoX;
-                HomeMapCard(body, 0, 0, mapWidth, h, false, true);
-                if (state.ShowJourneyConditions)
-                {
-                    HomeRouteDetails(body, infoX, 0, infoWidth, topHeight);
-                    HomeWeatherCard(body, infoX, lowerY, infoWidth, lowerHeight);
-                }
-                else HomeRouteDetails(body, infoX, 0, infoWidth, h);
+                HomeMapCard(body,0,0,mapWidth,h,false,true);
+                HomeJourneyRoadbook(body,infoX,0,infoWidth,h);
             }
-            else if (F("redFault") || !F("core"))
+            else if (HomePriorityWarning() is VehicleWarning priority)
             {
-                HomeAttentionCard(body, 0, 0, HomeLeadWidth, h);
+                HomeAttentionCard(body, 0, 0, HomeLeadWidth, h, priority);
                 HomeMapCard(body, sideX, 0, sideWidth, h, false);
             }
             else if (F("callActive"))
@@ -148,13 +147,19 @@ namespace Apex.R1
             }
             else
             {
-                const float vehicleWidth = 1066, nextX = vehicleWidth + HomeColumnGap;
+                const float vehicleWidth = 1122, nextX = vehicleWidth + HomeColumnGap;
                 if (F("engine") && (!state.VerifiedPark || state.TripMetres > 0))
                     HomeTripCard(body, 0, 0, vehicleWidth, h, false);
                 else HomeDepartureCard(body, 0, 0, vehicleWidth, h);
                 HomeMapCard(body, nextX, 0, HomeWidth - nextX, h, false);
             }
             return body;
+        }
+
+        VehicleWarning? HomePriorityWarning()
+        {
+            var warning=state.ClusterInterruption;
+            return warning.HasValue && (warning.Value.Level==WarningLevel.Stop || warning.Value.Key=="coreLost") ? warning : null;
         }
 
         void DrawHomeDeck(VisualElement parent, float height, bool confirming)

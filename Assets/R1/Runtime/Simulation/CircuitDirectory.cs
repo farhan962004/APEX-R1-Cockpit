@@ -40,6 +40,8 @@ namespace Apex.R1
         internal CircuitDefinition SelectedCircuit { get; private set; } = CircuitDirectory.Apex;
         internal CircuitDefinition NearbyCircuit => PositionAvailable ? positionCircuit : null;
         internal bool AtSelectedCircuit => NearbyCircuit == SelectedCircuit;
+        internal bool CanPlanCircuitApproach => VerifiedPark && PositionAvailable && !Flag("guide") &&
+            ForwardRouteIssueFor(SelectedCircuit.RoadDestination).Length==0;
         internal bool CanStageCircuitPosition => VerifiedPark && PositionAvailable && !Starting &&
             Get("session") != "Armed" && Get("session") != "Timing";
 
@@ -49,8 +51,26 @@ namespace Apex.R1
         {
             if (!PositionAvailable) return;
             const double paddockApproachMetres = 45;
-            positionCircuit = Destination == CircuitDirectory.Apex.RoadDestination &&
-                RouteMetres >= Destination.Metres - paddockApproachMetres ? CircuitDirectory.Apex : null;
+            positionCircuit = MapMetres >= CircuitDirectory.Apex.RoadDestination.Metres - paddockApproachMetres ? CircuitDirectory.Apex : null;
+        }
+
+        void StageCircuitPosition(CircuitDefinition circuit)
+        {
+            double position=circuit==CircuitDirectory.Apex?circuit.RoadDestination.Metres:0;
+            // Moving the demo to another survey ends directions that its roads cannot serve.
+            if(Flag("guide") && (circuit==CircuitDirectory.Quarry || position>Destination.Metres+3))
+            {
+                guidanceBeforeConfirmation=null;
+                ApplySignal("endRoute","End route");
+            }
+            positionCircuit=circuit;
+            roadPoseMetres=MapMetres=position;
+            if(Flag("guide"))
+            {
+                routeOriginMetres=Math.Min(routeOriginMetres,position);
+                RouteMetres=position;
+            }
+            LastValidFixUtc=DateTime.UtcNow;
         }
 
         bool HandleCircuitCommand(string action)
@@ -60,15 +80,15 @@ namespace Apex.R1
                 if (action == "Load track setup")
                 {
                     if (!CanStageCircuitPosition) return true;
-                    positionCircuit = SelectedCircuit = CircuitDirectory.Apex;
+                    SelectedCircuit=CircuitDirectory.Apex;
+                    StageCircuitPosition(SelectedCircuit);
                     return false; // The existing fixture also supplies ignition, transmission and drive mode.
                 }
                 if (action is "Position on public road" or "Position at APEX" or "Position at Quarry")
                 {
                     if (CanStageCircuitPosition) {
-                        positionCircuit = action == "Position at APEX" ? CircuitDirectory.Apex :
-                            action == "Position at Quarry" ? CircuitDirectory.Quarry : null;
-                        LastValidFixUtc = DateTime.UtcNow;
+                        StageCircuitPosition(action=="Position at APEX"?CircuitDirectory.Apex:
+                            action=="Position at Quarry"?CircuitDirectory.Quarry:null);
                         Refresh();
                     }
                     return true;
@@ -86,7 +106,7 @@ namespace Apex.R1
             }
             if (action == "Route to circuit")
             {
-                if (SelectedCircuit.RoadDestination != null && !Flag("guide") && SelectDestination(SelectedCircuit.RoadDestination))
+                if (CanPlanCircuitApproach && SelectDestination(SelectedCircuit.RoadDestination))
                     Scene = CurrentVersionOf("nav");
                 return true;
             }

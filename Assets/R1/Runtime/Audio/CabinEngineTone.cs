@@ -10,11 +10,25 @@ namespace Apex.R1
         CabinEngineTone driveTone;
         float driveMix;
 
+        internal static float DriveSoundGain(CockpitState state)
+        {
+            if ((!state.LiveDrive && !state.VerifiedPark) || !state.DriveSoundEnabled || !state.Flag("core") ||
+                !state.Flag("engine") || state.Flag("pause") || state.Flag("callActive") || state.Flag("redFault")) return 0;
+            int.TryParse(state.Get("volume").TrimEnd('%'), out int volume);
+            float mix = state.Flag("caution") ? .08f : state.Flag("playing") ? .11f : state.LiveDrive ? .30f : .17f;
+            return mix * Mathf.Clamp01(volume / 100f);
+        }
+
+        internal static double CabinSoundRpm(CockpitState state)
+        {
+            if (state.LiveDrive) return state.EngineSpeedRpm;
+            return int.TryParse(state.Get("rpm"), out var rpm) ? rpm : 0;
+        }
+
         void UpdateDriveSound(float seconds)
         {
-            bool active = state.LiveDrive && state.DriveSoundEnabled && state.Flag("core") &&
-                state.Flag("engine") && !state.Flag("pause") && !state.Flag("callActive") && !state.Flag("redFault");
-            if (!active && driveMix <= 0 && (!driveSpeaker || !driveSpeaker.isPlaying)) return;
+            float target = DriveSoundGain(state);
+            if (target == 0 && driveMix <= 0 && (!driveSpeaker || !driveSpeaker.isPlaying)) return;
             if (!driveSpeaker)
             {
                 // The AudioSource stays separate from the media EQ and the directional parking chime.
@@ -30,11 +44,8 @@ namespace Apex.R1
                 driveClip = AudioClip.Create("R1 drivetrain", 512, 1, 48000, false);
                 driveSpeaker.clip = driveClip;
             }
-            int.TryParse(state.Get("volume").TrimEnd('%'), out int volume);
-            float mix = state.Flag("caution") ? .08f : state.Flag("playing") ? .11f : .30f;
-            float target = active ? mix * Mathf.Clamp01(volume / 100f) : 0;
             driveMix = Mathf.MoveTowards(driveMix, target, seconds * 2);
-            driveTone.Set(state.EngineSpeedRpm, state.EngineLoad, driveMix);
+            driveTone.Set(CabinSoundRpm(state), state.EngineLoad, driveMix);
             if (target > 0 && !driveSpeaker.isPlaying) driveSpeaker.Play();
             if (driveMix == 0 && driveSpeaker.isPlaying) driveSpeaker.Stop();
         }

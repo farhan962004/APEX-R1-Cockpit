@@ -8,6 +8,7 @@ namespace Apex.R1
         static readonly ParkingSide[] ParkingViews = { ParkingSide.Rear, ParkingSide.Front, ParkingSide.Left, ParkingSide.Right };
         ParkingSide parkingView;
         bool selectedParkingView;
+        bool rearGuides=true;
         float cameraReveal = 1;
         float guideSteering, holdHint;
         string parkingConfirmation;
@@ -27,7 +28,8 @@ namespace Apex.R1
 
         Color ParkingColor(float distance)
         {
-            if (float.IsNaN(distance) || float.IsPositiveInfinity(distance)) return Quiet;
+            if (float.IsNaN(distance)) return Amber;
+            if (float.IsPositiveInfinity(distance)) return Muted;
             return distance < CockpitState.ParkingStopRange ? Danger : distance <= CockpitState.ParkingChimeRange ? Amber : Aqua;
         }
 
@@ -52,15 +54,17 @@ namespace Apex.R1
             if (!state.ParkingSensorsAvailable) return "Unavailable";
             if (state.ParkingBlocked) return "Stop";
             float closest = state.ClosestParkingObstacle();
-            return float.IsPositiveInfinity(closest) ? "No detection" : ParkingDistance(closest);
+            return float.IsPositiveInfinity(closest) ? state.ParkingSensorFaults==ParkingDirections.None?"No detection":"Coverage limited" : ParkingDistance(closest);
         }
 
         string ParkingDetail()
         {
-            if (!state.ParkingSensorsAvailable) return "Vehicle data unavailable";
+            if (!F("core")) return "Vehicle data unavailable";
+            if (!state.ParkingSensorsAvailable) return "Parking sensors offline";
             if (state.ParkingBoundaryReached) return "Edge of exercise area";
             if (state.NearestParkingDirections == ParkingDirections.None)
-                return state.ParkingBlocked ? "Obstacle near the vehicle" : "Within sensor range of 2.5 m";
+                return state.ParkingBlocked ? "Obstacle near the vehicle" : state.ParkingSensorFaults==ParkingDirections.None?
+                    "Within sensor range of 2.5 m":"Check unmonitored sides";
             return state.ParkingBlocked ? ParkingDirection + "  ·  " + ParkingDistance(state.ClosestParkingObstacle()) : ParkingDirection;
         }
 
@@ -72,12 +76,15 @@ namespace Apex.R1
                 selectedParkingView = true;
             }
 
-            Text(page,190,79,480,67,"Parking assist",51,Ink,true);
-            var parkingStatus=Live(page,190,143,540,31,()=>ParkingHeadline()+"  ·  "+ParkingDetail(),22,Muted,true);
+            Text(page,190,74,480,52,"Parking assist",43,Ink,true,TextAnchor.MiddleLeft,true);
+            var parkingStatus=Live(page,190,123,550,31,()=>state.ParkingSensorsAvailable && !state.ParkingBlocked &&
+                state.ParkingSensorFaults==ParkingDirections.None && state.NearestParkingDirections==ParkingDirections.None ?
+                "Nothing detected within 2.5 m" : ParkingHeadline()+"  ·  "+ParkingDetail(),21,Muted,true);
             parkingStatus.name="Parking proximity";
             readings.Add(()=>parkingStatus.style.color=state.ParkingBlocked ? Danger :
-                state.NearestParkingDirections == ParkingDirections.None ? Muted : ParkingColor(state.ClosestParkingObstacle()));
-            bool CameraReady() => F("cameraOK") && F("core");
+                state.NearestParkingDirections!=ParkingDirections.None ? ParkingColor(state.ClosestParkingObstacle()) :
+                !state.ParkingSensorsAvailable || state.ParkingSensorFaults!=ParkingDirections.None ? Amber : Muted);
+            bool CameraReady() => state.ParkingCameraFresh;
             for (int i = 0; i < ParkingViews.Length; i++)
             {
                 ParkingSide side = ParkingViews[i];
@@ -95,19 +102,28 @@ namespace Apex.R1
                 });
             }
 
-            var camera = SurfaceCard(page,190,182,1064,282,true);
+            const float cameraWidth=1064,cameraHeight=379;
+            var camera = SurfaceCard(page,190,156,cameraWidth,cameraHeight,true);
+            camera.name="Parking camera frame";
             camera.style.overflow = Overflow.Hidden;
-            var image = Box(camera,4,4,1056,274);
+            var image = Box(camera,4,4,cameraWidth-8,cameraHeight-8);
+            image.name="Parking live image";
             image.style.overflow = Overflow.Hidden;
-            DrawParkingCamera(image,1056,274);
-            var footer = Panel(image,16,223,283,39,C("#132025"),6);
-            Live(footer,12,0,252,39,()=>parkingView==ParkingSide.Rear ? "Rear · projected path" : parkingView + " camera",20,Ink,true);
+            DrawParkingCamera(image,cameraWidth-8,cameraHeight-8);
+            var footer = Panel(image,16,cameraHeight-60,283,39,C("#132025"),6);
+            Live(footer,12,0,252,39,()=>parkingView==ParkingSide.Rear && rearGuides ?
+                "Rear · projected path" : parkingView + " camera",20,Ink,true).name="Parking camera caption";
             Show(image,CameraReady);
-            var disconnected = Box(camera,0,0,1064,282);
-            Glyph(disconnected,505,53,54,"driver",Amber);
-            Live(disconnected,55,109,954,69,()=>F("core")?"Camera feed unavailable":"Vehicle data unavailable",42,Ink,true,TextAnchor.MiddleCenter);
-            Live(disconnected,55,178,954,42,()=>F("core") ? "Surround sensors are still available" :
-                "Vehicle position and clearances unavailable",24,Muted,false,TextAnchor.MiddleCenter);
+            var disconnected = Box(camera,0,0,cameraWidth,cameraHeight);
+            Drawing(disconnected,499,77,68,54,pen=>{
+                Stroke(pen,Amber,2.8f,P(4,13),P(17,13),P(22,7),P(42,7),P(47,13),P(60,13),P(60,45),P(4,45),P(4,13));
+                Arc(pen,32,29,9,0,360,Amber,2.6f);
+                Stroke(pen,Amber,3f,P(8,49),P(56,5));
+            });
+            Live(disconnected,45,145,974,67,()=>!F("core")?"Vehicle data unavailable":
+                state.ParkingCameraStale?"Camera image out of date":"Camera feed unavailable",42,Ink,true,TextAnchor.MiddleCenter).name="Parking camera state";
+            Live(disconnected,45,220,974,57,()=>!F("core")?"Vehicle position and clearances unavailable":
+                state.ParkingSensorsAvailable?"Use mirrors and look around. Available sensors are shown.":"Use mirrors and check around the vehicle.",24,Muted,false,TextAnchor.MiddleCenter);
             Show(disconnected,()=>!CameraReady());
             animation.Add(dt=>
             {
@@ -115,8 +131,9 @@ namespace Apex.R1
                 image.style.opacity = cameraReveal;
             });
 
-            var surround = SurfaceCard(page,1272,85,589,379,true);
-            Kicker(surround,20,12,548,"SURROUND  /  TOP VIEW");
+            var surround = SurfaceCard(page,1272,85,589,450,true);
+            Live(surround,20,12,548,32,()=>CameraReady()?"SURROUND  /  TOP VIEW":
+                state.ParkingSensorsAvailable?"SENSOR COVERAGE":"SURROUND UNAVAILABLE",20,Muted,true).name="Parking surround source";
             Panel(surround,18,52,553,1,Line);
             if (F("core")) DrawParkingOverhead(surround,16,59,303,306);
             else Text(surround,26,133,318,66,"Sensors unavailable",24,Muted,true,TextAnchor.MiddleCenter);
@@ -131,24 +148,23 @@ namespace Apex.R1
                 read.name="Parking clearance "+side;
                 readings.Add(()=>read.style.color = F("core") ? ParkingColor(state.ParkingClearance(side)) : Quiet);
             }
-            Live(surround,337,297,234,51,()=>!F("core") ? "No sensor data" :
-                state.ParkingBlocked ? "Stopped" : state.ParkingSpeed > 0 ? V("speed") + " km/h · Reverse" : "Stationary",
-                20,Ink,true);
+            Live(surround,337,291,238,59,()=>state.ParkingMotionStatus,20,Ink,true).name="Parking motion state";
+            Panel(surround,18,357,550,1,Line);
 
             var instruction = Text(page,190,546,1660,53,"",22,Muted);
-            ParkingControls(page);
+            ParkingControls(surround);
             animation.Add(dt=>
             {
                 holdHint = Mathf.Max(0,holdHint-dt);
                 instruction.text = !F("core") ? "Vehicle data unavailable" : F("redFault") ? "Stop safely before continuing" :
                     F("pause") ? "Simulation paused · Release the pedal and resume the simulation" :
                     state.ParkingBlocked ? "Stop  ·  " + ParkingDetail() + "  ·  Release the pedal." :
-                    state.BrakeHeld ? "Braking · Park is available once stopped" :
+                    state.BrakeHeld ? (state.ParkingStopped?"Stationary · Park available":"Braking · Park is available once stopped") :
                     state.ThrottleHeld ? "Reversing · Keep holding to move. Release to slow down." :
                     state.ParkingSpeed > 0 ? "Slowing down  ·  Stop before selecting Park." :
-                    !CameraReady() ? "Camera unavailable  ·  Check your surroundings." :
+                    !CameraReady() ? "" :
                     holdHint > 0 ? parkingConfirmation :
-                    "Check your surroundings. Hold to reverse and release to slow down.";
+                    "Check mirrors and surroundings.";
                 instruction.style.color = state.ParkingBlocked || !CameraReady() ? Amber : Muted;
                 instruction.style.display = F("alerts") ? DisplayStyle.None : DisplayStyle.Flex;
             });
@@ -156,46 +172,38 @@ namespace Apex.R1
                 Mathf.MoveTowards(guideSteering,state.ParkingSteering,dt * 8));
         }
 
-        void ParkingControls(VisualElement page)
+        void ParkingControls(VisualElement card)
         {
-            const float y = 478;
-            var creep = Touch(page,190,y,242,64,"Parking creep",()=>ConfirmParkingAction("Hold to reverse. Release to slow down."),Control.Soft);
-            var brake = Touch(page,447,y,165,64,"Parking brake",()=>{if(state.ParkingSpeed==0)ConfirmParkingAction("Vehicle stopped · Select Park when ready.");},Control.Soft);
-            Text(creep,10,0,222,64,"Hold to reverse",23,Ink,true,TextAnchor.MiddleCenter);
-            Text(brake,10,0,145,64,"Brake",23,Ink,true,TextAnchor.MiddleCenter);
-            creep.tooltip = "Hold to move. Release to stop.";
-            WirePedal(creep,true);
-            WirePedal(brake,false);
-            for (int i=-1;i<=1;i++)
-            {
-                string direction = i == -1 ? "left" : i == 0 ? "centre" : "right";
-                int target = i;
-                string action = "Park steering " + direction;
-                var steer = Touch(page,657+(i+1)*162,y,150,64,action,()=>dispatch(action),Control.Soft,F("core"));
-                Text(steer,3,0,144,57,i==-1 ? "Steer left" : i==0 ? "Centre" : "Steer right",21,Ink,true,TextAnchor.MiddleCenter);
-                steer.tooltip = "Steer " + direction + " while reversing";
-                Show(Panel(steer,42,53,66,3,Aqua,2),()=>state.ParkingSteering==target);
-            }
-
-            var chimes = Key(page,1162,y,177,64,"Park chimes","Chimes",null,Control.Soft,()=>
-            {
+            var chimes=Touch(card,17,371,169,63,"Park chimes",()=>{
                 dispatch("Park chimes");
-                ConfirmParkingAction(state.ParkingChimesMuted ? "Chimes muted · Clearance readings are still active." :
-                    "Chimes on · They sound as an obstacle gets closer.");
-            });
-            var chimeLabel = chimes.Q<Label>();
-            Show(Panel(chimes,32,53,83,3,Aqua,2),()=>!state.ParkingChimesMuted);
-            var park = Key(page,1591,y,270,64,"Select Park","Select Park","vehicle",Control.Primary);
-            var parkLabel = park.Q<Label>();
-            readings.Add(()=>
+                ConfirmParkingAction(state.ParkingChimesMuted?"Chimes muted · Sensors remain active.":"Proximity chimes on.");
+            },Control.Soft);
+            var chimeLabel=Text(chimes,4,0,159,61,"Chimes",22,Ink,true,TextAnchor.MiddleCenter);
+            if(!state.TouchWorkshop)
             {
-                Available(creep,state.CanCreepInReverse);
-                Available(brake,F("core"));
-                Available(chimes,F("core"));
+                var guides=Touch(card,202,371,369,63,"Rear guidance lines",()=>{rearGuides=!rearGuides;RequestLayout();},
+                    rearGuides?Control.Selected:Control.Soft);
+                var caption=Text(guides,7,0,350,61,"",22,Ink,true,TextAnchor.MiddleCenter);
+                readings.Add(()=>{
+                    Available(chimes,state.ParkingSensorsAvailable);
+                    chimeLabel.text=state.ParkingChimesMuted?"Chimes off":"Chimes on";
+                    Available(guides,state.ParkingCameraFresh && parkingView==ParkingSide.Rear);
+                    caption.text=!state.ParkingCameraFresh?"Guidance unavailable":parkingView!=ParkingSide.Rear?"Rear view for guides":
+                        rearGuides?"Guidance lines on":"Guidance lines off";
+                });
+                return;
+            }
+            var controls=Touch(card,194,371,181,63,"Open parking controls",()=>SetSimOpen(!simOpen),Control.Soft);
+            Glyph(controls,15,19,25,"demo",Muted);
+            Text(controls,45,0,126,61,"Controls",23,Ink,true,TextAnchor.MiddleCenter);
+            controls.tooltip="Open steering and pedals";
+            var park=Touch(card,383,371,189,63,"Select Park",()=>dispatch("Select Park"),Control.Primary);
+            var parkLabel=Text(park,4,0,179,61,"Select Park",23,Base,true,TextAnchor.MiddleCenter);
+            readings.Add(()=>{
+                Available(chimes,state.ParkingSensorsAvailable);
                 Available(park,state.CanPark);
-                chimeLabel.text = state.ParkingChimesMuted ? "Muted" : "Chimes";
-                chimes.tooltip = state.ParkingChimesMuted ? "Unmute proximity chimes" : "Mute proximity chimes";
-                parkLabel.text = !F("core") ? "Data unavailable" : state.CanPark ? "Select Park" : "Stop for Park";
+                chimeLabel.text=state.ParkingChimesMuted?"Chimes off":"Chimes on";
+                parkLabel.text=!F("core")?"Unavailable":state.CanPark?"Select Park":"Stop for Park";
             });
         }
 
@@ -203,44 +211,40 @@ namespace Apex.R1
         {
             var overlay = Drawing(host,x,y,w,h,pen=>
             {
-                const float scale = 22;
-                Vector2 Point(Vector2 at) => P(w * .5f + at.x * scale,92 - at.y * scale);
+                bool cameraLive=state.ParkingCameraFresh;
+                float scale=cameraLive?22:39;
+                float centreY=cameraLive?92:h*.5f;
+                Vector2 position=cameraLive?state.CameraFramePosition:Vector2.zero;
+                Vector2 Point(Vector2 at) => P(w * .5f + at.x * scale,centreY - at.y * scale);
                 void LineAt(float x1,float z1,float x2,float z2,Color color,float width)
                     => Stroke(pen,color,width,Point(P(x1,z1)),Point(P(x2,z2)));
-                for (int i=-6;i<=6;i++) LineAt(i,3,i,-9.6f,C("#2a3638"),.65f);
-                for (int i=-9;i<=3;i++) LineAt(-6,i,6,i,C("#2a3638"),.65f);
-                LineAt(-1.55f,-4,-1.55f,-9.15f,Muted,1.5f);
-                LineAt(1.55f,-4,1.55f,-9.15f,Muted,1.5f);
-                LineAt(-1.55f,-9.15f,1.55f,-9.15f,Muted,1.5f);
-                var heading = state.ParkingHeading;
+                var heading = cameraLive?state.CameraFrameHeading:0;
                 var forward = CockpitState.ParkingForward(heading);
                 var right = CockpitState.ParkingRight(heading);
-                Vector2 Car(float localX,float localZ) => Point(state.ParkingPosition + right*localX + forward*localZ);
+                Vector2 Car(float localX,float localZ) => Point(position + right*localX + forward*localZ);
                 Vector2 Predict(float distance)
                 {
-                    float change = -guideSteering * distance * .24f;
-                    return Point(state.ParkingPosition - CockpitState.ParkingForward(heading + change*.5f)*distance - CockpitState.ParkingForward(heading+change)*2.28f);
+                    float change = -state.CameraFrameSteering * distance * .24f;
+                    return Point(position - CockpitState.ParkingForward(heading + change*.5f)*distance - CockpitState.ParkingForward(heading+change)*2.28f);
                 }
-                Stroke(pen,A(Aqua,.76f),1.8f,Predict(0),Predict(.4f),Predict(.8f),Predict(1.2f),Predict(1.6f),Predict(2));
-                foreach(var obstacle in state.ParkingObstacles)
+                if (cameraLive)
                 {
-                    var at = Point(obstacle.Position);
-                    float radius = obstacle.Radius * scale;
-                    Shape(pen,C("#94634a"),at+P(0,-radius),at+P(radius,0),at+P(0,radius),at+P(-radius,0));
-                    Stroke(pen,C("#dfa578"),1.4f,at+P(-2,0),at+P(2,0));
+                    for (int i=-6;i<=6;i++) LineAt(i,3,i,-9.6f,C("#2a3638"),.65f);
+                    for (int i=-9;i<=3;i++) LineAt(-6,i,6,i,C("#2a3638"),.65f);
+                    LineAt(-1.55f,-4,-1.55f,-9.15f,Muted,1.5f);
+                    LineAt(1.55f,-4,1.55f,-9.15f,Muted,1.5f);
+                    LineAt(-1.55f,-9.15f,1.55f,-9.15f,Muted,1.5f);
+                    Stroke(pen,A(Aqua,.76f),1.8f,Predict(0),Predict(.4f),Predict(.8f),Predict(1.2f),Predict(1.6f),Predict(2));
+                    foreach(var obstacle in state.ParkingObstacles)
+                    {
+                        var at = Point(obstacle.Position);
+                        float radius = obstacle.Radius * scale;
+                        Shape(pen,C("#94634a"),at+P(0,-radius),at+P(radius,0),at+P(0,radius),at+P(-radius,0));
+                        Stroke(pen,C("#dfa578"),1.4f,at+P(-2,0),at+P(2,0));
+                    }
                 }
-                Vector2[] outline = {Car(-.98f,-1.72f),Car(-.8f,-2.28f),Car(.8f,-2.28f),Car(.98f,-1.72f),
-                    Car(.98f,1.6f),Car(.72f,2.27f),Car(-.72f,2.27f),Car(-.98f,1.6f)};
-                foreach (float lateral in new[]{-.94f,.94f})
-                    foreach (float axle in new[]{-1.45f,1.35f})
-                        Shape(pen,C("#080f12"),Car(lateral-.16f,axle-.35f),Car(lateral+.16f,axle-.35f),
-                            Car(lateral+.16f,axle+.35f),Car(lateral-.16f,axle+.35f));
-                Shape(pen,C("#40545b"),outline);
-                Stroke(pen,C("#8ca3a9"),1.4f,outline[0],outline[1],outline[2],outline[3],outline[4],outline[5],outline[6],outline[7],outline[0]);
-                Shape(pen,C("#122027"),Car(-.65f,-1),Car(.65f,-1),Car(.59f,.88f),Car(-.59f,.88f));
-                Stroke(pen,C("#bed4d6"),1.8f,Car(-.52f,1.77f),Car(.52f,1.77f));
-                Stroke(pen,C("#df846c"),1.8f,Car(-.51f,-1.94f),Car(.51f,-1.94f));
-                if (F("cameraOK"))
+                DrawVehiclePlan(pen,Car,scale);
+                if (state.ParkingCameraFresh)
                 {
                     Vector2 active = parkingView switch
                     {
@@ -254,7 +258,17 @@ namespace Apex.R1
                 foreach(var side in ParkingViews)
                 {
                     float range=state.ParkingClearance(side);
-                    if (float.IsPositiveInfinity(range)) continue;
+                    if (float.IsNaN(range))
+                    {
+                        Vector2 marker=side switch {
+                            ParkingSide.Front=>Car(0,2.85f), ParkingSide.Rear=>Car(0,-2.85f),
+                            ParkingSide.Left=>Car(-1.7f,0), _=>Car(1.7f,0)
+                        };
+                        Stroke(pen,Amber,2,marker+P(-4,-4),marker+P(4,4));
+                        Stroke(pen,Amber,2,marker+P(4,-4),marker+P(-4,4));
+                        continue;
+                    }
+                    if (float.IsInfinity(range)) continue;
                     Color color=ParkingColor(range);
                     for (int step=0;step<3;step++)
                     {

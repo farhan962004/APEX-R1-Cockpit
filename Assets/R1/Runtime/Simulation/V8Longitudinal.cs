@@ -39,6 +39,14 @@ namespace Apex.R1
 
         double WheelRpm(int gear) => CockpitState.LimiterRpm * SpeedKph / GearLimitKph[gear];
 
+        internal void ResumeSample(double speed, int gear, double rpm)
+        {
+            Reset(true);
+            SpeedKph=Math.Clamp(speed, 0, TopSpeedKph);
+            Gear=Math.Clamp(gear, 1, GearLimitKph.Length-1);
+            Rpm=Math.Clamp(rpm, 900, CockpitState.LimiterRpm);
+        }
+
         static double TorqueAt(double rpm)
         {
             for (int i = 1; i < TorqueCurve.Length; i++)
@@ -112,7 +120,9 @@ namespace Apex.R1
             {
                 double upAt = track ? 4350 + 3350 * Throttle : 2450 + 5070 * Throttle;
                 double downAt = track ? 2650 + 2150 * Throttle : 1250 + 3350 * Throttle;
-                if (Rpm >= upAt && CanShiftUp) ChangeGear(1, track);
+                // A lift before turn-in keeps Track in gear. Braking in either mode can request a downshift.
+                bool allowUpshift = !brakeOverride && (!track || throttleDemand > .035);
+                if (allowUpshift && Rpm >= upAt && CanShiftUp) ChangeGear(1, track);
                 else if (Rpm < downAt && CanShiftDown && WheelRpm(Gear - 1) < upAt * .89) ChangeGear(-1, track);
             }
 

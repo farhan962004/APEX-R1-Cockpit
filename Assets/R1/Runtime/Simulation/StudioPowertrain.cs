@@ -15,6 +15,21 @@ namespace Apex.R1
         public bool BrakeHeld { get; private set; }
         public double RunMetres { get; private set; }
         public double FuelPercent { get; private set; } = 65;
+        internal bool CanTakeOverDrivingSample => !LiveDrive && !ParkingActive && InstrumentFeedAvailable && Flag("engine") &&
+            !Flag("park") && !Flag("pause") && Get("gearLabel")=="DRIVE" && int.TryParse(Get("speed"),out int speed) && speed>0;
+
+        bool TakeOverDrivingSample()
+        {
+            if (!CanTakeOverDrivingSample) return false;
+            int speed=Number("speed"), gear=Math.Clamp(Number("gear"),1,8);
+            double.TryParse(Get("rpm"),NumberStyles.Number,Invariant,out double rpm);
+            BeginDrive(Get("transmission")=="Manual");
+            drivetrain.ResumeSample(speed,gear,rpm);
+            Set("speed",speed.ToString(Invariant));Set("gear",gear.ToString(Invariant));
+            Set("rpm",drivetrain.Rpm.ToString("N0",Invariant));Flag("moving",true);
+            Refresh();
+            return true;
+        }
         internal double AppliedThrottle => drivetrain.Throttle;
         internal double AppliedBrake => drivetrain.Brake;
         internal double ExactSpeedKph => drivetrain.SpeedKph;
@@ -22,7 +37,7 @@ namespace Apex.R1
         internal double EngineLoad => drivetrain.EngineLoad;
         internal bool DriveSoundEnabled { get; private set; } = true;
 
-        bool ManualDrive => LiveDrive && Flag("core") && Flag("engine") && !Flag("pause") && Get("transmission") == "Manual";
+        bool ManualDrive => LiveDrive && InstrumentFeedAvailable && Flag("engine") && !Flag("pause") && Get("transmission") == "Manual";
         internal bool CanShiftUp => ManualDrive && drivetrain.CanShiftUp;
         internal bool CanShiftDown => ManualDrive && drivetrain.CanShiftDown;
         internal string UpshiftHint => !ManualDrive ? "Manual Drive required" : drivetrain.Gear == 8 ? "Highest gear" :
@@ -34,7 +49,7 @@ namespace Apex.R1
 
         internal void SetPedalDemand(double throttle, double brake)
         {
-            bool engaged = LiveDrive || ParkingActive;
+            bool engaged = !Flag("pause") && (LiveDrive || ParkingActive);
             double Demand(double input) => engaged && !double.IsNaN(input) && !double.IsInfinity(input) ? Math.Clamp(input, 0, 1) : 0;
             throttleDemand = Demand(throttle);
             brakeDemand = Demand(brake);
@@ -77,7 +92,7 @@ namespace Apex.R1
         {
             if (action == "Start driving simulator")
             {
-                if (VerifiedPark && !Starting && !Flag("redFault")) BeginDrive(true);
+                if (VerifiedPark && !Starting && !HasStopWarning) BeginDrive(true);
                 return true;
             }
             if (action == "Simulated engine sound")
@@ -127,16 +142,21 @@ namespace Apex.R1
             if (!(seconds > 0) || double.IsInfinity(seconds) || Flag("pause")) return;
             if (ParkingActive)
             {
-                if (!Flag("core")) return;
+                if (!InstrumentFeedAvailable)
+                {
+                    cameraClock+=seconds;
+                    cameraSampleValid=false;
+                    return;
+                }
                 while (seconds > .1) { StepParking(.1f); seconds -= .1; }
                 if (seconds > .000001) StepParking((float)seconds);
                 return;
             }
             if (!LiveDrive) return;
-            if (!Flag("core") || !Flag("engine") || Get("gearLabel") != "DRIVE") { ExitDrive(); return; }
+            if (!InstrumentFeedAvailable || !Flag("engine") || Get("gearLabel") != "DRIVE") { ExitDrive(); return; }
 
             bool track = Flag("trackMode"), automatic = Get("transmission") == "Automatic";
-            bool healthy = !Flag("redFault");
+            bool healthy = !HasStopWarning;
             if (!healthy || (approaching && (!PositionAvailable || !Flag("guide"))))
             {
                 SpeedTarget = null;
