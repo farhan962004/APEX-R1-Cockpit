@@ -96,12 +96,6 @@ The scene starts [CockpitPlayer](Assets/R1/Runtime/CockpitPlayer.cs). It creates
 
 Connecting the dashboard to a driving simulator with a steering wheel and pedals is a possible future project. The current version has no wheel integration.
 
-## Project credits
-
-**Primary developer** · [Farhan Khan](https://github.com/farhan962004)<br>
-**Course teammates** · Manav Mani · Ali Al-Wahsh · Tariq Asmaiel<br>
-**Supervisor** · Dr. Ziad Kobti<br>
-Human–Machine Interaction with Automobiles · University of Windsor
 
 ## Copyright and permissions
 
