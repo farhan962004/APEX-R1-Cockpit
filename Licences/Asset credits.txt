@@ -1,8 +1,16 @@
 APEX R1 | University cockpit simulation
 
-The APEX wordmark, control outlines, speed index and flag-cell RPM ribbon are based on the team's shared Part A cockpit. The original masters and export index are in ArtSource/Vectors and ArtSource/art-index.json. The cabin airflow overlay, fictional test grounds and circuit, and simulated turn-by-turn geometry were prepared for this project.
+Copyright © 2026 Farhan Khan. All rights reserved.
+Reuse of Farhan Khan's original contributions to the code, documentation,
+interface and artwork, including the graphic wordmark, requires his express
+written permission or a licence. Do not present this work as your own.
+Other authors' rights and third-party licences remain in effect.
+See LICENSE.md in the source project for the full terms.
+Contact Farhan Khan at https://github.com/farhan962004
 
-The garage portrait, dashboard-top installation, lighting configurator interior, original coupe and cabin cutaway, Coastline and Afterglow covers, and test-ground landscapes are original generated concept images. Cabin illumination masks register to the trim and roof panels in each view. Night Vector retains the team's supplied cover. Original APEX Sessions recordings, the starter and the synthesized V8 provide local audio. The surround parking, wireless pairing, calls, weather and tuner use local scenarios. The APEX and Quarry surveys drive the timing lines.
+The APEX wordmark, control outlines, speed index and flag-cell RPM ribbon are based on the shared Part A cockpit design. The original masters and export index are in ArtSource/Vectors and ArtSource/art-index.json. The cabin airflow overlay, fictional test grounds and circuit, and simulated turn-by-turn geometry were prepared for this project.
+
+The garage portrait, dashboard-top installation, lighting configurator interior, original coupe and cabin cutaway, Coastline and Afterglow covers, and test-ground landscapes are original generated concept images. Cabin illumination masks register to the trim and roof panels in each view. Night Vector retains the cover supplied for the project. Original APEX Sessions recordings, the starter and the synthesized V8 provide local audio. The surround parking, wireless pairing, calls, weather and tuner use local scenarios. The APEX and Quarry surveys drive the timing lines.
 
 Blue Hour, Foundry Line and Rain on Glass are original stereo recordings composed for this cockpit. Tools/compose-sessions.py contains the scores and the original Blue Hour lyrics. Blue Hour uses a locally synthesized spoken performance with the Windows Microsoft Zira Desktop voice. Its vocal timestamps are measured from the exported master. The three original print-style record covers have editable SVG masters in ArtSource/Vectors.
 
@@ -15,4 +23,4 @@ Barlow Condensed and Inter are distributed under the SIL Open Font Licence. See 
 
 Lucide control glyphs come from the official Lucide 1.8.0 distribution. ArtSource/glyphs.json contains the selected source paths. See Lucide-LICENSE.txt in this directory. https://lucide.dev/license
 
-Ottawa Infotainment workshop material, the device video, the Unity automotive industry sample and OEM interfaces informed design research. The distributed project contains the team's implementation and the attributed project assets.
+Ottawa Infotainment workshop material, the device video, the Unity automotive industry sample and OEM interfaces informed design research. The distributed project contains the APEX R1 implementation and the attributed project assets.
